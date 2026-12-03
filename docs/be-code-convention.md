@@ -1,6 +1,6 @@
 # MAJU 백엔드 코드 컨벤션
 
-Java 21, Spring Boot, Maven 기준의 팀 합의용 초안이다. `MAJU_back`에서는 `docs/be-code-convention.md`에 둔다.
+Java 21, Spring Boot, Gradle 기준의 팀 합의용 초안이다. `MAJU_back`에서는 `docs/be-code-convention.md`에 둔다.
 
 ## 명명과 포맷
 
@@ -40,7 +40,7 @@ web.mvc.maju_back
 
 - 개인 개발 값은 `src/main/resources/application-local.properties`에 넣고 `local` 프로필로 실행한다. 신규 팀원용 키 목록과 공개 가능한 값은 `src/main/resources/application-local.properties.example`에 둔다. 개발·운영 값은 실행 환경에서 환경 변수나 외부 `.properties` 파일로 공급한다.
 - Git에는 공개 가능한 공통 기본값과 `${DB_PASSWORD}` 같은 참조를 포함한 `application.properties`를 둘 수 있다. 실제 접속 정보와 비밀값이 있는 로컬·배포 설정 파일은 커밋에서 제외한다.
-- 적용 시 기존 `.gitignore`의 `*.properties`를 아래와 같이 좁힌다. `application-local.properties.example`은 이 패턴에 해당하지 않으며, `.mvn/wrapper/maven-wrapper.properties`는 `mvnw` 및 `mvnw.cmd`와 함께 추적한다.
+- 적용 시 기존 `.gitignore`의 `*.properties`를 아래와 같이 좁힌다. `application-local.properties.example`은 이 패턴에 해당하지 않는다. `gradle/wrapper/`의 Wrapper 설정과 JAR는 `gradlew`, `gradlew.bat`와 함께 추적한다.
 
 ```gitignore
 /src/main/resources/application-*.properties
@@ -53,12 +53,12 @@ spring.datasource.username=${DB_USERNAME}
 spring.datasource.password=${DB_PASSWORD}
 ```
 
-Windows에서는 `./mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`로 실행한다. Maven Wrapper 설정 파일을 먼저 복원하고, 구동에 필요한 DB 값을 준비한다.
+구동에 필요한 DB 값을 준비하고 `./gradlew bootRun --args='--spring.profiles.active=local'`로 실행한다. Windows PowerShell에서는 `.\gradlew.bat bootRun '--args=--spring.profiles.active=local'`을 사용한다.
 
 ## 테스트와 CodeRabbit
 
-- Java 21로 `./mvnw verify`를 실행한다. Windows에서는 `./mvnw.cmd verify`를 사용한다. 동일 명령으로 CI를 구성하며 테스트 설정에는 개발자 개인 DB에 의존하지 않는 테스트 전용 값을 사용한다.
-- 핵심 규칙은 JUnit으로 성공과 실패를 검증한다. 컨트롤러 테스트는 상태 코드, 응답 계약, 잘못된 입력을 확인한다. 실제 DB 동작에 의존하는 쿼리는 MySQL 호환 환경에서 검증한다. 기존 테스트 의존성을 우선 사용하고, 입력 검증 구현 시 `spring-boot-starter-validation`을 추가한다. 자동 포맷 검사가 필요해지면 Spotless 등 Maven 플러그인 도입을 검토한다.
+- Java 21로 `./gradlew clean build`를 실행한다. Windows에서는 `.\gradlew.bat clean build`를 사용한다. 동일 명령으로 CI를 구성한다. 기본 애플리케이션 컨텍스트 테스트에는 테스트 전용 내장 H2를 사용한다.
+- 핵심 규칙은 JUnit으로 성공과 실패를 검증한다. 컨트롤러 테스트는 상태 코드, 응답 계약, 잘못된 입력을 확인한다. 실제 DB 동작에 의존하는 쿼리는 MySQL 호환 환경에서 검증한다. 기존 테스트 의존성을 우선 사용하고, 입력 검증 구현 시 `spring-boot-starter-validation`을 추가한다. 자동 포맷 검사가 필요해지면 Spotless 등 Gradle 플러그인 도입을 검토한다.
 - CodeRabbit을 GitHub 저장소에 연결한 뒤 루트 `.coderabbit.yaml`에 아래 예시를 적용한다. PR 작성자는 API·DB 변경과 검증 결과를 명시하고, 팀 리뷰어가 동작과 자동 리뷰 지적을 확인한다.
 
 ```yaml
@@ -76,5 +76,3 @@ reviews:
       instructions: |
         비밀값 커밋과 개발자 개인 환경에 의존하는 설정을 확인한다.
 ```
-
-[모아온 BE 컨벤션](https://github.com/woowacourse-teams/2025-moaon/blob/develop/docs/be-code-convention.md) · [Spring Boot 외부 설정 문서](https://docs.spring.io/spring-boot/reference/features/external-config.html) · [CodeRabbit 설정 문서](https://docs.coderabbit.ai/reference/configuration)
