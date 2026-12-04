@@ -36,7 +36,7 @@ import web.mvc.maju_back.member.repository.MemberRepository;
         "spring.datasource.username=${SIGNUP_TEST_DB_USERNAME}",
         "spring.datasource.password=${SIGNUP_TEST_DB_PASSWORD}",
         "spring.jpa.hibernate.ddl-auto=validate",
-        "JWT_SECRET_BASE64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
+        "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 class SignupConcurrencyTest {
 

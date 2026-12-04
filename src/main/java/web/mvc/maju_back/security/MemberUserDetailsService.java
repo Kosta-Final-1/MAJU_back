@@ -6,6 +6,7 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.member.domain.Member;
@@ -20,6 +21,7 @@ public class MemberUserDetailsService implements UserDetailsService {
 
     /** 로그인 이메일로 활성 회원을 조회해 Spring Security 인증 정보를 구성합니다. */
     @Override
+    @Transactional(readOnly = true)
     public MemberPrincipal loadUserByUsername(String email) {
         return memberRepository.findByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE)
                 .map(MemberPrincipal::new)
