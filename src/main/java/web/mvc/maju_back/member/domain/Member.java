@@ -73,6 +73,20 @@ public class Member extends BaseTimeEntity {
         this.status = MemberStatus.ACTIVE;
     }
 
+    /** 요청에서 생략한 필드의 기존 값을 유지합니다. */
+    public void updateProfile(String nickname, String timezone) {
+        if (nickname != null) {
+            this.nickname = nickname;
+        }
+        if (timezone != null) {
+            this.timezone = timezone;
+        }
+    }
+
+    public void changeProfileImage(String profileImageKey) {
+        this.profileImageKey = profileImageKey;
+    }
+
     public void withdraw(Instant withdrawnAt) {
         this.status = MemberStatus.WITHDRAWN;
         this.deletedAt = withdrawnAt;
