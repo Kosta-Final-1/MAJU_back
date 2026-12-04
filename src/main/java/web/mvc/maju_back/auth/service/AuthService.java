@@ -26,7 +26,7 @@ import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
 @RequiredArgsConstructor
 public class AuthService {
 
-    private static final String EMAIL_UNIQUE_CONSTRAINT = "uq_members_email";
+    private static final String DEFAULT_EMAIL_UNIQUE_CONSTRAINT = "members_email_key";
 
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
@@ -61,7 +61,8 @@ public class AuthService {
             return new SignupResponse(memberRepository.saveAndFlush(member).getId());
         } catch (DataIntegrityViolationException exception) {
             if (exception.getCause() instanceof ConstraintViolationException violation
-                    && EMAIL_UNIQUE_CONSTRAINT.equals(violation.getConstraintName())) {
+                    && (Member.EMAIL_UNIQUE_CONSTRAINT.equals(violation.getConstraintName())
+                            || DEFAULT_EMAIL_UNIQUE_CONSTRAINT.equals(violation.getConstraintName()))) {
                 throw new DuplicateEmailException();
             }
             throw exception;

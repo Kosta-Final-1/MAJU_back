@@ -10,19 +10,26 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import web.mvc.maju_back.common.domain.BaseTimeEntity;
 
 @Entity
-@Table(name = "members", schema = "public")
+@Table(
+        name = "members",
+        schema = "public",
+        uniqueConstraints = @UniqueConstraint(name = Member.EMAIL_UNIQUE_CONSTRAINT, columnNames = "email")
+)
 @Getter
 public class Member extends BaseTimeEntity {
+
+    public static final String EMAIL_UNIQUE_CONSTRAINT = "uq_members_email";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private String email;
 
     @Column(name = "password_hash", nullable = false)
