@@ -5,13 +5,27 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Duration;
+import java.time.Instant;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
+import tools.jackson.databind.json.JsonMapper;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.repository.MemberRepository;
 
@@ -19,7 +33,8 @@ import web.mvc.maju_back.member.repository.MemberRepository;
         "spring.datasource.url=jdbc:h2:mem:maju-auditing",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop"
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "JWT_SECRET_BASE64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 @Transactional
 class MajuBackApplicationTests {
@@ -29,6 +44,75 @@ class MajuBackApplicationTests {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private WebApplicationContext webContext;
+
+    @Autowired
+    private FilterChainProxy securityFilterChain;
+
+    @Autowired
+    private JwtDecoder jwtDecoder;
+
+    @Test
+    void authenticatesMemberAndIssuesThirtyMinuteJwt() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        var mapper = JsonMapper.builder().build();
+
+        String signup = mvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"login@example.com","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long memberId = mapper.readTree(signup).path("id").asLong();
+
+        String login = mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"id":" LOGIN@EXAMPLE.COM ","password":"1234"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresIn").value(1800))
+                .andReturn().getResponse().getContentAsString();
+
+        var token = jwtDecoder.decode(mapper.readTree(login).path("accessToken").asText());
+        assertEquals(Long.toString(memberId), token.getSubject());
+        assertEquals("maju-back", token.getClaimAsString("iss"));
+        assertEquals(Duration.ofMinutes(30), Duration.between(token.getIssuedAt(), token.getExpiresAt()));
+
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"id":"login@example.com","password":"9999"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"id":"unknown@example.com","password":"1234"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"id":"login@example.com","password":1234}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        Member member = memberRepository.findById(memberId).orElseThrow();
+        ReflectionTestUtils.setField(member, "deletedAt", Instant.now());
+        memberRepository.flush();
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"id":"login@example.com","password":"1234"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
 
     @Test
     void recordsMemberCreationAndModificationTimes() {

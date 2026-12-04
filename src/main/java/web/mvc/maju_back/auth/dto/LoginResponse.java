@@ -1,4 +1,4 @@
 package web.mvc.maju_back.auth.dto;
 
-public class LoginResponse {
+public record LoginResponse(String accessToken, String tokenType, long expiresIn) {
 }
