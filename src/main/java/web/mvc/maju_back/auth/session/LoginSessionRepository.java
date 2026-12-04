@@ -18,4 +18,11 @@ public interface LoginSessionRepository extends JpaRepository<LoginSession, UUID
             WHERE session.id = :id AND session.revokedAt IS NULL
             """)
     void revoke(@Param("id") UUID id, @Param("revokedAt") Instant revokedAt);
+
+    @Modifying
+    @Query("""
+            UPDATE LoginSession session SET session.revokedAt = :revokedAt
+            WHERE session.memberId = :memberId AND session.revokedAt IS NULL
+            """)
+    void revokeAll(@Param("memberId") Long memberId, @Param("revokedAt") Instant revokedAt);
 }

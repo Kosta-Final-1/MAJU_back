@@ -12,6 +12,8 @@ CREATE TABLE public.members (
     updated_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT uq_members_email UNIQUE (email),
+    CONSTRAINT members_role_check CHECK (role = 'USER'),
+    CONSTRAINT members_status_check CHECK (status IN ('ACTIVE', 'WITHDRAWN')),
     CONSTRAINT ck_members_nickname_length
         CHECK (char_length(nickname) BETWEEN 4 AND 15)
 );

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityManager;
 import tools.jackson.databind.json.JsonMapper;
 import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
 
 @SpringBootTest(properties = {
@@ -125,8 +127,8 @@ class MajuBackApplicationTests {
                         """))
                 .andExpect(status().isCreated());
 
-        String firstToken = loginForLogoutTest(mvc);
-        String secondToken = loginForLogoutTest(mvc);
+        String firstToken = loginForSessionTest(mvc, "logout@example.com");
+        String secondToken = loginForSessionTest(mvc, "logout@example.com");
         assertNotEquals(
                 jwtDecoder.decode(firstToken).getClaimAsString("sid"),
                 jwtDecoder.decode(secondToken).getClaimAsString("sid")
@@ -142,10 +144,44 @@ class MajuBackApplicationTests {
                 .andExpect(status().isNoContent());
     }
 
-    private String loginForLogoutTest(MockMvc mvc) throws Exception {
+    @Test
+    void withdrawingRevokesEveryLoginAndBlocksNewLogin() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        String email = "withdraw@example.com";
+        String signup = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"%s","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        """.formatted(email)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long memberId = JsonMapper.builder().build().readTree(signup).path("id").asLong();
+        String firstToken = loginForSessionTest(mvc, email);
+        String secondToken = loginForSessionTest(mvc, email);
+
+        mvc.perform(delete("/api/members/me"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + firstToken))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + firstToken))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + secondToken))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"id":"%s","password":"1234"}
+                        """.formatted(email)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+
+        entityManager.flush();
+        entityManager.clear();
+        Member member = memberRepository.findById(memberId).orElseThrow();
+        assertEquals(MemberStatus.WITHDRAWN, member.getStatus());
+        assertNotNull(member.getDeletedAt());
+    }
+
+    private String loginForSessionTest(MockMvc mvc, String email) throws Exception {
         String login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"id":"logout@example.com","password":"1234"}
-                        """))
+                        {"id":"%s","password":"1234"}
+                        """.formatted(email)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return JsonMapper.builder().build().readTree(login).path("accessToken").asText();
