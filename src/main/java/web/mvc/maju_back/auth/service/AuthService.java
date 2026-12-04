@@ -33,6 +33,7 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtTokenService jwtTokenService;
 
+    /** 이메일과 비밀번호를 검증한 뒤 인증된 회원 ID로 Access Token을 발급합니다. */
     public LoginResponse login(LoginRequest request) {
         var authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(request.id(), request.password())

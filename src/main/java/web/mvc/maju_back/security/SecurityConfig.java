@@ -31,6 +31,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class SecurityConfig {
 
+    /** 가입과 로그인은 공개하고, 나머지 요청에는 세션 없이 Bearer JWT 인증을 적용합니다. */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
@@ -44,6 +45,7 @@ public class SecurityConfig {
                 .build();
     }
 
+    /** 회원 조회와 비밀번호 해시 비교를 담당하는 인증 관리자를 구성합니다. */
     @Bean
     public AuthenticationManager authenticationManager(
             MemberUserDetailsService userDetailsService,
@@ -54,13 +56,15 @@ public class SecurityConfig {
         return new ProviderManager(provider);
     }
 
+    /** 회원가입 시 비밀번호를 해싱하고 로그인 시 비교하는 BCrypt 인코더를 제공합니다. */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
+    /** 설정에서 읽은 Base64 값을 검증하고 HS256 서명 키로 변환합니다. */
     @Bean
-    public SecretKey jwtSigningKey(@Value("${JWT_SECRET_BASE64}") String encodedSecret) {
+    public SecretKey jwtSigningKey(@Value("${app.security.jwt.secret-base64}") String encodedSecret) {
         byte[] key;
         try {
             key = Base64.getDecoder().decode(encodedSecret);
@@ -73,11 +77,13 @@ public class SecurityConfig {
         return new SecretKeySpec(key, "HmacSHA256");
     }
 
+    /** 공유 키로 Access Token에 서명하는 JWT 인코더를 구성합니다. */
     @Bean
     public JwtEncoder jwtEncoder(SecretKey jwtSigningKey) {
         return new NimbusJwtEncoder(new ImmutableSecret<>(jwtSigningKey));
     }
 
+    /** 요청에 포함된 JWT의 서명, 발급자, 유효 시간을 검증하도록 구성합니다. */
     @Bean
     public JwtDecoder jwtDecoder(SecretKey jwtSigningKey) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSigningKey)

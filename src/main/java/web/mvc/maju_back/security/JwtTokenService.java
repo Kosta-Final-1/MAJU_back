@@ -22,6 +22,7 @@ public class JwtTokenService {
 
     private final JwtEncoder jwtEncoder;
 
+    /** 회원 ID를 JWT의 sub에 담아 서명하고, 30분 유효한 Access Token을 반환합니다. */
     public LoginResponse issueAccessToken(Long memberId) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()

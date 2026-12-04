@@ -23,6 +23,7 @@ public class AuthController {
 
     private final AuthService authService;
 
+    /** 로그인 요청을 검증하고, 발급된 토큰을 캐시하지 않도록 응답합니다. */
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(authService.login(request));

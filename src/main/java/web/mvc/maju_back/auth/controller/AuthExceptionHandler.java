@@ -14,6 +14,7 @@ import web.mvc.maju_back.auth.exception.InvalidTimezoneException;
 @RestControllerAdvice(assignableTypes = AuthController.class)
 public class AuthExceptionHandler {
 
+    /** 인증 실패의 상세 사유를 숨기고 공통 401 응답을 반환합니다. */
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleInvalidCredentials() {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ErrorResponse("INVALID_CREDENTIALS"));

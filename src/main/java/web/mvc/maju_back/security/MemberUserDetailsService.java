@@ -18,6 +18,7 @@ public class MemberUserDetailsService implements UserDetailsService {
 
     private final MemberRepository memberRepository;
 
+    /** 로그인 이메일로 활성 회원을 조회해 Spring Security 인증 정보를 구성합니다. */
     @Override
     public MemberPrincipal loadUserByUsername(String email) {
         return memberRepository.findByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE)
