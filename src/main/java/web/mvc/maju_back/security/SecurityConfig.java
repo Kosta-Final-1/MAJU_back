@@ -23,7 +23,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -31,11 +30,12 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class SecurityConfig {
 
-    /** 가입과 로그인은 공개하고, 나머지 요청에는 세션 없이 Bearer JWT 인증을 적용합니다. */
+    /** 가입과 로그인은 공개하고, 나머지 요청에는 HTTP 세션 없이 Bearer JWT 인증을 적용합니다. */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -83,13 +83,13 @@ public class SecurityConfig {
         return new NimbusJwtEncoder(new ImmutableSecret<>(jwtSigningKey));
     }
 
-    /** 요청에 포함된 JWT의 서명, 발급자, 유효 시간을 검증하도록 구성합니다. */
+    /** JWT의 서명, 발급자, 유효 시간과 로그인 세션 상태를 검증하도록 구성합니다. */
     @Bean
-    public JwtDecoder jwtDecoder(SecretKey jwtSigningKey) {
+    public JwtDecoder jwtDecoder(SecretKey jwtSigningKey, LoginSessionTokenValidator tokenValidator) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSigningKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(JwtTokenService.ISSUER));
+        decoder.setJwtValidator(tokenValidator);
         return decoder;
     }
 }

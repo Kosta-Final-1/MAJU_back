@@ -1,8 +1,12 @@
 package web.mvc.maju_back.auth.controller;
 
+import java.util.UUID;
+
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,6 +19,7 @@ import web.mvc.maju_back.auth.dto.LoginResponse;
 import web.mvc.maju_back.auth.dto.SignupRequest;
 import web.mvc.maju_back.auth.dto.SignupResponse;
 import web.mvc.maju_back.auth.service.AuthService;
+import web.mvc.maju_back.auth.session.LoginSessionService;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -22,11 +27,19 @@ import web.mvc.maju_back.auth.service.AuthService;
 public class AuthController {
 
     private final AuthService authService;
+    private final LoginSessionService loginSessionService;
 
     /** 로그인 요청을 검증하고, 발급된 토큰을 캐시하지 않도록 응답합니다. */
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(authService.login(request));
+    }
+
+    /** Access Token에 연결된 현재 로그인만 종료합니다. */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal Jwt jwt) {
+        loginSessionService.revoke(UUID.fromString(jwt.getClaimAsString("sid")));
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/signup")
