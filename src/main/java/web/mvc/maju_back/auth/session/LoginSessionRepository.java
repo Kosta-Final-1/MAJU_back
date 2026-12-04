@@ -1,0 +1,28 @@
+package web.mvc.maju_back.auth.session;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface LoginSessionRepository extends JpaRepository<LoginSession, UUID> {
+
+    boolean existsByIdAndMemberIdAndRevokedAtIsNullAndExpiresAtAfter(UUID id, Long memberId, Instant now);
+
+    @Modifying
+    @Query("""
+            UPDATE LoginSession session SET session.revokedAt = :revokedAt
+            WHERE session.id = :id AND session.revokedAt IS NULL
+            """)
+    void revoke(@Param("id") UUID id, @Param("revokedAt") Instant revokedAt);
+
+    @Modifying
+    @Query("""
+            UPDATE LoginSession session SET session.revokedAt = :revokedAt
+            WHERE session.memberId = :memberId AND session.revokedAt IS NULL
+            """)
+    void revokeAll(@Param("memberId") Long memberId, @Param("revokedAt") Instant revokedAt);
+}
