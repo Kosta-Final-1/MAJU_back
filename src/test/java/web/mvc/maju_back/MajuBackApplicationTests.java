@@ -1,5 +1,6 @@
 package web.mvc.maju_back;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -232,6 +233,29 @@ class MajuBackApplicationTests {
         Member member = memberRepository.findById(memberId).orElseThrow();
         assertEquals(MemberStatus.WITHDRAWN, member.getStatus());
         assertNotNull(member.getDeletedAt());
+    }
+
+    @Test
+    void protectedMemberApiReturnsCommonJsonForMissingAndInvalidTokens() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        var withoutToken = get("/api/members/me");
+        var invalidToken = get("/api/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer invalid");
+
+        mvc.perform(withoutToken)
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").value("유효한 Access Token이 필요합니다."))
+                .andExpect(jsonPath("$.date").value(endsWith("+09:00")));
+
+        mvc.perform(invalidToken)
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("error=\"invalid_token\"")))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").value("유효한 Access Token이 필요합니다."))
+                .andExpect(jsonPath("$.date").value(endsWith("+09:00")));
     }
 
     @Test
