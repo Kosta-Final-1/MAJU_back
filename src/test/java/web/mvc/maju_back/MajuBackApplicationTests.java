@@ -45,6 +45,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.FilterChainProxy;
@@ -57,6 +58,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.persistence.EntityManager;
 import tools.jackson.databind.json.JsonMapper;
@@ -115,6 +117,12 @@ class MajuBackApplicationTests {
 
     @Autowired
     private ImageRepository imageRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Test
     void authenticatesMemberAndIssuesThirtyMinuteJwt() throws Exception {
@@ -342,12 +350,33 @@ class MajuBackApplicationTests {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void imageCanBeCreatedReadAndReplacedIndependentlyOfMember() throws Exception {
+        String ownerEmail = "image-" + UUID.randomUUID() + "@example.com";
+        String otherEmail = "image-" + UUID.randomUUID() + "@example.com";
+
+        try {
+            verifyImageLifecycle(ownerEmail, otherEmail);
+        } finally {
+            transactionTemplate.executeWithoutResult(transaction -> {
+                jdbcTemplate.update("""
+                        DELETE FROM public.images
+                        WHERE owner_id IN (SELECT id FROM public.members WHERE email IN (?, ?))
+                        """, ownerEmail, otherEmail);
+                jdbcTemplate.update("""
+                        DELETE FROM public.login_sessions
+                        WHERE member_id IN (SELECT id FROM public.members WHERE email IN (?, ?))
+                        """, ownerEmail, otherEmail);
+                jdbcTemplate.update("DELETE FROM public.members WHERE email IN (?, ?)", ownerEmail, otherEmail);
+            });
+        }
+    }
+
+    private void verifyImageLifecycle(String ownerEmail, String otherEmail) throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"image@example.com","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
-                        """))
+                        {"email":"%s","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        """.formatted(ownerEmail)))
                 .andExpect(status().isCreated());
-        String authorization = "Bearer " + loginForSessionTest(mvc, "image@example.com");
+        String authorization = "Bearer " + loginForSessionTest(mvc, ownerEmail);
         String collection = "/api/images";
 
         var output = new ByteArrayOutputStream();
@@ -388,10 +417,10 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.code").value("INVALID_IMAGE"));
 
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"other-image@example.com","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
-                        """))
+                        {"email":"%s","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        """.formatted(otherEmail)))
                 .andExpect(status().isCreated());
-        String otherAuthorization = "Bearer " + loginForSessionTest(mvc, "other-image@example.com");
+        String otherAuthorization = "Bearer " + loginForSessionTest(mvc, otherEmail);
         mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, otherAuthorization))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("IMAGE_NOT_FOUND"));
