@@ -44,9 +44,6 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 15)
     private String nickname;
 
-    @Column(name = "profile_image_key")
-    private String profileImageKey;
-
     @Column(nullable = false)
     private String timezone;
 
@@ -81,10 +78,6 @@ public class Member extends BaseTimeEntity {
         if (timezone != null) {
             this.timezone = timezone;
         }
-    }
-
-    public void changeProfileImage(String profileImageKey) {
-        this.profileImageKey = profileImageKey;
     }
 
     public void withdraw(Instant withdrawnAt) {

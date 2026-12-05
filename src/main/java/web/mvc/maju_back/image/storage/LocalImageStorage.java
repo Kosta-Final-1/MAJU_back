@@ -1,4 +1,4 @@
-package web.mvc.maju_back.member.image;
+package web.mvc.maju_back.image.storage;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -11,16 +11,19 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+/** 이미지 파일을 설정된 로컬 디렉터리에 저장하는 구현입니다. */
 @Component
-public class LocalProfileImageStorage implements ProfileImageStorage {
+public class LocalImageStorage implements ImageStorage {
 
     private final Path directory;
 
-    public LocalProfileImageStorage(@Value("${app.storage.profile-image.directory:${user.home}/.maju/profile-images}")
+    /** 설정된 저장 경로를 정규화한 절대 경로로 보관합니다. */
+    public LocalImageStorage(@Value("${app.storage.image.directory:${user.home}/.maju/images}")
             String directory) {
         this.directory = Path.of(directory).toAbsolutePath().normalize();
     }
 
+    /** UUID로 파일 이름을 만들고, 기록에 실패하면 해당 작업이 생성한 불완전한 파일을 정리합니다. */
     @Override
     public String store(byte[] png) {
         String key = UUID.randomUUID() + ".png";
@@ -44,6 +47,7 @@ public class LocalProfileImageStorage implements ProfileImageStorage {
         }
     }
 
+    /** 파일 없음은 빈 값으로 반환하고, 그 외 읽기 오류는 예외로 전달합니다. */
     @Override
     public Optional<byte[]> read(String key) {
         try {
@@ -55,6 +59,7 @@ public class LocalProfileImageStorage implements ProfileImageStorage {
         }
     }
 
+    /** 파일이 존재할 때만 삭제해 정리 작업을 다시 실행할 수 있게 합니다. */
     @Override
     public void delete(String key) {
         try {
@@ -64,6 +69,7 @@ public class LocalProfileImageStorage implements ProfileImageStorage {
         }
     }
 
+    /** UUID 기반 PNG 키만 허용하고 저장 디렉터리 아래의 파일 경로를 반환합니다. */
     private Path pathFor(String key) {
         if (!key.matches("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\.png")) {
             throw new IllegalArgumentException("Invalid profile image key");
