@@ -1,0 +1,12 @@
+spring.application.name=MAJU_back
+
+spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/maju}
+spring.datasource.username=${DB_USERNAME}
+spring.datasource.password=${DB_PASSWORD}
+
+app.security.jwt.secret-base64=${JWT_SECRET_BASE64}
+
+spring.jpa.hibernate.ddl-auto=none
+spring.jpa.generate-ddl=false
+spring.jpa.show-sql=true
+logging.level.org.hibernate=debug

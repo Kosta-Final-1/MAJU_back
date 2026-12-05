@@ -11,17 +11,24 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import web.mvc.maju_back.auth.dto.SignupRequest;
 import web.mvc.maju_back.auth.exception.DuplicateEmailException;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.security.JwtTokenService;
 
 class AuthServiceTest {
 
     private final MemberRepository repository = mock(MemberRepository.class);
-    private final AuthService authService = new AuthService(repository, mock(PasswordEncoder.class));
+    private final AuthService authService = new AuthService(
+            repository,
+            mock(PasswordEncoder.class),
+            mock(AuthenticationManager.class),
+            mock(JwtTokenService.class)
+    );
     private final SignupRequest request =
             new SignupRequest("member@example.com", "test1234", "member", "Asia/Seoul");
 

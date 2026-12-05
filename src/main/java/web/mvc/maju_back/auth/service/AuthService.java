@@ -4,17 +4,23 @@ import java.time.ZoneId;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.auth.dto.LoginRequest;
+import web.mvc.maju_back.auth.dto.LoginResponse;
 import web.mvc.maju_back.auth.dto.SignupRequest;
 import web.mvc.maju_back.auth.dto.SignupResponse;
 import web.mvc.maju_back.auth.exception.DuplicateEmailException;
 import web.mvc.maju_back.auth.exception.InvalidTimezoneException;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.security.JwtTokenService;
+import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +30,17 @@ public class AuthService {
 
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+    private final JwtTokenService jwtTokenService;
+
+    /** 이메일과 비밀번호를 검증한 뒤 인증된 회원 ID로 Access Token을 발급합니다. */
+    public LoginResponse login(LoginRequest request) {
+        var authentication = authenticationManager.authenticate(
+                UsernamePasswordAuthenticationToken.unauthenticated(request.id(), request.password())
+        );
+        MemberPrincipal member = (MemberPrincipal) authentication.getPrincipal();
+        return jwtTokenService.issueAccessToken(member.getMemberId());
+    }
 
     @Transactional
     public SignupResponse signup(SignupRequest request) {
