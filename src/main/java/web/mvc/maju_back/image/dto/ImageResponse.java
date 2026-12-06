@@ -1,0 +1,13 @@
+package web.mvc.maju_back.image.dto;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import web.mvc.maju_back.image.domain.Image;
+
+public record ImageResponse(UUID id, Instant createdAt, Instant updatedAt) {
+
+    public static ImageResponse from(Image image) {
+        return new ImageResponse(image.getId(), image.getCreatedAt(), image.getUpdatedAt());
+    }
+}

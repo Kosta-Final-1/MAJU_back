@@ -44,9 +44,6 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 15)
     private String nickname;
 
-    @Column(name = "profile_image_key")
-    private String profileImageKey;
-
     @Column(nullable = false)
     private String timezone;
 
@@ -71,6 +68,16 @@ public class Member extends BaseTimeEntity {
         this.timezone = timezone;
         this.role = MemberRole.USER;
         this.status = MemberStatus.ACTIVE;
+    }
+
+    /** 요청에서 생략한 필드의 기존 값을 유지합니다. */
+    public void updateProfile(String nickname, String timezone) {
+        if (nickname != null) {
+            this.nickname = nickname;
+        }
+        if (timezone != null) {
+            this.timezone = timezone;
+        }
     }
 
     public void withdraw(Instant withdrawnAt) {

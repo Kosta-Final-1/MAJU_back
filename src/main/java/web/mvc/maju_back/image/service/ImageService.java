@@ -1,0 +1,85 @@
+package web.mvc.maju_back.image.service;
+
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+import web.mvc.maju_back.image.domain.Image;
+import web.mvc.maju_back.image.dto.ImageResponse;
+import web.mvc.maju_back.image.exception.ImageNotFoundException;
+import web.mvc.maju_back.image.repository.ImageRepository;
+import web.mvc.maju_back.image.storage.ImageStorage;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class ImageService {
+
+    private final ImageRepository imageRepository;
+    private final ImageStorage storage;
+
+    /** 이미지를 저장하고 다른 도메인에서 참조할 이미지 ID를 발급합니다. */
+    @Transactional
+    public ImageResponse create(Long ownerId, MultipartFile file) {
+        String key = storage.store(ImageContent.toPng(file));
+        registerCleanup(null, key);
+        return ImageResponse.from(imageRepository.saveAndFlush(new Image(ownerId, key)));
+    }
+
+    /** 소유자의 이미지 ID를 유지하면서 저장 파일을 교체합니다. */
+    @Transactional
+    public ImageResponse replace(UUID id, Long ownerId, MultipartFile file) {
+        byte[] png = ImageContent.toPng(file);
+        Image image = findOwnedImage(id, ownerId);
+        String oldKey = image.getStorageKey();
+        String newKey = storage.store(png);
+        registerCleanup(oldKey, newKey);
+        image.replaceFile(newKey);
+        imageRepository.flush();
+        return ImageResponse.from(image);
+    }
+
+    /** 교체에 사용하는 행 잠금을 획득해 이미지 키와 파일을 함께 읽습니다. */
+    @Transactional
+    public byte[] read(UUID id, Long ownerId) {
+        Image image = findOwnedImage(id, ownerId);
+        return storage.read(image.getStorageKey()).orElseThrow(ImageNotFoundException::new);
+    }
+
+    private Image findOwnedImage(UUID id, Long ownerId) {
+        return imageRepository.findByIdAndOwnerId(id, ownerId).orElseThrow(ImageNotFoundException::new);
+    }
+
+    private void registerCleanup(String oldKey, String newKey) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteImage(oldKey);
+            }
+
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    deleteImage(newKey);
+                }
+            }
+        });
+    }
+
+    private void deleteImage(String key) {
+        if (key != null) {
+            try {
+                storage.delete(key);
+            } catch (RuntimeException exception) {
+                log.warn("Could not clean up image {}", key, exception);
+            }
+        }
+    }
+}
