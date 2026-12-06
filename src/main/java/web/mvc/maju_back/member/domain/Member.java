@@ -2,6 +2,7 @@ package web.mvc.maju_back.member.domain;
 
 import java.time.Instant;
 
+import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -18,7 +19,12 @@ import web.mvc.maju_back.common.domain.BaseTimeEntity;
 @Table(
         name = "members",
         schema = "public",
-        uniqueConstraints = @UniqueConstraint(name = Member.EMAIL_UNIQUE_CONSTRAINT, columnNames = "email")
+        uniqueConstraints = @UniqueConstraint(name = Member.EMAIL_UNIQUE_CONSTRAINT, columnNames = "email"),
+        check = {
+                @CheckConstraint(name = "members_role_check", constraint = "role = 'USER'"),
+                @CheckConstraint(name = "members_status_check", constraint = "status IN ('ACTIVE', 'WITHDRAWN')"),
+                @CheckConstraint(name = "ck_members_nickname_length", constraint = "char_length(nickname) BETWEEN 4 AND 15")
+        }
 )
 @Getter
 public class Member extends BaseTimeEntity {
@@ -65,5 +71,10 @@ public class Member extends BaseTimeEntity {
         this.timezone = timezone;
         this.role = MemberRole.USER;
         this.status = MemberStatus.ACTIVE;
+    }
+
+    public void withdraw(Instant withdrawnAt) {
+        this.status = MemberStatus.WITHDRAWN;
+        this.deletedAt = withdrawnAt;
     }
 }

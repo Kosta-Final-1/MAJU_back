@@ -10,3 +10,5 @@ spring.jpa.hibernate.ddl-auto=none
 spring.jpa.generate-ddl=false
 spring.jpa.show-sql=true
 logging.level.org.hibernate=debug
+server.error.include-stacktrace=never
+server.error.include-message=never
