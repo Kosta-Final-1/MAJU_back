@@ -80,6 +80,7 @@ public class Member extends BaseTimeEntity {
         }
     }
 
+    /** 탈퇴 상태와 삭제 시각을 함께 기록합니다. */
     public void withdraw(Instant withdrawnAt) {
         this.status = MemberStatus.WITHDRAWN;
         this.deletedAt = withdrawnAt;

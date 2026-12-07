@@ -1,7 +1,5 @@
 package web.mvc.maju_back.auth.service;
 
-import java.time.ZoneId;
-
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -18,6 +16,7 @@ import web.mvc.maju_back.auth.dto.SignupResponse;
 import web.mvc.maju_back.auth.exception.DuplicateEmailException;
 import web.mvc.maju_back.auth.exception.InvalidTimezoneException;
 import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.domain.MemberInputRules;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.security.JwtTokenService;
 import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
@@ -42,9 +41,10 @@ public class AuthService {
         return jwtTokenService.issueAccessToken(member.getMemberId());
     }
 
+    /** 가입 정보를 확인하고 비밀번호를 해싱해 새 회원을 저장합니다. */
     @Transactional
     public SignupResponse signup(SignupRequest request) {
-        if (!ZoneId.getAvailableZoneIds().contains(request.timezone())) {
+        if (!MemberInputRules.supportsTimezone(request.timezone())) {
             throw new InvalidTimezoneException();
         }
         if (memberRepository.existsByEmail(request.email())) {
@@ -58,8 +58,13 @@ public class AuthService {
                 request.timezone()
         );
 
+        return new SignupResponse(saveMember(member).getId());
+    }
+
+    /** INSERT를 즉시 실행해 동시 가입에서 발생한 이메일 중복도 같은 오류로 처리합니다. */
+    private Member saveMember(Member member) {
         try {
-            return new SignupResponse(memberRepository.saveAndFlush(member).getId());
+            return memberRepository.saveAndFlush(member);
         } catch (DataIntegrityViolationException exception) {
             if (exception.getCause() instanceof ConstraintViolationException violation
                     && (Member.EMAIL_UNIQUE_CONSTRAINT.equals(violation.getConstraintName())

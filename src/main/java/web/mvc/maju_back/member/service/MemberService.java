@@ -34,6 +34,7 @@ public class MemberService {
         return memberRepository.findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .map(member -> {
                     member.updateProfile(request.nickname(), request.timezone());
+                    // 응답에 자동 갱신된 updatedAt을 담기 위해 먼저 반영합니다.
                     memberRepository.flush();
                     return MemberResponse.from(member);
                 });

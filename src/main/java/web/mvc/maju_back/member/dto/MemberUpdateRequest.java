@@ -1,14 +1,14 @@
 package web.mvc.maju_back.member.dto;
 
-import java.time.ZoneId;
-
 import com.fasterxml.jackson.annotation.JsonCreator;
 import org.hibernate.validator.constraints.CodePointLength;
 
 import tools.jackson.databind.JsonNode;
+import web.mvc.maju_back.member.domain.MemberInputRules;
 
 public record MemberUpdateRequest(
-        @CodePointLength(min = 4, max = 15) String nickname,
+        @CodePointLength(min = MemberInputRules.MIN_NICKNAME_LENGTH, max = MemberInputRules.MAX_NICKNAME_LENGTH)
+        String nickname,
         String timezone
 ) {
 
@@ -26,13 +26,14 @@ public record MemberUpdateRequest(
 
         String nickname = readText(body, "nickname");
         String timezone = readText(body, "timezone");
-        if (timezone != null && !ZoneId.getAvailableZoneIds().contains(timezone)) {
+        if (timezone != null && !MemberInputRules.supportsTimezone(timezone)) {
             throw new IllegalArgumentException("Unsupported timezone");
         }
 
         return new MemberUpdateRequest(nickname, timezone);
     }
 
+    /** 생략한 필드와 명시했지만 유효하지 않은 필드를 구분합니다. */
     private static String readText(JsonNode body, String field) {
         JsonNode value = body.get(field);
         if (value == null) {

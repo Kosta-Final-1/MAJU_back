@@ -28,8 +28,7 @@ public class ImageService {
     /** 이미지를 저장하고 다른 도메인에서 참조할 이미지 ID를 발급합니다. */
     @Transactional
     public ImageResponse create(Long ownerId, MultipartFile file) {
-        String key = storage.store(ImageContent.toPng(file));
-        registerCleanup(null, key);
+        String key = storeFile(ImageContent.toPng(file), null);
         return ImageResponse.from(imageRepository.saveAndFlush(new Image(ownerId, key)));
     }
 
@@ -39,8 +38,7 @@ public class ImageService {
         byte[] png = ImageContent.toPng(file);
         Image image = findOwnedImage(id, ownerId);
         String oldKey = image.getStorageKey();
-        String newKey = storage.store(png);
-        registerCleanup(oldKey, newKey);
+        String newKey = storeFile(png, oldKey);
         image.replaceFile(newKey);
         imageRepository.flush();
         return ImageResponse.from(image);
@@ -53,10 +51,19 @@ public class ImageService {
         return storage.read(image.getStorageKey()).orElseThrow(ImageNotFoundException::new);
     }
 
+    /** 소유권을 확인하고 파일 교체와 조회에 공통으로 사용하는 행 잠금을 획득합니다. */
     private Image findOwnedImage(UUID id, Long ownerId) {
         return imageRepository.findByIdAndOwnerId(id, ownerId).orElseThrow(ImageNotFoundException::new);
     }
 
+    /** 새 파일을 저장하고 트랜잭션 결과에 따른 파일 정리를 예약합니다. */
+    private String storeFile(byte[] png, String oldKey) {
+        String newKey = storage.store(png);
+        registerCleanup(oldKey, newKey);
+        return newKey;
+    }
+
+    /** 커밋하면 이전 파일을, 롤백하면 이번에 만든 파일을 삭제합니다. */
     private void registerCleanup(String oldKey, String newKey) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -73,6 +80,7 @@ public class ImageService {
         });
     }
 
+    /** 파일 정리 실패를 기록해 이미 확정된 DB 처리 결과를 보존합니다. */
     private void deleteImage(String key) {
         if (key != null) {
             try {
