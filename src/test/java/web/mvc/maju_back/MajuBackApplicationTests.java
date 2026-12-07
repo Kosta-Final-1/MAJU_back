@@ -1,37 +1,72 @@
 package web.mvc.maju_back;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doAnswer;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.FilterChainProxy;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.persistence.EntityManager;
 import tools.jackson.databind.json.JsonMapper;
+import web.mvc.maju_back.image.repository.ImageRepository;
+import web.mvc.maju_back.image.storage.LocalImageStorage;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
+
 import web.mvc.maju_back.member.repository.MemberRepository;
 
 @SpringBootTest(properties = {
@@ -43,6 +78,24 @@ import web.mvc.maju_back.member.repository.MemberRepository;
 })
 @Transactional
 class MajuBackApplicationTests {
+
+    @TempDir
+    static Path imageDirectory;
+
+    @DynamicPropertySource
+    static void configureImageTestStorage(DynamicPropertyRegistry registry) {
+        registry.add("app.storage.image.directory", () -> imageDirectory.toString());
+        String postgresUrl = System.getenv("IMAGE_TEST_DB_URL");
+        if (postgresUrl != null) {
+            if (!postgresUrl.matches("jdbc:postgresql://[^/]+/maju_image_check_[a-z0-9_]+")) {
+                throw new IllegalArgumentException("Use a dedicated image test database");
+            }
+            registry.add("spring.datasource.url", () -> postgresUrl);
+            registry.add("spring.datasource.username", () -> System.getenv("IMAGE_TEST_DB_USERNAME"));
+            registry.add("spring.datasource.password", () -> System.getenv("IMAGE_TEST_DB_PASSWORD"));
+            registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        }
+    }
 
     @Autowired
     private MemberRepository memberRepository;
@@ -58,6 +111,18 @@ class MajuBackApplicationTests {
 
     @Autowired
     private JwtDecoder jwtDecoder;
+
+    @MockitoSpyBean
+    private LocalImageStorage imageStorage;
+
+    @Autowired
+    private ImageRepository imageRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Test
     void authenticatesMemberAndIssuesThirtyMinuteJwt() throws Exception {
@@ -176,6 +241,252 @@ class MajuBackApplicationTests {
         Member member = memberRepository.findById(memberId).orElseThrow();
         assertEquals(MemberStatus.WITHDRAWN, member.getStatus());
         assertNotNull(member.getDeletedAt());
+    }
+
+    @Test
+    void protectedMemberApiReturnsCommonJsonForMissingAndInvalidTokens() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        var withoutToken = get("/api/members/me");
+        var invalidToken = get("/api/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer invalid");
+
+        mvc.perform(withoutToken)
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").value("유효한 Access Token이 필요합니다."))
+                .andExpect(jsonPath("$.date").value(endsWith("+09:00")));
+
+        mvc.perform(invalidToken)
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("error=\"invalid_token\"")))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").value("유효한 Access Token이 필요합니다."))
+                .andExpect(jsonPath("$.date").value(endsWith("+09:00")));
+    }
+
+    @Test
+    void memberInfoUsesTheAuthenticatedMemberAndOmitsCredentials() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        String signup = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"info@example.com","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        var mapper = JsonMapper.builder().build();
+        long memberId = mapper.readTree(signup).path("id").asLong();
+        String token = loginForSessionTest(mvc, "info@example.com");
+
+        mvc.perform(get("/api/members/me"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/members/me")
+                        .param("memberId", Long.toString(memberId + 1))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.id").value(memberId))
+                .andExpect(jsonPath("$.email").value("info@example.com"))
+                .andExpect(jsonPath("$.nickname").value("Test"))
+                .andExpect(jsonPath("$.profileImageKey").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.timezone").value("Asia/Seoul"))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.createdAt").value(endsWith("+09:00")))
+                .andExpect(jsonPath("$.updatedAt").value(endsWith("+09:00")))
+                .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.deletedAt").doesNotHaveJsonPath());
+
+        mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void memberCanUpdateNicknameAndTimezoneIndependently() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"update@example.com","password":"1234","nickname":"Before","timezone":"Asia/Seoul"}
+                        """))
+                .andExpect(status().isCreated());
+        String authorization = "Bearer " + loginForSessionTest(mvc, "update@example.com");
+
+        mvc.perform(patch("/api/members/me").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nickname\":\"After\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"After\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("After"))
+                .andExpect(jsonPath("$.timezone").value("Asia/Seoul"));
+
+        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"timezone\":\"America/New_York\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("After"))
+                .andExpect(jsonPath("$.timezone").value("America/New_York"))
+                .andExpect(jsonPath("$.updatedAt").value(endsWith("+09:00")));
+
+        for (String invalidBody : List.of(
+                "{}", "{\"nickname\":null}", "{\"nickname\":1234}", "{\"nickname\":\"abc\"}",
+                "{\"timezone\":\"Bad/Timezone\"}", "{\"nickname\":\"Oops\",\"role\":\"ADMIN\"}"
+        )) {
+            mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+                            .contentType(MediaType.APPLICATION_JSON).content(invalidBody))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+
+        entityManager.clear();
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("After"))
+                .andExpect(jsonPath("$.timezone").value("America/New_York"))
+                .andExpect(jsonPath("$.email").value("update@example.com"))
+                .andExpect(jsonPath("$.role").value("USER"));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void imageCanBeCreatedReadAndReplacedIndependentlyOfMember() throws Exception {
+        String ownerEmail = "image-" + UUID.randomUUID() + "@example.com";
+        String otherEmail = "image-" + UUID.randomUUID() + "@example.com";
+
+        try {
+            verifyImageLifecycle(ownerEmail, otherEmail);
+        } finally {
+            transactionTemplate.executeWithoutResult(transaction -> {
+                jdbcTemplate.update("""
+                        DELETE FROM public.images
+                        WHERE owner_id IN (SELECT id FROM public.members WHERE email IN (?, ?))
+                        """, ownerEmail, otherEmail);
+                jdbcTemplate.update("""
+                        DELETE FROM public.login_sessions
+                        WHERE member_id IN (SELECT id FROM public.members WHERE email IN (?, ?))
+                        """, ownerEmail, otherEmail);
+                jdbcTemplate.update("DELETE FROM public.members WHERE email IN (?, ?)", ownerEmail, otherEmail);
+            });
+        }
+    }
+
+    private void verifyImageLifecycle(String ownerEmail, String otherEmail) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"%s","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        """.formatted(ownerEmail)))
+                .andExpect(status().isCreated());
+        String authorization = "Bearer " + loginForSessionTest(mvc, ownerEmail);
+        String collection = "/api/images";
+
+        var output = new ByteArrayOutputStream();
+        var pixels = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        assertTrue(ImageIO.write(pixels, "png", output));
+        int maxImageSize = 5 * 1024 * 1024;
+        byte[] atLimit = Arrays.copyOf(output.toByteArray(), maxImageSize);
+        var firstFile = new MockMultipartFile("file", "first.png", "image/png", atLimit);
+        mvc.perform(multipart(HttpMethod.POST, collection).file(firstFile))
+                .andExpect(status().isUnauthorized());
+
+        var mapper = JsonMapper.builder().build();
+        var created = mvc.perform(multipart(HttpMethod.POST, collection).file(firstFile)
+                        .header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.createdAt").value(endsWith("+09:00")))
+                .andReturn().getResponse();
+        String id = mapper.readTree(created.getContentAsString()).path("id").asText();
+        UUID imageId = UUID.fromString(id);
+        String path = collection + "/" + id;
+        assertEquals(path, created.getHeader(HttpHeaders.LOCATION));
+        String firstKey = imageRepository.findById(imageId).orElseThrow().getStorageKey();
+        Path firstImage = imageDirectory.resolve(firstKey);
+        byte[] firstImageBytes = Files.readAllBytes(firstImage);
+
+        var oversized = new MockMultipartFile(
+                "file", "large.png", "image/png", Arrays.copyOf(atLimit, maxImageSize + 1)
+        );
+        mvc.perform(multipart(HttpMethod.PUT, path).file(oversized)
+                        .header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.code").value("FILE_TOO_LARGE"));
+
+        var invalid = new MockMultipartFile("file", "invalid.png", "image/png", new byte[] {1, 2, 3});
+        mvc.perform(multipart(HttpMethod.PUT, path).file(invalid)
+                        .header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_IMAGE"));
+
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"%s","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        """.formatted(otherEmail)))
+                .andExpect(status().isCreated());
+        String otherAuthorization = "Bearer " + loginForSessionTest(mvc, otherEmail);
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, otherAuthorization))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("IMAGE_NOT_FOUND"));
+        mvc.perform(multipart(HttpMethod.PUT, path).file(firstFile)
+                        .header(HttpHeaders.AUTHORIZATION, otherAuthorization))
+                .andExpect(status().isNotFound());
+
+        output.reset();
+        pixels.setRGB(0, 0, 0xFF0000);
+        assertTrue(ImageIO.write(pixels, "jpeg", output));
+        var secondFile = new MockMultipartFile("file", "second.jpeg", "image/jpeg", output.toByteArray());
+        var readingOldImage = new CountDownLatch(1);
+        var allowRead = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            readingOldImage.countDown();
+            assertTrue(allowRead.await(10, TimeUnit.SECONDS));
+            return invocation.callRealMethod();
+        }).when(imageStorage).read(firstKey);
+
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var read = threads.submit(() -> mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, authorization))
+                    .andExpect(status().isOk()).andExpect(content().bytes(firstImageBytes)));
+            try {
+                assertTrue(readingOldImage.await(10, TimeUnit.SECONDS));
+                var replacement = threads.submit(() -> mvc.perform(multipart(HttpMethod.PUT, path).file(secondFile)
+                                .header(HttpHeaders.AUTHORIZATION, authorization))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.id").value(id)));
+                assertThrows(TimeoutException.class, () -> replacement.get(350, TimeUnit.MILLISECONDS));
+                allowRead.countDown();
+                read.get(10, TimeUnit.SECONDS);
+                replacement.get(10, TimeUnit.SECONDS);
+            } finally {
+                allowRead.countDown();
+            }
+        }
+        String secondKey = imageRepository.findById(imageId).orElseThrow().getStorageKey();
+        assertNotEquals(firstKey, secondKey);
+        assertFalse(Files.exists(firstImage));
+        byte[] secondImageBytes = Files.readAllBytes(imageDirectory.resolve(secondKey));
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andExpect(content().bytes(secondImageBytes));
+
+        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"ImageTest\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profileImageKey").doesNotHaveJsonPath());
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profileImageKey").doesNotHaveJsonPath());
+        mvc.perform(get("/api/members/me/profile-image").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(path))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").isString())
+                .andExpect(jsonPath("$.date").value(endsWith("+09:00")));
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer invalid"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().exists(HttpHeaders.WWW_AUTHENTICATE))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").isString())
+                .andExpect(jsonPath("$.date").value(endsWith("+09:00")));
     }
 
     private String loginForSessionTest(MockMvc mvc, String email) throws Exception {
