@@ -1,3 +1,5 @@
+BEGIN;
+
 CREATE TABLE public.login_sessions (
     id UUID PRIMARY KEY,
     member_id BIGINT NOT NULL REFERENCES public.members (id) ON DELETE CASCADE,
@@ -7,3 +9,5 @@ CREATE TABLE public.login_sessions (
 );
 
 CREATE INDEX idx_login_sessions_member_id ON public.login_sessions (member_id);
+
+COMMIT;

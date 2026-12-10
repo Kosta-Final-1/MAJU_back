@@ -40,6 +40,8 @@ import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -123,6 +125,41 @@ class MajuBackApplicationTests {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Test
+    void anonymousEmailAvailabilityReflectsRegistrationAndNormalizesEmail() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        String path = "/api/auth/email-availability";
+        String email = "availability-" + UUID.randomUUID() + "@example.com";
+
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s"}
+                                """.formatted(email)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.available").value(true));
+
+        memberRepository.saveAndFlush(new Member(email, "unused-password-hash", "Test"));
+
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"  %s  "}
+                                """.formatted(email.replace("@example.com", "@EXAMPLE.COM"))))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.available").value(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"email\":null}", "{\"email\":\"  \"}", "{\"email\":\"invalid-email\"}"})
+    void anonymousEmailAvailabilityRejectsInvalidInput(String body) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+
+        mvc.perform(post("/api/auth/email-availability").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
 
     @Test
     void authenticatesMemberAndIssuesThirtyMinuteJwt() throws Exception {
@@ -239,7 +276,7 @@ class MajuBackApplicationTests {
         entityManager.flush();
         entityManager.clear();
         Member member = memberRepository.findById(memberId).orElseThrow();
-        assertEquals(MemberStatus.WITHDRAWN, member.getStatus());
+        assertEquals(MemberStatus.DRAWN, member.getStatus());
         assertNotNull(member.getDeletedAt());
     }
 
@@ -323,7 +360,7 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.updatedAt").value(endsWith("+09:00")));
 
         for (String invalidBody : List.of(
-                "{}", "{\"nickname\":null}", "{\"nickname\":1234}", "{\"nickname\":\"abc\"}",
+                "{}", "{\"nickname\":null}", "{\"nickname\":1234}", "{\"nickname\":\"a\"}",
                 "{\"timezone\":\"Asia/Seoul\"}", "{\"nickname\":\"Oops\",\"role\":\"ADMIN\"}"
         )) {
             mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
@@ -385,13 +422,16 @@ class MajuBackApplicationTests {
         var created = mvc.perform(multipart(HttpMethod.POST, collection).file(firstFile)
                         .header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.createdAt").value(endsWith("+09:00")))
                 .andReturn().getResponse();
-        String id = mapper.readTree(created.getContentAsString()).path("id").asText();
-        UUID imageId = UUID.fromString(id);
-        String path = collection + "/" + id;
+        long imageId = mapper.readTree(created.getContentAsString()).path("id").asLong();
+        String path = collection + "/" + imageId;
         assertEquals(path, created.getHeader(HttpHeaders.LOCATION));
-        String firstKey = imageRepository.findById(imageId).orElseThrow().getStorageKey();
+        mvc.perform(get(collection + "/invalid-id").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        String firstKey = imageRepository.findById(imageId).orElseThrow().getStoragePath();
         Path firstImage = imageDirectory.resolve(firstKey);
         byte[] firstImageBytes = Files.readAllBytes(firstImage);
 
@@ -441,7 +481,8 @@ class MajuBackApplicationTests {
                 var replacement = threads.submit(() -> mvc.perform(multipart(HttpMethod.PUT, path).file(secondFile)
                                 .header(HttpHeaders.AUTHORIZATION, authorization))
                         .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.id").value(id)));
+                        .andExpect(jsonPath("$.id").isNumber())
+                        .andExpect(jsonPath("$.id").value(imageId)));
                 assertThrows(TimeoutException.class, () -> replacement.get(350, TimeUnit.MILLISECONDS));
                 allowRead.countDown();
                 read.get(10, TimeUnit.SECONDS);
@@ -450,7 +491,7 @@ class MajuBackApplicationTests {
                 allowRead.countDown();
             }
         }
-        String secondKey = imageRepository.findById(imageId).orElseThrow().getStorageKey();
+        String secondKey = imageRepository.findById(imageId).orElseThrow().getStoragePath();
         assertNotEquals(firstKey, secondKey);
         assertFalse(Files.exists(firstImage));
         byte[] secondImageBytes = Files.readAllBytes(imageDirectory.resolve(secondKey));

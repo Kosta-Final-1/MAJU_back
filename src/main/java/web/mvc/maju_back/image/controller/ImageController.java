@@ -1,7 +1,6 @@
 package web.mvc.maju_back.image.controller;
 
 import java.net.URI;
-import java.util.UUID;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -42,7 +41,7 @@ public class ImageController {
 
     /** 소유한 이미지를 PNG로 조회합니다. */
     @GetMapping(path = "/{imageId}", produces = MediaType.IMAGE_PNG_VALUE)
-    public ResponseEntity<byte[]> read(@PathVariable UUID imageId, @AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<byte[]> read(@PathVariable Long imageId, @AuthenticationPrincipal Jwt jwt) {
         byte[] bytes = imageService.read(imageId, Long.valueOf(jwt.getSubject()));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG).body(bytes);
     }
@@ -50,7 +49,7 @@ public class ImageController {
     /** 소유한 이미지의 파일을 교체합니다. */
     @PutMapping(path = "/{imageId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ImageResponse> replace(
-            @PathVariable UUID imageId,
+            @PathVariable Long imageId,
             @AuthenticationPrincipal Jwt jwt,
             @RequestPart("file") MultipartFile file
     ) {

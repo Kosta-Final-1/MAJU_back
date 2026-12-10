@@ -30,7 +30,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class SecurityConfig {
 
-    /** 가입과 로그인은 공개하고, 나머지 요청에는 HTTP 세션 없이 Bearer JWT 인증을 적용합니다. */
+    /** 가입, 이메일 중복 확인, 로그인은 공개하고 나머지 요청에는 Bearer JWT 인증을 적용합니다. */
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http, ApiAuthenticationEntryPoint authenticationEntryPoint
@@ -41,7 +41,9 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/signup", "/api/auth/login", "/api/auth/email-availability")
+                        .permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint))
                 .oauth2ResourceServer(resourceServer -> resourceServer

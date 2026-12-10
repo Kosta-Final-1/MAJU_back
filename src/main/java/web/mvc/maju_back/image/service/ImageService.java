@@ -1,7 +1,5 @@
 package web.mvc.maju_back.image.service;
 
-import java.util.UUID;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -28,32 +26,34 @@ public class ImageService {
     /** 이미지를 저장하고 다른 도메인에서 참조할 이미지 ID를 발급합니다. */
     @Transactional
     public ImageResponse create(Long ownerId, MultipartFile file) {
-        String key = storeFile(ImageContent.toPng(file), null);
-        return ImageResponse.from(imageRepository.saveAndFlush(new Image(ownerId, key)));
+        byte[] png = ImageContent.toPng(file);
+        String key = storeFile(png, null);
+        return ImageResponse.from(imageRepository.saveAndFlush(new Image(ownerId, key, png.length)));
     }
 
     /** 소유자의 이미지 ID를 유지하면서 저장 파일을 교체합니다. */
     @Transactional
-    public ImageResponse replace(UUID id, Long ownerId, MultipartFile file) {
+    public ImageResponse replace(Long id, Long ownerId, MultipartFile file) {
         byte[] png = ImageContent.toPng(file);
         Image image = findOwnedImage(id, ownerId);
-        String oldKey = image.getStorageKey();
+        String oldKey = image.getStoragePath();
         String newKey = storeFile(png, oldKey);
-        image.replaceFile(newKey);
+        image.replaceFile(newKey, png.length);
         imageRepository.flush();
         return ImageResponse.from(image);
     }
 
     /** 교체에 사용하는 행 잠금을 획득해 이미지 키와 파일을 함께 읽습니다. */
     @Transactional
-    public byte[] read(UUID id, Long ownerId) {
+    public byte[] read(Long id, Long ownerId) {
         Image image = findOwnedImage(id, ownerId);
-        return storage.read(image.getStorageKey()).orElseThrow(ImageNotFoundException::new);
+        return storage.read(image.getStoragePath()).orElseThrow(ImageNotFoundException::new);
     }
 
     /** 소유권을 확인하고 파일 교체와 조회에 공통으로 사용하는 행 잠금을 획득합니다. */
-    private Image findOwnedImage(UUID id, Long ownerId) {
-        return imageRepository.findByIdAndOwnerId(id, ownerId).orElseThrow(ImageNotFoundException::new);
+    private Image findOwnedImage(Long id, Long ownerId) {
+        return imageRepository.findByIdAndOwnerIdAndDeletedAtIsNull(id, ownerId)
+                .orElseThrow(ImageNotFoundException::new);
     }
 
     /** 새 파일을 저장하고 트랜잭션 결과에 따른 파일 정리를 예약합니다. */

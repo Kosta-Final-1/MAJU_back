@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.auth.dto.EmailAvailabilityRequest;
+import web.mvc.maju_back.auth.dto.EmailAvailabilityResponse;
 import web.mvc.maju_back.auth.dto.LoginRequest;
 import web.mvc.maju_back.auth.dto.LoginResponse;
 import web.mvc.maju_back.auth.dto.SignupRequest;
@@ -29,6 +31,14 @@ public class AuthController {
 
     private final AuthService authService;
     private final LoginSessionService loginSessionService;
+
+    @PostMapping("/email-availability")
+    public ResponseEntity<EmailAvailabilityResponse> checkEmail(
+            @Valid @RequestBody EmailAvailabilityRequest request
+    ) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new EmailAvailabilityResponse(authService.isEmailAvailable(request.email())));
+    }
 
     /** 로그인 요청을 검증하고, 발급된 토큰을 캐시하지 않도록 응답합니다. */
     @PostMapping("/login")
