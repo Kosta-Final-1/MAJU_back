@@ -6,9 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 public record PersonaCreateRequest(
-        @NotNull
-        Long categoryId,
-
         @NotBlank
         @CodePointLength(max = NAME_MAX_LENGTH)
         String name,
@@ -17,19 +14,25 @@ public record PersonaCreateRequest(
         @CodePointLength(max = USER_CALL_NAME_MAX_LENGTH)
         String userCallName,
 
-        @CodePointLength(max = PERSONALITY_DESCRIPTION_MAX_LENGTH)
+        //관계 설명
+        @CodePointLength(max = DESCRIPTION_MAX_LENGTH)
+        String relationshipDescription,
+
+        // 성격 설명
+        @CodePointLength(max = DESCRIPTION_MAX_LENGTH)
         String personalityDescription,
 
-        @CodePointLength(max = SPEECH_STYLE_MAX_LENGTH)
+        // 말투 설명
+        @CodePointLength(max = DESCRIPTION_MAX_LENGTH)
         String speechStyle,
 
-        @CodePointLength(max = BACKGROUND_RULES_MAX_LENGTH)
+        // 배경 설정
+        @CodePointLength(max = DESCRIPTION_MAX_LENGTH)
         String backgroundRules
 ) {
 
-    public static final int NAME_MAX_LENGTH = 30;
-    public static final int USER_CALL_NAME_MAX_LENGTH = 30;
-    public static final int PERSONALITY_DESCRIPTION_MAX_LENGTH = 1000;
-    public static final int SPEECH_STYLE_MAX_LENGTH = 500;
-    public static final int BACKGROUND_RULES_MAX_LENGTH = 1000;
+    static final int NAME_MAX_LENGTH = 30;
+    static final int USER_CALL_NAME_MAX_LENGTH = 30;
+    // 설명 설정 최댓 값
+    static final int DESCRIPTION_MAX_LENGTH = 1000;
 }
