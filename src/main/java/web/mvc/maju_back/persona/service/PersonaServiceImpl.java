@@ -1,6 +1,8 @@
 package web.mvc.maju_back.persona.service;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -40,11 +42,19 @@ public class PersonaServiceImpl implements PersonaService {
 
     @Override
     @Transactional
-    public PersonaCreateResponse createPersona(Long memberId, PersonaCreateRequest request) {
+    public PersonaCreateResponse createPersona(Long memberId, UUID idempotencyKey, PersonaCreateRequest request) {
         // 탈퇴·프로필 수정과 같은 회원 행 잠금을 잡아, 탈퇴가 먼저 커밋되면 생성이 저장되지 않게 한다
         Member member = memberRepository
                 .findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .orElseThrow(InactiveMemberException::new);
+
+        // 잠금 뒤에 확인해야 같은 키의 동시 재시도도 먼저 커밋된 결과를 보게 된다
+        if (idempotencyKey != null) {
+            Optional<Persona> existing = personaRepository.findByMemberIdAndIdempotencyKey(memberId, idempotencyKey);
+            if (existing.isPresent()) {
+                return PersonaCreateResponse.from(existing.get());
+            }
+        }
 
         PersonaCategory category = personaCategoryRepository
                 .findByIdAndStatus(request.categoryId(), PersonaCategoryStatus.RELATIONSHIP)
@@ -59,7 +69,7 @@ public class PersonaServiceImpl implements PersonaService {
                 request.backgroundRules()
         );
 
-        Persona persona = personaRepository.save(Persona.create(member, info));
+        Persona persona = personaRepository.save(Persona.create(member, info, idempotencyKey));
 
         return PersonaCreateResponse.from(persona);
     }

@@ -1,6 +1,7 @@
 package web.mvc.maju_back.persona.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -22,9 +24,11 @@ import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaCategory;
 import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
+import web.mvc.maju_back.persona.domain.PersonaInfo;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
 import web.mvc.maju_back.persona.dto.PersonaCategoryResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
+import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaCategoryNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
@@ -49,7 +53,7 @@ class PersonaServiceTest {
         when(personaRepository.save(any(Persona.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        personaService.createPersona(1L, createRequest(1L));
+        personaService.createPersona(1L, null, createRequest(1L));
 
         // 응답 DTO에는 관계 설명이 없으므로 저장 직전의 엔티티를 붙잡아 검사한다
         ArgumentCaptor<Persona> captor = ArgumentCaptor.forClass(Persona.class);
@@ -67,7 +71,7 @@ class PersonaServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThrows(PersonaCategoryNotFoundException.class,
-                () -> personaService.createPersona(1L, createRequest(999L)));
+                () -> personaService.createPersona(1L, null, createRequest(999L)));
 
         verify(personaRepository, never()).save(any());
     }
@@ -78,8 +82,25 @@ class PersonaServiceTest {
         when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(1L, MemberStatus.ACTIVE))
                 .thenReturn(Optional.empty());
 
-        assertThrows(InactiveMemberException.class, () -> personaService.createPersona(1L, createRequest(1L)));
+        assertThrows(InactiveMemberException.class, () -> personaService.createPersona(1L, null, createRequest(1L)));
 
+        verify(personaRepository, never()).save(any());
+    }
+
+    @Test
+    void returnsExistingPersonaWhenSameKeyIsRetried() {
+        givenActiveMember();
+        UUID idempotencyKey = UUID.randomUUID();
+        PersonaInfo info = new PersonaInfo("할아버지", "할아버지", "가족", null, null, null);
+        Persona existing = Persona.create(mock(Member.class), info, idempotencyKey);
+        when(personaRepository.findByMemberIdAndIdempotencyKey(1L, idempotencyKey))
+                .thenReturn(Optional.of(existing));
+
+        PersonaCreateResponse response = personaService.createPersona(1L, idempotencyKey, createRequest(1L));
+
+        assertSame(PersonaStatus.DRAFT, response.status());
+        // 재시도는 이미 성공한 작업이므로 카테고리 검증도, 새 저장도 하지 않아야 한다
+        verify(personaCategoryRepository, never()).findByIdAndStatus(any(), any());
         verify(personaRepository, never()).save(any());
     }
 
