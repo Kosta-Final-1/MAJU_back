@@ -2,6 +2,8 @@ package web.mvc.maju_back.member.domain;
 
 import java.time.Instant;
 
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -21,12 +23,16 @@ import web.mvc.maju_back.common.domain.BaseTimeEntity;
         schema = "public",
         uniqueConstraints = @UniqueConstraint(name = Member.EMAIL_UNIQUE_CONSTRAINT, columnNames = "email"),
         check = {
-                @CheckConstraint(name = "members_role_check", constraint = "role = 'USER'"),
-                @CheckConstraint(name = "members_status_check", constraint = "status IN ('ACTIVE', 'WITHDRAWN')"),
-                @CheckConstraint(name = "ck_members_nickname_length", constraint = "char_length(nickname) BETWEEN 4 AND 15")
+                @CheckConstraint(name = "members_role_check", constraint = "role IN ('USER', 'ADMIN')"),
+                @CheckConstraint(name = "members_status_check", constraint = "status IN ('ACTIVE', 'DRAWN')"),
+                @CheckConstraint(name = "ck_members_nickname_length", constraint = "char_length(nickname) BETWEEN 2 AND 15")
         }
 )
 @Getter
+@AttributeOverrides({
+        @AttributeOverride(name = "createdAt", column = @Column(name = "create_at", nullable = false, updatable = false)),
+        @AttributeOverride(name = "updatedAt", column = @Column(name = "update_at", nullable = false))
+})
 public class Member extends BaseTimeEntity {
 
     public static final String EMAIL_UNIQUE_CONSTRAINT = "uq_members_email";
@@ -52,7 +58,7 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false)
     private MemberStatus status;
 
-    @Column(name = "deleted_at")
+    @Column(name = "delete_at")
     private Instant deletedAt;
 
     protected Member() {
@@ -72,7 +78,7 @@ public class Member extends BaseTimeEntity {
 
     /** 탈퇴 상태와 삭제 시각을 함께 기록합니다. */
     public void withdraw(Instant withdrawnAt) {
-        this.status = MemberStatus.WITHDRAWN;
+        this.status = MemberStatus.DRAWN;
         this.deletedAt = withdrawnAt;
     }
 }

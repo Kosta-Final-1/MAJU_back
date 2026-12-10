@@ -30,6 +30,10 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtTokenService jwtTokenService;
 
+    public boolean isEmailAvailable(String email) {
+        return !memberRepository.existsByEmail(email);
+    }
+
     /** 이메일과 비밀번호를 검증한 뒤 인증된 회원 ID로 Access Token을 발급합니다. */
     public LoginResponse login(LoginRequest request) {
         var authentication = authenticationManager.authenticate(
@@ -42,7 +46,7 @@ public class AuthService {
     /** 가입 정보를 확인하고 비밀번호를 해싱해 새 회원을 저장합니다. */
     @Transactional
     public SignupResponse signup(SignupRequest request) {
-        if (memberRepository.existsByEmail(request.email())) {
+        if (!isEmailAvailable(request.email())) {
             throw new DuplicateEmailException();
         }
 

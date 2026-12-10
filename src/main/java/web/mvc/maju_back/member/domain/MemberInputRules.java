@@ -6,7 +6,7 @@ import java.util.Locale;
 public final class MemberInputRules {
 
     public static final String PASSWORD_PATTERN = "[A-Za-z0-9]{4,30}";
-    public static final int MIN_NICKNAME_LENGTH = 4;
+    public static final int MIN_NICKNAME_LENGTH = 2;
     public static final int MAX_NICKNAME_LENGTH = 15;
 
     private MemberInputRules() {

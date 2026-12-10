@@ -239,7 +239,7 @@ class MajuBackApplicationTests {
         entityManager.flush();
         entityManager.clear();
         Member member = memberRepository.findById(memberId).orElseThrow();
-        assertEquals(MemberStatus.WITHDRAWN, member.getStatus());
+        assertEquals(MemberStatus.DRAWN, member.getStatus());
         assertNotNull(member.getDeletedAt());
     }
 
@@ -323,7 +323,7 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.updatedAt").value(endsWith("+09:00")));
 
         for (String invalidBody : List.of(
-                "{}", "{\"nickname\":null}", "{\"nickname\":1234}", "{\"nickname\":\"abc\"}",
+                "{}", "{\"nickname\":null}", "{\"nickname\":1234}", "{\"nickname\":\"a\"}",
                 "{\"timezone\":\"Asia/Seoul\"}", "{\"nickname\":\"Oops\",\"role\":\"ADMIN\"}"
         )) {
             mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
@@ -388,10 +388,10 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.createdAt").value(endsWith("+09:00")))
                 .andReturn().getResponse();
         String id = mapper.readTree(created.getContentAsString()).path("id").asText();
-        UUID imageId = UUID.fromString(id);
+        Long imageId = Long.valueOf(id);
         String path = collection + "/" + id;
         assertEquals(path, created.getHeader(HttpHeaders.LOCATION));
-        String firstKey = imageRepository.findById(imageId).orElseThrow().getStorageKey();
+        String firstKey = imageRepository.findById(imageId).orElseThrow().getStoragePath();
         Path firstImage = imageDirectory.resolve(firstKey);
         byte[] firstImageBytes = Files.readAllBytes(firstImage);
 
@@ -450,7 +450,7 @@ class MajuBackApplicationTests {
                 allowRead.countDown();
             }
         }
-        String secondKey = imageRepository.findById(imageId).orElseThrow().getStorageKey();
+        String secondKey = imageRepository.findById(imageId).orElseThrow().getStoragePath();
         assertNotEquals(firstKey, secondKey);
         assertFalse(Files.exists(firstImage));
         byte[] secondImageBytes = Files.readAllBytes(imageDirectory.resolve(secondKey));
