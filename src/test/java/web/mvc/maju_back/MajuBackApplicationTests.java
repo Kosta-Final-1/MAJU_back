@@ -132,7 +132,7 @@ class MajuBackApplicationTests {
         String signup = mvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"login@example.com","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                                {"email":"login@example.com","password":"1234","nickname":"Test"}
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -188,7 +188,7 @@ class MajuBackApplicationTests {
     void logoutRevokesOnlyTheSessionInTheAccessToken() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"logout@example.com","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        {"email":"logout@example.com","password":"1234","nickname":"Test"}
                         """))
                 .andExpect(status().isCreated());
 
@@ -214,7 +214,7 @@ class MajuBackApplicationTests {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         String email = "withdraw@example.com";
         String signup = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"%s","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        {"email":"%s","password":"1234","nickname":"Test"}
                         """.formatted(email)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -270,7 +270,7 @@ class MajuBackApplicationTests {
     void memberInfoUsesTheAuthenticatedMemberAndOmitsCredentials() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         String signup = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"info@example.com","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        {"email":"info@example.com","password":"1234","nickname":"Test"}
                         """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -289,7 +289,7 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.email").value("info@example.com"))
                 .andExpect(jsonPath("$.nickname").value("Test"))
                 .andExpect(jsonPath("$.profileImageKey").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$.timezone").value("Asia/Seoul"))
+                .andExpect(jsonPath("$.timezone").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.role").value("USER"))
                 .andExpect(jsonPath("$.createdAt").value(endsWith("+09:00")))
                 .andExpect(jsonPath("$.updatedAt").value(endsWith("+09:00")))
@@ -303,10 +303,10 @@ class MajuBackApplicationTests {
     }
 
     @Test
-    void memberCanUpdateNicknameAndTimezoneIndependently() throws Exception {
+    void memberCanUpdateNickname() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"update@example.com","password":"1234","nickname":"Before","timezone":"Asia/Seoul"}
+                        {"email":"update@example.com","password":"1234","nickname":"Before"}
                         """))
                 .andExpect(status().isCreated());
         String authorization = "Bearer " + loginForSessionTest(mvc, "update@example.com");
@@ -319,18 +319,12 @@ class MajuBackApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"After\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("After"))
-                .andExpect(jsonPath("$.timezone").value("Asia/Seoul"));
-
-        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"timezone\":\"America/New_York\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nickname").value("After"))
-                .andExpect(jsonPath("$.timezone").value("America/New_York"))
+                .andExpect(jsonPath("$.timezone").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.updatedAt").value(endsWith("+09:00")));
 
         for (String invalidBody : List.of(
                 "{}", "{\"nickname\":null}", "{\"nickname\":1234}", "{\"nickname\":\"abc\"}",
-                "{\"timezone\":\"Bad/Timezone\"}", "{\"nickname\":\"Oops\",\"role\":\"ADMIN\"}"
+                "{\"timezone\":\"Asia/Seoul\"}", "{\"nickname\":\"Oops\",\"role\":\"ADMIN\"}"
         )) {
             mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
                             .contentType(MediaType.APPLICATION_JSON).content(invalidBody))
@@ -342,7 +336,6 @@ class MajuBackApplicationTests {
         mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("After"))
-                .andExpect(jsonPath("$.timezone").value("America/New_York"))
                 .andExpect(jsonPath("$.email").value("update@example.com"))
                 .andExpect(jsonPath("$.role").value("USER"));
     }
@@ -373,7 +366,7 @@ class MajuBackApplicationTests {
     private void verifyImageLifecycle(String ownerEmail, String otherEmail) throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"%s","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        {"email":"%s","password":"1234","nickname":"Test"}
                         """.formatted(ownerEmail)))
                 .andExpect(status().isCreated());
         String authorization = "Bearer " + loginForSessionTest(mvc, ownerEmail);
@@ -417,7 +410,7 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.code").value("INVALID_IMAGE"));
 
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"%s","password":"1234","nickname":"Test","timezone":"Asia/Seoul"}
+                        {"email":"%s","password":"1234","nickname":"Test"}
                         """.formatted(otherEmail)))
                 .andExpect(status().isCreated());
         String otherAuthorization = "Bearer " + loginForSessionTest(mvc, otherEmail);
@@ -500,7 +493,7 @@ class MajuBackApplicationTests {
 
     @Test
     void recordsMemberCreationAndModificationTimes() {
-        Member member = new Member("audit@example.com", "test-hash", "감사테스트", "Asia/Seoul");
+        Member member = new Member("audit@example.com", "test-hash", "감사테스트");
         memberRepository.saveAndFlush(member);
 
         assertNotNull(member.getCreatedAt());

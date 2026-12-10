@@ -30,7 +30,7 @@ public class LoginSessionTokenValidator implements OAuth2TokenValidator<Jwt> {
             return claimsResult;
         }
 
-        String sessionId = jwt.getClaimAsString("sid");
+        String sessionId = jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM);
         String memberId = jwt.getSubject();
         if (sessionId == null || memberId == null || jwt.getExpiresAt() == null) {
             return OAuth2TokenValidatorResult.failure(INVALID_SESSION);

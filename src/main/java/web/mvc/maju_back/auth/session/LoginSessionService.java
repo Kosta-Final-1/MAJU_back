@@ -18,10 +18,10 @@ public class LoginSessionService {
     private final LoginSessionRepository loginSessionRepository;
     private final MemberRepository memberRepository;
 
-    /** 인증을 마친 회원의 로그인 한 건을 기록하고 세션 ID를 반환합니다. */
+    /** 회원 행을 잠가 탈퇴와 신규 세션 발급이 동시에 처리되지 않도록 합니다. */
     @Transactional
     public UUID open(Long memberId, Instant issuedAt, Instant expiresAt) {
-        memberRepository.findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+        memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .orElseThrow(() -> new BadCredentialsException("Member unavailable"));
         return loginSessionRepository.save(new LoginSession(memberId, issuedAt, expiresAt)).getId();
     }

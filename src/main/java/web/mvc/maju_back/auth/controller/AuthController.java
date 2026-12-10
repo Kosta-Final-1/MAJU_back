@@ -20,6 +20,7 @@ import web.mvc.maju_back.auth.dto.SignupRequest;
 import web.mvc.maju_back.auth.dto.SignupResponse;
 import web.mvc.maju_back.auth.service.AuthService;
 import web.mvc.maju_back.auth.session.LoginSessionService;
+import web.mvc.maju_back.security.JwtTokenService;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -38,10 +39,11 @@ public class AuthController {
     /** Access Token에 연결된 현재 로그인만 종료합니다. */
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal Jwt jwt) {
-        loginSessionService.revoke(UUID.fromString(jwt.getClaimAsString("sid")));
+        loginSessionService.revoke(UUID.fromString(jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM)));
         return ResponseEntity.noContent().build();
     }
 
+    /** 가입 요청을 검증한 뒤 생성된 회원의 ID를 반환합니다. */
     @PostMapping("/signup")
     public ResponseEntity<SignupResponse> signup(@Valid @RequestBody SignupRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.signup(request));

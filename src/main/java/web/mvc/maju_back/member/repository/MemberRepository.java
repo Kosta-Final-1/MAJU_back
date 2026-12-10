@@ -17,7 +17,9 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     /** 이메일과 상태가 일치하고 삭제 시각이 없는 회원을 조회합니다. */
     Optional<Member> findByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
 
-    /** 신규 세션 발급과 계정 탈퇴를 같은 회원 행 잠금으로 직렬화합니다. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Member> findByIdAndStatusAndDeletedAtIsNull(Long id, MemberStatus status);
+
+    /** 프로필 수정, 세션 발급, 탈퇴를 같은 회원 행 잠금으로 직렬화합니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Member> findForUpdateByIdAndStatusAndDeletedAtIsNull(Long id, MemberStatus status);
 }

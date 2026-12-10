@@ -30,7 +30,7 @@ class AuthServiceTest {
             mock(JwtTokenService.class)
     );
     private final SignupRequest request =
-            new SignupRequest("member@example.com", "test1234", "member", "Asia/Seoul");
+            new SignupRequest("member@example.com", "test1234", "member");
 
     @ParameterizedTest
     @ValueSource(strings = {Member.EMAIL_UNIQUE_CONSTRAINT, "members_email_key"})
