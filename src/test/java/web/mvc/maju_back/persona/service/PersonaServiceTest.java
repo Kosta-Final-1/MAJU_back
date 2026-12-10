@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Sort;
 
+import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaCategory;
@@ -23,6 +25,7 @@ import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
 import web.mvc.maju_back.persona.dto.PersonaCategoryResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
+import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaCategoryNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
@@ -38,6 +41,7 @@ class PersonaServiceTest {
 
     @Test
     void createsDraftPersonaWithCategoryNameAsRelationship() {
+        givenActiveMember();
         PersonaCategory category = new PersonaCategory("가족", "설명", PersonaCategoryStatus.RELATIONSHIP);
         when(personaCategoryRepository.findByIdAndStatus(1L, PersonaCategoryStatus.RELATIONSHIP))
                 .thenReturn(Optional.of(category));
@@ -58,11 +62,23 @@ class PersonaServiceTest {
 
     @Test
     void throwsWhenRelationshipCategoryDoesNotExist() {
+        givenActiveMember();
         when(personaCategoryRepository.findByIdAndStatus(999L, PersonaCategoryStatus.RELATIONSHIP))
                 .thenReturn(Optional.empty());
 
         assertThrows(PersonaCategoryNotFoundException.class,
                 () -> personaService.createPersona(1L, createRequest(999L)));
+
+        verify(personaRepository, never()).save(any());
+    }
+
+    @Test
+    void throwsWhenMemberIsNotActive() {
+        // 탈퇴가 먼저 커밋되면 ACTIVE 조건의 잠금 조회 결과가 비어 있다
+        when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(1L, MemberStatus.ACTIVE))
+                .thenReturn(Optional.empty());
+
+        assertThrows(InactiveMemberException.class, () -> personaService.createPersona(1L, createRequest(1L)));
 
         verify(personaRepository, never()).save(any());
     }
@@ -81,6 +97,11 @@ class PersonaServiceTest {
         assertEquals(2, result.size());
         assertEquals("가족", result.get(0).name());
         assertEquals("반려동물", result.get(1).name());
+    }
+
+    private void givenActiveMember() {
+        when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(1L, MemberStatus.ACTIVE))
+                .thenReturn(Optional.of(mock(Member.class)));
     }
 
     private PersonaCreateRequest createRequest(Long categoryId) {

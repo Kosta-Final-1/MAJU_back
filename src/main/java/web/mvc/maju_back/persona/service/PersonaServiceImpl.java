@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaCategory;
@@ -16,6 +17,7 @@ import web.mvc.maju_back.persona.domain.PersonaInfo;
 import web.mvc.maju_back.persona.dto.PersonaCategoryResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
+import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaCategoryNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
@@ -39,11 +41,14 @@ public class PersonaServiceImpl implements PersonaService {
     @Override
     @Transactional
     public PersonaCreateResponse createPersona(Long memberId, PersonaCreateRequest request) {
+        // 탈퇴·프로필 수정과 같은 회원 행 잠금을 잡아, 탈퇴가 먼저 커밋되면 생성이 저장되지 않게 한다
+        Member member = memberRepository
+                .findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+                .orElseThrow(InactiveMemberException::new);
+
         PersonaCategory category = personaCategoryRepository
                 .findByIdAndStatus(request.categoryId(), PersonaCategoryStatus.RELATIONSHIP)
                 .orElseThrow(PersonaCategoryNotFoundException::new);
-
-        Member member = memberRepository.getReferenceById(memberId);
 
         PersonaInfo info = new PersonaInfo(
                 request.name(),

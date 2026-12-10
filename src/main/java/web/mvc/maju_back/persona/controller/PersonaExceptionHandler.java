@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import web.mvc.maju_back.common.api.ApiError;
+import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaCategoryNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaErrorCode;
 
@@ -25,6 +26,14 @@ public class PersonaExceptionHandler {
     @ExceptionHandler(PersonaCategoryNotFoundException.class)
     public ResponseEntity<ApiError> handlePersonaCategoryNotFound() {
         return toErrorResponse(PersonaErrorCode.PERSONA_CATEGORY_NOT_FOUND);
+    }
+
+    /**
+     * 탈퇴와 생성이 겹쳐 회원이 비활성이면 세션 만료와 같은 401로 응답
+     */
+    @ExceptionHandler(InactiveMemberException.class)
+    public ResponseEntity<ApiError> handleInactiveMember() {
+        return toErrorResponse(PersonaErrorCode.UNAUTHORIZED);
     }
 
     private ResponseEntity<ApiError> toErrorResponse(PersonaErrorCode errorCode) {
