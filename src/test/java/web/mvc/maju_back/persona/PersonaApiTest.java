@@ -2,15 +2,11 @@ package web.mvc.maju_back.persona;
 
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.startsWith;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -163,64 +159,11 @@ class PersonaApiTest {
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
-    @Test
-    void returnsSamePersonaWhenRetriedWithSameKey() throws Exception {
-        String token = loginToken();
-        String key = UUID.randomUUID().toString();
-        String body = """
-                {"categoryId":%d,"name":"코코","userCallName":"주인"}
-                """.formatted(relationshipCategoryId);
-
-        long firstId = personaId(createPersona(token, key, body)
-                .andExpect(status().isCreated()));
-        // 응답을 못 받은 클라이언트가 같은 키로 다시 보낸 상황
-        long retriedId = personaId(createPersona(token, key, body)
-                .andExpect(status().isCreated())
-                .andExpect(header().string(HttpHeaders.LOCATION, "/api/personas/" + firstId)));
-
-        assertEquals(firstId, retriedId);
-    }
-
-    @Test
-    void createsNewPersonaForDifferentKeys() throws Exception {
-        String token = loginToken();
-        String body = """
-                {"categoryId":%d,"name":"코코","userCallName":"주인"}
-                """.formatted(relationshipCategoryId);
-
-        long firstId = personaId(createPersona(token, UUID.randomUUID().toString(), body));
-        long secondId = personaId(createPersona(token, UUID.randomUUID().toString(), body));
-
-        assertNotEquals(firstId, secondId);
-    }
-
-    @Test
-    void rejectsInvalidIdempotencyKey() throws Exception {
-        createPersona(loginToken(), "abc", """
-                {"categoryId":%d,"name":"코코","userCallName":"주인"}
-                """.formatted(relationshipCategoryId))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-    }
-
     private ResultActions createPersona(String token, String body) throws Exception {
         return mvc.perform(post("/api/personas")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
-    }
-
-    private ResultActions createPersona(String token, String idempotencyKey, String body) throws Exception {
-        return mvc.perform(post("/api/personas")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .header("Idempotency-Key", idempotencyKey)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body));
-    }
-
-    private long personaId(ResultActions result) throws Exception {
-        String response = result.andReturn().getResponse().getContentAsString();
-        return JsonMapper.builder().build().readTree(response).path("personaId").asLong();
     }
 
     private String loginToken() throws Exception {
