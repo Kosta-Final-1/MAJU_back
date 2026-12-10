@@ -22,11 +22,10 @@ import web.mvc.maju_back.common.domain.BaseTimeEntity;
         name = "members",
         schema = "public",
         uniqueConstraints = @UniqueConstraint(name = Member.EMAIL_UNIQUE_CONSTRAINT, columnNames = "email"),
-        check = {
-                @CheckConstraint(name = "members_role_check", constraint = "role IN ('USER', 'ADMIN')"),
-                @CheckConstraint(name = "members_status_check", constraint = "status IN ('ACTIVE', 'DRAWN')"),
-                @CheckConstraint(name = "ck_members_nickname_length", constraint = "char_length(nickname) BETWEEN 2 AND 15")
-        }
+        check = @CheckConstraint(
+                name = "ck_members_nickname_length",
+                constraint = "char_length(nickname) BETWEEN 2 AND 15"
+        )
 )
 @Getter
 @AttributeOverrides({

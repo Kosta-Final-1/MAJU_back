@@ -40,6 +40,8 @@ import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -123,6 +125,41 @@ class MajuBackApplicationTests {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Test
+    void anonymousEmailAvailabilityReflectsRegistrationAndNormalizesEmail() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        String path = "/api/auth/email-availability";
+        String email = "availability-" + UUID.randomUUID() + "@example.com";
+
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s"}
+                                """.formatted(email)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.available").value(true));
+
+        memberRepository.saveAndFlush(new Member(email, "unused-password-hash", "Test"));
+
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"  %s  "}
+                                """.formatted(email.replace("@example.com", "@EXAMPLE.COM"))))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.available").value(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"email\":null}", "{\"email\":\"  \"}", "{\"email\":\"invalid-email\"}"})
+    void anonymousEmailAvailabilityRejectsInvalidInput(String body) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+
+        mvc.perform(post("/api/auth/email-availability").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
 
     @Test
     void authenticatesMemberAndIssuesThirtyMinuteJwt() throws Exception {
