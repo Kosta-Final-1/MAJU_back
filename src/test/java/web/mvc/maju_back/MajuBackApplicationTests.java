@@ -422,12 +422,15 @@ class MajuBackApplicationTests {
         var created = mvc.perform(multipart(HttpMethod.POST, collection).file(firstFile)
                         .header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.createdAt").value(endsWith("+09:00")))
                 .andReturn().getResponse();
-        String id = mapper.readTree(created.getContentAsString()).path("id").asText();
-        Long imageId = Long.valueOf(id);
-        String path = collection + "/" + id;
+        long imageId = mapper.readTree(created.getContentAsString()).path("id").asLong();
+        String path = collection + "/" + imageId;
         assertEquals(path, created.getHeader(HttpHeaders.LOCATION));
+        mvc.perform(get(collection + "/invalid-id").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         String firstKey = imageRepository.findById(imageId).orElseThrow().getStoragePath();
         Path firstImage = imageDirectory.resolve(firstKey);
         byte[] firstImageBytes = Files.readAllBytes(firstImage);
@@ -478,7 +481,8 @@ class MajuBackApplicationTests {
                 var replacement = threads.submit(() -> mvc.perform(multipart(HttpMethod.PUT, path).file(secondFile)
                                 .header(HttpHeaders.AUTHORIZATION, authorization))
                         .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.id").value(id)));
+                        .andExpect(jsonPath("$.id").isNumber())
+                        .andExpect(jsonPath("$.id").value(imageId)));
                 assertThrows(TimeoutException.class, () -> replacement.get(350, TimeUnit.MILLISECONDS));
                 allowRead.countDown();
                 read.get(10, TimeUnit.SECONDS);
