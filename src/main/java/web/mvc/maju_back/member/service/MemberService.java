@@ -23,17 +23,16 @@ public class MemberService {
     /** 인증된 회원의 조회용 정보를 반환합니다. */
     @Transactional(readOnly = true)
     public Optional<MemberResponse> getMe(Long memberId) {
-        return memberRepository.findById(memberId)
-                .filter(member -> member.getStatus() == MemberStatus.ACTIVE && member.getDeletedAt() == null)
+        return memberRepository.findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .map(MemberResponse::from);
     }
 
     /** 수정 내용을 DB에 반영한 뒤 감사 필드까지 포함한 최신 회원 정보를 반환합니다. */
     @Transactional
     public Optional<MemberResponse> updateMe(Long memberId, MemberUpdateRequest request) {
-        return memberRepository.findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+        return memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .map(member -> {
-                    member.updateProfile(request.nickname(), request.timezone());
+                    member.updateNickname(request.nickname());
                     // 응답에 자동 갱신된 updatedAt을 담기 위해 먼저 반영합니다.
                     memberRepository.flush();
                     return MemberResponse.from(member);
@@ -43,7 +42,7 @@ public class MemberService {
     /** 회원을 소프트 삭제하고 해당 계정의 모든 로그인 세션을 종료합니다. */
     @Transactional
     public void withdraw(Long memberId) {
-        memberRepository.findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+        memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .ifPresent(member -> {
                     Instant withdrawnAt = Instant.now();
                     member.withdraw(withdrawnAt);

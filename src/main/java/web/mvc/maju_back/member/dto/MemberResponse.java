@@ -9,7 +9,6 @@ public record MemberResponse(
         Long id,
         String email,
         String nickname,
-        String timezone,
         MemberRole role,
         Instant createdAt,
         Instant updatedAt
@@ -21,7 +20,6 @@ public record MemberResponse(
                 member.getId(),
                 member.getEmail(),
                 member.getNickname(),
-                member.getTimezone(),
                 member.getRole(),
                 member.getCreatedAt(),
                 member.getUpdatedAt()

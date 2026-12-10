@@ -67,7 +67,7 @@ class SignupConcurrencyTest {
                 .timeout(Duration.ofSeconds(30))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("""
-                        {"email":"%s","password":"test1234","nickname":"Member","timezone":"Asia/Seoul"}
+                        {"email":"%s","password":"test1234","nickname":"Member"}
                         """.formatted(email)))
                 .build();
 

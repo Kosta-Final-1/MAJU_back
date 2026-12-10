@@ -14,9 +14,7 @@ import web.mvc.maju_back.auth.dto.LoginResponse;
 import web.mvc.maju_back.auth.dto.SignupRequest;
 import web.mvc.maju_back.auth.dto.SignupResponse;
 import web.mvc.maju_back.auth.exception.DuplicateEmailException;
-import web.mvc.maju_back.auth.exception.InvalidTimezoneException;
 import web.mvc.maju_back.member.domain.Member;
-import web.mvc.maju_back.member.domain.MemberInputRules;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.security.JwtTokenService;
 import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
@@ -44,9 +42,6 @@ public class AuthService {
     /** 가입 정보를 확인하고 비밀번호를 해싱해 새 회원을 저장합니다. */
     @Transactional
     public SignupResponse signup(SignupRequest request) {
-        if (!MemberInputRules.supportsTimezone(request.timezone())) {
-            throw new InvalidTimezoneException();
-        }
         if (memberRepository.existsByEmail(request.email())) {
             throw new DuplicateEmailException();
         }
@@ -54,8 +49,7 @@ public class AuthService {
         Member member = new Member(
                 request.email(),
                 passwordEncoder.encode(request.password()),
-                request.nickname(),
-                request.timezone()
+                request.nickname()
         );
 
         return new SignupResponse(saveMember(member).getId());

@@ -12,7 +12,7 @@ import web.mvc.maju_back.member.domain.MemberInputRules;
 
 public record LoginRequest(
         @NotBlank @Email @Size(max = 255) String id,
-        @NotBlank @Pattern(regexp = "[A-Za-z0-9]{4,30}") String password
+        @NotBlank @Pattern(regexp = MemberInputRules.PASSWORD_PATTERN) String password
 ) {
 
     /** 로그인 이메일의 앞뒤 공백을 제거하고 소문자로 통일합니다. */
