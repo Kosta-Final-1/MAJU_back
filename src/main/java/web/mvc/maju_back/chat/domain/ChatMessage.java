@@ -1,0 +1,79 @@
+package web.mvc.maju_back.chat.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import web.mvc.maju_back.image.domain.Image;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = "chat_messages")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class ChatMessage {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id", nullable = false)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "chat_room_id", nullable = false)
+    private ChatRoom chatRoom;
+
+    @Column(name = "sender_type", nullable = false)
+    private String senderType;
+
+    @Column(name = "message_type", nullable = false)
+    private String messageType;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "image_id")
+    private Image image;
+
+    @Column(name = "content", columnDefinition = "TEXT")
+    private String content;
+
+    @Column(name = "is_current", nullable = false)
+    private boolean current;
+
+    @Column(name = "client_request_id", nullable = false, length = 36)
+    private String clientRequestId;
+
+    @Column(name = "status", nullable = false)
+    private boolean status;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Builder
+    public ChatMessage(
+            ChatRoom chatRoom,
+            String senderType,
+            String messageType,
+            Image image,
+            String content,
+            String clientRequestId
+    ) {
+        this.chatRoom = chatRoom;
+        this.senderType = senderType;
+        this.messageType = messageType;
+        this.image = image;
+        this.content = content;
+        this.clientRequestId = clientRequestId;
+        this.current = false;
+        this.status = false;
+        this.createdAt = Instant.now();
+    }
+}
