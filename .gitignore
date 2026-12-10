@@ -38,3 +38,9 @@ build/
 # Logs
 *.log
 /logs/
+
+
+# 맥에서만 생기는 파일 제외
+.DS_Store
+.mcp.json
+CLAUDE.md
