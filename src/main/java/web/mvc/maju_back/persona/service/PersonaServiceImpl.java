@@ -43,7 +43,7 @@ public class PersonaServiceImpl implements PersonaService {
     public PersonaCreateResponse createPersona(Long memberId, PersonaCreateRequest request) {
         // 탈퇴·프로필 수정과 같은 회원 행 잠금을 잡아, 탈퇴가 먼저 커밋되면 생성이 저장되지 않게 한다
         Member member = memberRepository
-                .findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+                .findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .orElseThrow(InactiveMemberException::new);
 
         PersonaCategory category = personaCategoryRepository
