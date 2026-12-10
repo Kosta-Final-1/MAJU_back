@@ -1,5 +1,7 @@
 package web.mvc.maju_back.member.controller;
 
+import java.util.Optional;
+
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,20 +29,16 @@ public class MemberController {
     /** 인증된 토큰의 회원 ID로 본인 정보를 조회합니다. */
     @GetMapping("/me")
     public ResponseEntity<MemberResponse> getMe(@AuthenticationPrincipal Jwt jwt) {
-        return memberService.getMe(Long.valueOf(jwt.getSubject()))
-                .map(member -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(member))
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        return profileResponse(memberService.getMe(Long.valueOf(jwt.getSubject())));
     }
 
-    /** 인증된 회원의 닉네임과 시간대 중 요청에 명시된 필드를 수정합니다. */
+    /** 인증된 회원의 닉네임을 수정합니다. */
     @PatchMapping("/me")
     public ResponseEntity<MemberResponse> updateMe(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody MemberUpdateRequest request
     ) {
-        return memberService.updateMe(Long.valueOf(jwt.getSubject()), request)
-                .map(member -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(member))
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        return profileResponse(memberService.updateMe(Long.valueOf(jwt.getSubject()), request));
     }
 
     /** 인증된 토큰의 회원 ID로 본인 계정을 탈퇴합니다. */
@@ -48,5 +46,10 @@ public class MemberController {
     public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Jwt jwt) {
         memberService.withdraw(Long.valueOf(jwt.getSubject()));
         return ResponseEntity.noContent().build();
+    }
+
+    private ResponseEntity<MemberResponse> profileResponse(Optional<MemberResponse> profile) {
+        return profile.map(member -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(member))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 }

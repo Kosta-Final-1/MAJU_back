@@ -44,9 +44,6 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 15)
     private String nickname;
 
-    @Column(nullable = false)
-    private String timezone;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private MemberRole role;
@@ -61,25 +58,19 @@ public class Member extends BaseTimeEntity {
     protected Member() {
     }
 
-    public Member(String email, String passwordHash, String nickname, String timezone) {
+    public Member(String email, String passwordHash, String nickname) {
         this.email = email;
         this.passwordHash = passwordHash;
         this.nickname = nickname;
-        this.timezone = timezone;
         this.role = MemberRole.USER;
         this.status = MemberStatus.ACTIVE;
     }
 
-    /** 요청에서 생략한 필드의 기존 값을 유지합니다. */
-    public void updateProfile(String nickname, String timezone) {
-        if (nickname != null) {
-            this.nickname = nickname;
-        }
-        if (timezone != null) {
-            this.timezone = timezone;
-        }
+    public void updateNickname(String nickname) {
+        this.nickname = nickname;
     }
 
+    /** 탈퇴 상태와 삭제 시각을 함께 기록합니다. */
     public void withdraw(Instant withdrawnAt) {
         this.status = MemberStatus.WITHDRAWN;
         this.deletedAt = withdrawnAt;

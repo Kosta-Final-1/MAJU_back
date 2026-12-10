@@ -19,6 +19,7 @@ import web.mvc.maju_back.auth.session.LoginSessionService;
 @RequiredArgsConstructor
 public class JwtTokenService {
 
+    public static final String SESSION_ID_CLAIM = "sid";
     static final String ISSUER = "maju-back";
     private static final Duration ACCESS_TOKEN_LIFETIME = Duration.ofMinutes(30);
 
@@ -36,7 +37,7 @@ public class JwtTokenService {
                 .subject(memberId.toString())
                 .issuedAt(now)
                 .expiresAt(expiresAt)
-                .claim("sid", sessionId.toString())
+                .claim(SESSION_ID_CLAIM, sessionId.toString())
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

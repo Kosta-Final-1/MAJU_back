@@ -1,4 +1,4 @@
-package web.mvc.maju_back.member.controller;
+package web.mvc.maju_back.common.api;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -6,10 +6,11 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import web.mvc.maju_back.common.api.ApiError;
+import web.mvc.maju_back.auth.controller.AuthController;
+import web.mvc.maju_back.member.controller.MemberController;
 
-@RestControllerAdvice(assignableTypes = MemberController.class)
-public class MemberExceptionHandler {
+@RestControllerAdvice(assignableTypes = {AuthController.class, MemberController.class})
+public class InvalidRequestExceptionHandler {
 
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
     public ResponseEntity<ApiError> handleInvalidRequest() {
