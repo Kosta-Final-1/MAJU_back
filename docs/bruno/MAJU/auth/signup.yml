@@ -5,7 +5,7 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/api/auth/signup"
+  url: http://localhost:8080/api/auth/signup
   body:
     type: json
     data: |-
