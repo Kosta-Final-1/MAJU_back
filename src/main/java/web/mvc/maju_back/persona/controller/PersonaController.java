@@ -1,4 +1,74 @@
 package web.mvc.maju_back.persona.controller;
 
+import java.net.URI;
+import java.util.List;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
+import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
+import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
+import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
+import web.mvc.maju_back.persona.service.PersonaService;
+
+@RestController
+@RequestMapping("/api/personas")
+@RequiredArgsConstructor
 public class PersonaController {
+
+    private final PersonaService personaService;
+
+    /** 회원 ID는 요청 본문이 아니라 위조할 수 없는 토큰에서 꺼내고, 생성된 페르소나 주소를 Location으로 알려준다. */
+    @PostMapping
+    public ResponseEntity<PersonaCreateResponse> createPersona(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody PersonaCreateRequest request
+    ) {
+        PersonaCreateResponse response = personaService.createPersona(Long.valueOf(jwt.getSubject()), request);
+        return ResponseEntity.created(URI.create("/api/personas/" + response.personaId())).body(response);
+    }
+
+    /** 로그인한 회원의 초안 목록을 조회해 이어쓰기 화면에 선택지를 제공합니다. */
+    @GetMapping("/drafts")
+    public List<PersonaDraftSummary> getDrafts(@AuthenticationPrincipal Jwt jwt) {
+        return personaService.getDrafts(Long.valueOf(jwt.getSubject()));
+    }
+
+    /** 선택한 초안의 저장 내용을 반환해 작성 화면의 입력값을 복원합니다. */
+    @GetMapping("/drafts/{personaId}")
+    public PersonaDraftResponse getDraft(@AuthenticationPrincipal Jwt jwt, @PathVariable("personaId") Long personaId) {
+        return personaService.getDraft(Long.valueOf(jwt.getSubject()), personaId);
+    }
+
+    /**
+     * 경로의 페르소나 ID로 기존 초안을 찾아 편집 화면의 입력 전체를 저장합니다.
+     * 생략한 선택 입력은 비워집니다.
+     */
+    @PatchMapping("/drafts/{personaId}")
+    public PersonaDraftResponse updateDraft(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("personaId") Long personaId,
+            @Valid @RequestBody PersonaCreateRequest request
+    ) {
+        return personaService.updateDraft(Long.valueOf(jwt.getSubject()), personaId, request);
+    }
+
+    /** 최종 생성 요청을 받아 같은 페르소나 ID의 상태를 ACTIVE로 전환합니다. */
+    @PostMapping("/drafts/{personaId}/activate")
+    public PersonaDraftResponse activateDraft(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable("personaId") Long personaId
+    ) {
+        return personaService.activateDraft(Long.valueOf(jwt.getSubject()), personaId);
+    }
 }

@@ -1,0 +1,158 @@
+package web.mvc.maju_back.persona.service;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.domain.MemberStatus;
+import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.persona.domain.Persona;
+import web.mvc.maju_back.persona.domain.PersonaCategory;
+import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
+import web.mvc.maju_back.persona.domain.PersonaInfo;
+import web.mvc.maju_back.persona.domain.PersonaStatus;
+import web.mvc.maju_back.persona.dto.PersonaCategoryResponse;
+import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
+import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
+import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
+import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
+import web.mvc.maju_back.persona.exception.InactiveMemberException;
+import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
+import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
+import web.mvc.maju_back.persona.repository.PersonaRepository;
+
+@Service
+@RequiredArgsConstructor
+public class PersonaServiceImpl implements PersonaService {
+
+    static final int DRAFT_CLEANUP_BATCH_SIZE = 100;
+
+    private final MemberRepository memberRepository;
+    private final PersonaRepository personaRepository;
+    private final PersonaCategoryRepository personaCategoryRepository;
+
+    /** 조회와 정리에서 같은 보관 기간을 쓰도록 설정을 공유합니다. */
+    @Value("${app.persona.draft.retention:7d}")
+    private Duration draftRetention;
+
+    /** 작성 화면에 표시할 관계 카테고리만 조회해 성격 태그와 구분합니다. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<PersonaCategoryResponse> getPersonaCategories() {
+        List<PersonaCategory> categories = personaCategoryRepository
+                .findAllByStatus(PersonaCategoryStatus.RELATIONSHIP, Sort.by("id"));
+        return categories.stream().map(PersonaCategoryResponse::from).toList();
+    }
+
+    /** 첫 저장에서 회원과 작성 폼을 연결한 DRAFT를 만들고 이어쓰기에 사용할 ID를 반환합니다. */
+    @Override
+    @Transactional
+    public PersonaCreateResponse createPersona(Long memberId, PersonaCreateRequest request) {
+        // 탈퇴·프로필 수정과 같은 회원 행 잠금을 잡아, 탈퇴가 먼저 커밋되면 생성이 저장되지 않게 한다
+        Member member = lockActiveMember(memberId);
+        Persona persona = personaRepository.save(Persona.create(member, toPersonaInfo(request)));
+        return PersonaCreateResponse.from(persona);
+    }
+
+    /** 실제로 다시 열 수 있는 초안만 목록에 표시하도록 회원, 상태, 만료 여부를 함께 조회합니다. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<PersonaDraftSummary> getDrafts(Long memberId) {
+        return personaRepository.findByMemberIdAndStatusAndDeletedAtIsNullAndUpdatedAtAfterOrderByUpdatedAtDescIdDesc(
+                        memberId, PersonaStatus.DRAFT, expirationCutoff())
+                .stream().map(PersonaDraftSummary::from).toList();
+    }
+
+    /** 소유권과 만료 여부를 확인한 뒤 기존 폼에 채울 상세 응답을 구성합니다. */
+    @Override
+    @Transactional(readOnly = true)
+    public PersonaDraftResponse getDraft(Long memberId, Long personaId) {
+        Persona persona = personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(personaId, memberId)
+                .orElseThrow(PersonaDraftNotFoundException::new);
+        requireCurrentDraft(persona);
+        return PersonaDraftResponse.from(persona);
+    }
+
+    /** 잠금을 확보한 초안에 편집 내용을 저장합니다. flush로 감사 시각을 반영한 뒤 응답을 구성합니다. */
+    @Override
+    @Transactional
+    public PersonaDraftResponse updateDraft(Long memberId, Long personaId, PersonaCreateRequest request) {
+        Persona persona = lockDraft(memberId, personaId);
+        persona.updateDraft(toPersonaInfo(request), Instant.now());
+        personaRepository.flush();
+        return PersonaDraftResponse.from(persona);
+    }
+
+    /** 저장된 초안을 같은 ID로 활성화하고 변경이 반영된 상태와 시각을 응답에 담습니다. */
+    @Override
+    @Transactional
+    public PersonaDraftResponse activateDraft(Long memberId, Long personaId) {
+        Persona persona = lockDraft(memberId, personaId);
+        persona.activate();
+        personaRepository.flush();
+        return PersonaDraftResponse.from(persona);
+    }
+
+    /** 만료 후보를 잠근 다음 상태와 수정 시각을 다시 검사해 정리 조건을 충족하는 초안과 상세정보를 삭제합니다. */
+    @Override
+    @Transactional
+    public int deleteExpiredDrafts() {
+        Instant cutoff = expirationCutoff();
+        List<Persona> expired = personaRepository
+                .findByStatusAndDeletedAtIsNullAndUpdatedAtLessThanEqualOrderByUpdatedAtAscIdAsc(
+                        PersonaStatus.DRAFT, cutoff, PageRequest.of(0, DRAFT_CLEANUP_BATCH_SIZE));
+        List<Persona> draftsToDelete = expired.stream()
+                .filter(persona -> persona.getStatus() == PersonaStatus.DRAFT
+                        && persona.getDeletedAt() == null && !persona.getUpdatedAt().isAfter(cutoff))
+                .toList();
+        personaRepository.deleteAll(draftsToDelete);
+        return expired.size();
+    }
+
+    /** 쓰기 작업에서 회원 탈퇴와 같은 행 잠금을 사용해 비활성 회원의 초안 저장이나 활성화를 막습니다. */
+    private Member lockActiveMember(Long memberId) {
+        return memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+                .orElseThrow(InactiveMemberException::new);
+    }
+
+    /** 회원 행과 초안 행 순서로 잠그고, 수정 또는 활성화할 수 있는 상태인지 잠금 안에서 확인합니다. */
+    private Persona lockDraft(Long memberId, Long personaId) {
+        lockActiveMember(memberId);
+        Persona persona = personaRepository.findOwnedForUpdate(personaId, memberId)
+                .orElseThrow(PersonaDraftNotFoundException::new);
+        requireCurrentDraft(persona);
+        return persona;
+    }
+
+    /** 상세 조회와 쓰기에서 같은 조건을 적용해 만료되거나 활성화된 페르소나를 초안으로 다루지 않도록 합니다. */
+    private void requireCurrentDraft(Persona persona) {
+        if (persona.getStatus() != PersonaStatus.DRAFT || !persona.getUpdatedAt().isAfter(expirationCutoff())) {
+            throw new PersonaDraftNotFoundException();
+        }
+    }
+
+    /** 현재 시각에서 보관 기간을 빼 조회와 삭제에 공통으로 사용할 만료 경계를 계산합니다. */
+    private Instant expirationCutoff() {
+        return Instant.now().minus(draftRetention);
+    }
+
+    /** 생성과 수정에서 프론트가 전달한 관계·성격·말투 문자열을 그대로 저장합니다. */
+    private PersonaInfo toPersonaInfo(PersonaCreateRequest request) {
+        return new PersonaInfo(
+                request.name(),
+                request.userCallName(),
+                request.relationshipDescription(),
+                request.personalityDescription(),
+                request.speechStyle(),
+                request.backgroundRules()
+        );
+    }
+}
