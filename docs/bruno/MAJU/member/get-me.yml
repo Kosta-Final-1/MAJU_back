@@ -5,7 +5,7 @@ info:
 
 http:
   method: GET
-  url: http://localhost:8080/api/members/me
+  url: "{{baseUrl}}/api/members/me"
   auth:
     type: bearer
     token: "{{accessToken}}"
