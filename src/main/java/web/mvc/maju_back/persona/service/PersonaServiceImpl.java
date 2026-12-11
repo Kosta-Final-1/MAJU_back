@@ -19,7 +19,7 @@ import web.mvc.maju_back.persona.domain.PersonaCategory;
 import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
 import web.mvc.maju_back.persona.domain.PersonaInfo;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
-import web.mvc.maju_back.persona.dto.PersonaCategoryResponse;
+import web.mvc.maju_back.persona.dto.PersonaCategoriesResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
@@ -43,13 +43,16 @@ public class PersonaServiceImpl implements PersonaService {
     @Value("${app.persona.draft.retention:7d}")
     private Duration draftRetention;
 
-    /** 작성 화면에 표시할 관계 카테고리만 조회해 성격 태그와 구분합니다. */
+    /** 작성 화면에서 한 번만 호출하도록 전체 카테고리를 조회해 관계·성격·말투로 나눕니다. */
     @Override
     @Transactional(readOnly = true)
-    public List<PersonaCategoryResponse> getPersonaCategories() {
-        List<PersonaCategory> categories = personaCategoryRepository
-                .findAllByStatus(PersonaCategoryStatus.RELATIONSHIP, Sort.by("id"));
-        return categories.stream().map(PersonaCategoryResponse::from).toList();
+    public PersonaCategoriesResponse getPersonaCategories() {
+        List<PersonaCategory> categories = personaCategoryRepository.findAll(Sort.by("id"));
+        return new PersonaCategoriesResponse(
+                filterByStatus(categories, PersonaCategoryStatus.RELATIONSHIP),
+                filterByStatus(categories, PersonaCategoryStatus.PERSONALITY),
+                filterByStatus(categories, PersonaCategoryStatus.SPEECH)
+        );
     }
 
     /** 첫 저장에서 회원과 작성 폼을 연결한 DRAFT를 만들고 이어쓰기에 사용할 ID를 반환합니다. */
@@ -115,6 +118,16 @@ public class PersonaServiceImpl implements PersonaService {
                 .toList();
         personaRepository.deleteAll(draftsToDelete);
         return expired.size();
+    }
+
+    /** 전체 카테고리에서 한 종류만 골라 응답에 담을 칩 목록으로 바꿉니다. */
+    private List<PersonaCategoriesResponse.PersonaCategoryResponse> filterByStatus(
+            List<PersonaCategory> categories, PersonaCategoryStatus status
+    ) {
+        return categories.stream()
+                .filter(category -> category.getStatus() == status)
+                .map(PersonaCategoriesResponse.PersonaCategoryResponse::from)
+                .toList();
     }
 
     /** 쓰기 작업에서 회원 탈퇴와 같은 행 잠금을 사용해 비활성 회원의 초안 저장이나 활성화를 막습니다. */
