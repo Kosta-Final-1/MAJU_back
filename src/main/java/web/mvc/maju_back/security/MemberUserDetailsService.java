@@ -21,9 +21,9 @@ public class MemberUserDetailsService implements UserDetailsService {
 
     /** 로그인 이메일로 활성 회원을 조회해 Spring Security 인증 정보를 구성합니다. */
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public MemberPrincipal loadUserByUsername(String email) {
-        return memberRepository.findByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE)
+        return memberRepository.findForUpdateByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE)
                 .map(MemberPrincipal::new)
                 .orElseThrow(() -> new UsernameNotFoundException("Member unavailable"));
     }

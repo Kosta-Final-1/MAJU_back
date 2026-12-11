@@ -278,6 +278,25 @@ class MajuBackApplicationTests {
         Member member = memberRepository.findById(memberId).orElseThrow();
         assertEquals(MemberStatus.DRAWN, member.getStatus());
         assertNotNull(member.getDeletedAt());
+
+        String emailBody = """
+                {"email":"%s"}
+                """.formatted(email);
+        mvc.perform(post("/api/auth/email-availability").contentType(MediaType.APPLICATION_JSON).content(emailBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(true));
+
+        String newSignup = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"email":"%s","password":"test5678","nickname":"New member"}
+                        """.formatted(email)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long newMemberId = JsonMapper.builder().build().readTree(newSignup).path("id").asLong();
+        assertNotEquals(memberId, newMemberId);
+
+        mvc.perform(post("/api/auth/email-availability").contentType(MediaType.APPLICATION_JSON).content(emailBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(false));
     }
 
     @Test
@@ -375,6 +394,57 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.nickname").value("After"))
                 .andExpect(jsonPath("$.email").value("update@example.com"))
                 .andExpect(jsonPath("$.role").value("USER"));
+    }
+
+    @Test
+    void memberCanChangePasswordAndMustLogInAgain() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"password@example.com","password":"1234","nickname":"Before"}
+                                """))
+                .andExpect(status().isCreated());
+        String authorization = "Bearer " + loginForSessionTest(mvc, "password@example.com");
+        String otherAuthorization = "Bearer " + loginForSessionTest(mvc, "password@example.com");
+
+        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"newPassword":"abc5678"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nickname":"Ignored","currentPassword":"wrong","newPassword":"abc5678"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CURRENT_PASSWORD"));
+        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"1234","newPassword":"abc5678"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("Before"))
+                .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath());
+
+        for (String oldAuthorization : List.of(authorization, otherAuthorization)) {
+            mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, oldAuthorization))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"id":"password@example.com","password":"1234"}
+                                """))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"id":"password@example.com","password":"abc5678"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isString());
     }
 
     @Test

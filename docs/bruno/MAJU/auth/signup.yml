@@ -10,10 +10,9 @@ http:
     type: json
     data: |-
       {
-        "email": "tester@maju.com",
+        "email": "tester1@maju.com",
         "password": "test1234",
-        "nickname": "tester",
-        "timezone": "Asia/Seoul"
+        "nickname": "tester"
       }
   auth: inherit
 

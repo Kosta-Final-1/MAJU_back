@@ -12,10 +12,11 @@ import web.mvc.maju_back.member.domain.MemberStatus;
 
 public interface MemberRepository extends JpaRepository<Member, Long> {
 
-    boolean existsByEmail(String email);
+    boolean existsByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
 
-    /** 이메일과 상태가 일치하고 삭제 시각이 없는 회원을 조회합니다. */
-    Optional<Member> findByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
+    /** 로그인 중 비밀번호 변경과 탈퇴가 끼어들지 않도록 회원 행을 잠급니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Member> findForUpdateByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
 
     Optional<Member> findByIdAndStatusAndDeletedAtIsNull(Long id, MemberStatus status);
 

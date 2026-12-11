@@ -3,6 +3,8 @@ package web.mvc.maju_back.member.service;
 import java.time.Instant;
 import java.util.Optional;
 
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +21,7 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final LoginSessionService loginSessionService;
+    private final PasswordEncoder passwordEncoder;
 
     /** 인증된 회원의 조회용 정보를 반환합니다. */
     @Transactional(readOnly = true)
@@ -32,7 +35,16 @@ public class MemberService {
     public Optional<MemberResponse> updateMe(Long memberId, MemberUpdateRequest request) {
         return memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .map(member -> {
-                    member.updateNickname(request.nickname());
+                    if (request.newPassword() != null) {
+                        if (!passwordEncoder.matches(request.currentPassword(), member.getPasswordHash())) {
+                            throw new BadCredentialsException("Incorrect current password");
+                        }
+                        member.updatePasswordHash(passwordEncoder.encode(request.newPassword()));
+                        loginSessionService.revokeAll(memberId, Instant.now());
+                    }
+                    if (request.nickname() != null) {
+                        member.updateNickname(request.nickname());
+                    }
                     // 응답에 자동 갱신된 updatedAt을 담기 위해 먼저 반영합니다.
                     memberRepository.flush();
                     return MemberResponse.from(member);

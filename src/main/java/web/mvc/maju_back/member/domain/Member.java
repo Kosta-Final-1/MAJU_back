@@ -13,7 +13,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import web.mvc.maju_back.common.domain.BaseTimeEntity;
 
@@ -21,7 +20,6 @@ import web.mvc.maju_back.common.domain.BaseTimeEntity;
 @Table(
         name = "members",
         schema = "public",
-        uniqueConstraints = @UniqueConstraint(name = Member.EMAIL_UNIQUE_CONSTRAINT, columnNames = "email"),
         check = @CheckConstraint(
                 name = "ck_members_nickname_length",
                 constraint = "char_length(nickname) BETWEEN 2 AND 15"
@@ -73,6 +71,10 @@ public class Member extends BaseTimeEntity {
 
     public void updateNickname(String nickname) {
         this.nickname = nickname;
+    }
+
+    public void updatePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     /** 탈퇴 상태와 삭제 시각을 함께 기록합니다. */

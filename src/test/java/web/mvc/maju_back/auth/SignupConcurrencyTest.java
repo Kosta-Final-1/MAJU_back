@@ -25,6 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import tools.jackson.databind.json.JsonMapper;
+import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
 
 @EnabledIfEnvironmentVariable(
@@ -61,7 +62,7 @@ class SignupConcurrencyTest {
             prechecks.countDown();
             assertTrue(prechecks.await(15, TimeUnit.SECONDS), "All signup requests must reach the precheck");
             return false;
-        }).when(memberRepository).existsByEmail(email);
+        }).when(memberRepository).existsByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE);
 
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/auth/signup"))
                 .timeout(Duration.ofSeconds(30))
