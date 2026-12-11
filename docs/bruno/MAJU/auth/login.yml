@@ -1,0 +1,36 @@
+info:
+  name: login
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{process.env.TEST_EMAIL}}",
+        "password": "{{process.env.TEST_PASSWORD}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // 발급된 토큰을 런타임 변수에 저장 (파일에는 기록되지 않음)
+        if (res.status === 200 && res.body && res.body.accessToken) {
+          bru.setVar("accessToken", res.body.accessToken);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
