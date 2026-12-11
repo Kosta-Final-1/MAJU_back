@@ -12,8 +12,7 @@ http:
       {
         "email": "tester@maju.com",
         "password": "test1234",
-        "nickname": "tester",
-        "timezone": "Asia/Seoul"
+        "nickname": "tester"
       }
   auth: inherit
 

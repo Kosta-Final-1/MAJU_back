@@ -15,6 +15,7 @@ import web.mvc.maju_back.auth.dto.SignupRequest;
 import web.mvc.maju_back.auth.dto.SignupResponse;
 import web.mvc.maju_back.auth.exception.DuplicateEmailException;
 import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.security.JwtTokenService;
 import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
@@ -31,7 +32,7 @@ public class AuthService {
     private final JwtTokenService jwtTokenService;
 
     public boolean isEmailAvailable(String email) {
-        return !memberRepository.existsByEmail(email);
+        return !memberRepository.existsByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE);
     }
 
     /** 이메일과 비밀번호를 검증한 뒤 인증된 회원 ID로 Access Token을 발급합니다. */
@@ -40,7 +41,7 @@ public class AuthService {
                 UsernamePasswordAuthenticationToken.unauthenticated(request.id(), request.password())
         );
         MemberPrincipal member = (MemberPrincipal) authentication.getPrincipal();
-        return jwtTokenService.issueAccessToken(member.getMemberId());
+        return jwtTokenService.issueAccessToken(member);
     }
 
     /** 가입 정보를 확인하고 비밀번호를 해싱해 새 회원을 저장합니다. */

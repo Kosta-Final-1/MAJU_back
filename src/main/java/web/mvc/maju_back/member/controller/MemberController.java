@@ -4,9 +4,11 @@ import java.util.Optional;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.member.dto.MemberResponse;
 import web.mvc.maju_back.member.dto.MemberUpdateRequest;
 import web.mvc.maju_back.member.service.MemberService;
@@ -32,13 +35,19 @@ public class MemberController {
         return profileResponse(memberService.getMe(Long.valueOf(jwt.getSubject())));
     }
 
-    /** 인증된 회원의 닉네임을 수정합니다. */
+    /** 인증된 회원의 닉네임이나 비밀번호를 수정합니다. */
     @PatchMapping("/me")
     public ResponseEntity<MemberResponse> updateMe(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody MemberUpdateRequest request
     ) {
         return profileResponse(memberService.updateMe(Long.valueOf(jwt.getSubject()), request));
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<ApiError> handleIncorrectCurrentPassword() {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of("INVALID_CURRENT_PASSWORD", "현재 비밀번호를 확인해 주세요."));
     }
 
     /** 인증된 토큰의 회원 ID로 본인 계정을 탈퇴합니다. */

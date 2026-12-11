@@ -4,6 +4,8 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 
@@ -12,10 +14,17 @@ import web.mvc.maju_back.member.domain.MemberStatus;
 
 public interface MemberRepository extends JpaRepository<Member, Long> {
 
-    boolean existsByEmail(String email);
+    boolean existsByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
 
-    /** 이메일과 상태가 일치하고 삭제 시각이 없는 회원을 조회합니다. */
     Optional<Member> findByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
+
+    /** 영속성 컨텍스트의 엔티티 대신 잠긴 DB 행에서 현재 비밀번호 해시를 읽습니다. */
+    @Query(value = """
+            SELECT password_hash FROM public.members
+            WHERE id = :memberId AND status = 'ACTIVE' AND delete_at IS NULL
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<String> findCurrentPasswordHashForUpdate(@Param("memberId") Long memberId);
 
     Optional<Member> findByIdAndStatusAndDeletedAtIsNull(Long id, MemberStatus status);
 
