@@ -1,0 +1,31 @@
+info:
+  name: signup
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/auth/signup"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "tester@maju.com",
+        "password": "test1234",
+        "nickname": "tester",
+        "timezone": "Asia/Seoul"
+      }
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
