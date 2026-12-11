@@ -10,8 +10,8 @@ http:
     type: json
     data: |-
       {
-        "email": "{{process.env.TEST_EMAIL}}",
-        "password": "{{process.env.TEST_PASSWORD}}",
+        "email": "tester@maju.com",
+        "password": "test1234",
         "nickname": "tester",
         "timezone": "Asia/Seoul"
       }

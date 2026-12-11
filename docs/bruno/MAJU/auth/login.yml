@@ -10,8 +10,8 @@ http:
     type: json
     data: |-
       {
-        "id": "{{process.env.TEST_EMAIL}}",
-        "password": "{{process.env.TEST_PASSWORD}}"
+        "id": "tester@maju.com",
+        "password": "test1234"
       }
   auth: inherit
 
