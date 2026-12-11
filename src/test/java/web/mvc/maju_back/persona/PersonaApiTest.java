@@ -66,7 +66,6 @@ class PersonaApiTest {
 
     private MockMvc mvc;
     private Long relationshipCategoryId;
-    private Long personalityCategoryId;
 
     @BeforeEach
     void setUp() {
@@ -75,8 +74,7 @@ class PersonaApiTest {
         // H2는 create-drop으로 빈 테이블만 만들어지므로 카테고리를 직접 넣는다
         relationshipCategoryId = personaCategoryRepository
                 .save(new PersonaCategory("반려동물", "설명", PersonaCategoryStatus.RELATIONSHIP)).getId();
-        personalityCategoryId = personaCategoryRepository
-                .save(new PersonaCategory("다정함", "설명", PersonaCategoryStatus.PERSONALITY)).getId();
+        personaCategoryRepository.save(new PersonaCategory("다정함", "설명", PersonaCategoryStatus.PERSONALITY));
     }
 
     @Test
@@ -98,8 +96,8 @@ class PersonaApiTest {
     @Test
     void createsDraftPersona() throws Exception {
         createPersona(loginToken(), """
-                {"categoryId":%d,"name":"코코","userCallName":"주인"}
-                """.formatted(relationshipCategoryId))
+                {"relationshipDescription":"친구,동료","name":"코코","userCallName":"주인"}
+                """)
                 .andExpect(status().isCreated())
                 .andExpect(header().string(HttpHeaders.LOCATION, startsWith("/api/personas/")))
                 .andExpect(jsonPath("$.personaId").isNumber())
@@ -113,27 +111,40 @@ class PersonaApiTest {
         String token = loginToken();
         long id = createDraft(token);
         String draftUrl = "/api/personas/drafts/" + id;
+        entityManager.flush();
+        entityManager.clear();
 
         mvc.perform(get("/api/personas/drafts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].personaId").value(id));
         mvc.perform(get(draftUrl).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.categoryId").value(relationshipCategoryId));
+                .andExpect(jsonPath("$.relationshipDescription").value("친구,동료"))
+                .andExpect(jsonPath("$.personalityDescription").value("다정함,호기심 많음"))
+                .andExpect(jsonPath("$.speechStyle").value("반말,친근하게"))
+                .andExpect(jsonPath("$.categoryId").doesNotHaveJsonPath());
 
         mvc.perform(patch(draftUrl).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"코코","userCallName":"주인","categoryId":%d,"speechStyle":"정중하게"}
-                                """.formatted(relationshipCategoryId)))
+                                {"name":"코코","userCallName":"주인","relationshipDescription":"가족,보호자",
+                                 "personalityDescription":"차분함,다정함","speechStyle":"존댓말,정중하게"}
+                                """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.personaId").value(id))
-                .andExpect(jsonPath("$.speechStyle").value("정중하게"));
+                .andExpect(jsonPath("$.relationshipDescription").value("가족,보호자"))
+                .andExpect(jsonPath("$.personalityDescription").value("차분함,다정함"))
+                .andExpect(jsonPath("$.speechStyle").value("존댓말,정중하게"));
+
+        entityManager.clear();
 
         mvc.perform(post(draftUrl + "/activate").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.personaId").value(id))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.relationshipDescription").value("가족,보호자"))
+                .andExpect(jsonPath("$.personalityDescription").value("차분함,다정함"))
+                .andExpect(jsonPath("$.speechStyle").value("존댓말,정중하게"));
         mvc.perform(get("/api/personas/drafts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
@@ -145,8 +156,8 @@ class PersonaApiTest {
         String token = loginToken();
         String draftUrl = "/api/personas/drafts/" + id;
         var update = patch(draftUrl).contentType(MediaType.APPLICATION_JSON).content("""
-                {"name":"코코","userCallName":"주인","categoryId":%d}
-                """.formatted(relationshipCategoryId));
+                {"name":"코코","userCallName":"주인","relationshipDescription":"친구,동료"}
+                """);
 
         for (var request : List.of(get(draftUrl), update, post(draftUrl + "/activate"))) {
             mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
@@ -190,44 +201,25 @@ class PersonaApiTest {
         mvc.perform(post("/api/personas")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"categoryId":%d,"name":"코코","userCallName":"주인"}
-                                """.formatted(relationshipCategoryId)))
+                                {"relationshipDescription":"친구,동료","name":"코코","userCallName":"주인"}
+                                """))
                 .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void rejectsUnknownCategory() throws Exception {
-        createPersona(loginToken(), """
-                {"categoryId":999,"name":"코코","userCallName":"주인"}
-                """)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("PERSONA_CATEGORY_NOT_FOUND"))
-                .andExpect(jsonPath("$.date").value(endsWith("+09:00")));
-    }
-
-    @Test
-    void rejectsPersonalityCategory() throws Exception {
-        createPersona(loginToken(), """
-                {"categoryId":%d,"name":"코코","userCallName":"주인"}
-                """.formatted(personalityCategoryId))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("PERSONA_CATEGORY_NOT_FOUND"));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
             """
-            {"categoryId":1,"name":"","userCallName":"주인"}""",
+            {"relationshipDescription":"친구","name":"","userCallName":"주인"}""",
             """
-            {"categoryId":1,"name":"   ","userCallName":"주인"}""",
+            {"relationshipDescription":"친구","name":"   ","userCallName":"주인"}""",
             """
-            {"categoryId":1,"name":"코코","userCallName":""}""",
+            {"relationshipDescription":"친구","name":"코코","userCallName":""}""",
             """
             {"name":"코코","userCallName":"주인"}""",
             """
-            {"categoryId":"abc","name":"코코","userCallName":"주인"}""",
+            {"relationshipDescription":"   ","name":"코코","userCallName":"주인"}""",
             """
-            {"categoryId":1,"name":"코코\""""
+            {"relationshipDescription":"친구","name":"코코\""""
     })
     void rejectsInvalidRequest(String body) throws Exception {
         createPersona(loginToken(), body)
@@ -238,8 +230,8 @@ class PersonaApiTest {
     @Test
     void acceptsThirtyCharacterName() throws Exception {
         createPersona(loginToken(), """
-                {"categoryId":%d,"name":"%s","userCallName":"주인"}
-                """.formatted(relationshipCategoryId, "가".repeat(30)))
+                {"relationshipDescription":"친구","name":"%s","userCallName":"주인"}
+                """.formatted("가".repeat(30)))
                 .andExpect(status().isCreated());
     }
 
@@ -248,8 +240,8 @@ class PersonaApiTest {
     @ValueSource(strings = {"가", "😀"})
     void rejectsThirtyOneCharacterName(String character) throws Exception {
         createPersona(loginToken(), """
-                {"categoryId":%d,"name":"%s","userCallName":"주인"}
-                """.formatted(relationshipCategoryId, character.repeat(31)))
+                {"relationshipDescription":"친구","name":"%s","userCallName":"주인"}
+                """.formatted(character.repeat(31)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
@@ -264,8 +256,9 @@ class PersonaApiTest {
     /** 실제 생성 API를 거쳐 초안을 준비하고 이후 요청에서 사용할 응답 ID를 꺼냅니다. */
     private long createDraft(String token) throws Exception {
         String response = createPersona(token, """
-                {"categoryId":%d,"name":"코코","userCallName":"주인"}
-                """.formatted(relationshipCategoryId))
+                {"name":"코코","userCallName":"주인","relationshipDescription":"친구,동료",
+                 "personalityDescription":"다정함,호기심 많음","speechStyle":"반말,친근하게"}
+                """)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return JsonMapper.builder().build().readTree(response).path("personaId").asLong();
     }

@@ -10,7 +10,6 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
-import web.mvc.maju_back.persona.exception.PersonaCategoryNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaErrorCode;
 
@@ -36,11 +35,6 @@ public class PersonaExceptionHandler implements Ordered {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiError> handleInvalidPathId() {
         return handleInvalidRequest();
-    }
-
-    @ExceptionHandler(PersonaCategoryNotFoundException.class)
-    public ResponseEntity<ApiError> handlePersonaCategoryNotFound() {
-        return toErrorResponse(PersonaErrorCode.PERSONA_CATEGORY_NOT_FOUND);
     }
 
     /** 접근할 수 없는 초안에 같은 404 응답을 반환해 다른 회원의 초안 존재 여부가 드러나지 않도록 합니다. */

@@ -26,7 +26,6 @@ import web.mvc.maju_back.persona.domain.PersonaStatus;
 import web.mvc.maju_back.persona.dto.PersonaCategoryResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
-import web.mvc.maju_back.persona.exception.PersonaCategoryNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
@@ -40,16 +39,13 @@ class PersonaServiceTest {
             new PersonaServiceImpl(memberRepository, personaRepository, personaCategoryRepository);
 
     @Test
-    void createsDraftPersonaWithCategoryNameAsRelationship() {
+    void createsDraftPersonaWithSubmittedDescriptionStrings() {
         givenActiveMember();
-        PersonaCategory category = new PersonaCategory("가족", "설명", PersonaCategoryStatus.RELATIONSHIP);
-        when(personaCategoryRepository.findByIdAndStatus(1L, PersonaCategoryStatus.RELATIONSHIP))
-                .thenReturn(Optional.of(category));
         // 실제 save처럼 받은 엔티티를 그대로 돌려줘야 응답 DTO 변환이 동작한다
         when(personaRepository.save(any(Persona.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        personaService.createPersona(1L, createRequest(1L));
+        personaService.createPersona(1L, createRequest());
 
         // 응답 DTO에는 관계 설명이 없으므로 저장 직전의 엔티티를 붙잡아 검사한다
         ArgumentCaptor<Persona> captor = ArgumentCaptor.forClass(Persona.class);
@@ -57,19 +53,9 @@ class PersonaServiceTest {
         Persona saved = captor.getValue();
 
         assertEquals(PersonaStatus.DRAFT, saved.getStatus());
-        assertEquals("가족", saved.getPersonaInfo().getRelationshipDescription());
-    }
-
-    @Test
-    void throwsWhenRelationshipCategoryDoesNotExist() {
-        givenActiveMember();
-        when(personaCategoryRepository.findByIdAndStatus(999L, PersonaCategoryStatus.RELATIONSHIP))
-                .thenReturn(Optional.empty());
-
-        assertThrows(PersonaCategoryNotFoundException.class,
-                () -> personaService.createPersona(1L, createRequest(999L)));
-
-        verify(personaRepository, never()).save(any());
+        assertEquals("가족,친구", saved.getPersonaInfo().getRelationshipDescription());
+        assertEquals("다정함,차분함", saved.getPersonaInfo().getPersonalityDescription());
+        assertEquals("존댓말,정중하게", saved.getPersonaInfo().getSpeechStyle());
     }
 
     @Test
@@ -78,7 +64,7 @@ class PersonaServiceTest {
         when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(1L, MemberStatus.ACTIVE))
                 .thenReturn(Optional.empty());
 
-        assertThrows(InactiveMemberException.class, () -> personaService.createPersona(1L, createRequest(1L)));
+        assertThrows(InactiveMemberException.class, () -> personaService.createPersona(1L, createRequest()));
 
         verify(personaRepository, never()).save(any());
     }
@@ -104,8 +90,8 @@ class PersonaServiceTest {
                 .thenReturn(Optional.of(mock(Member.class)));
     }
 
-    /** 카테고리를 선택한 경우를 검증하기 위해 직접 입력한 관계 설명을 비운 요청을 만듭니다. */
-    private PersonaCreateRequest createRequest(Long categoryId) {
-        return new PersonaCreateRequest(categoryId, "할아버지", "할아버지", null, null, null, null);
+    /** 프론트가 선택값을 콤마로 연결한 요청을 만듭니다. */
+    private PersonaCreateRequest createRequest() {
+        return new PersonaCreateRequest("할아버지", "할아버지", "가족,친구", "다정함,차분함", "존댓말,정중하게", null);
     }
 }

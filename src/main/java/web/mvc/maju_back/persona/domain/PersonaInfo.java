@@ -3,12 +3,9 @@ package web.mvc.maju_back.persona.domain;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 
@@ -41,11 +38,6 @@ public class PersonaInfo {
     @Column(name = "relationship_description", nullable = false, columnDefinition = "TEXT")
     private String relationshipDescription;
 
-    /** 이어쓰기에서 기존 관계 선택을 복원할 수 있도록 카테고리를 연결합니다. 직접 입력한 관계는 연결 없이 저장합니다. */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "category_id")
-    private PersonaCategory category;
-
     @Column(name = "personality_description", columnDefinition = "TEXT")
     private String personalityDescription;
 
@@ -63,7 +55,6 @@ public class PersonaInfo {
             String name,
             String userCallName,
             String relationshipDescription,
-            PersonaCategory category,
             String personalityDescription,
             String speechStyle,
             String backgroundRules
@@ -71,7 +62,6 @@ public class PersonaInfo {
         this.name = name;
         this.userCallName = userCallName;
         this.relationshipDescription = relationshipDescription;
-        this.category = category;
         this.personalityDescription = personalityDescription;
         this.speechStyle = speechStyle;
         this.backgroundRules = backgroundRules;
@@ -82,7 +72,6 @@ public class PersonaInfo {
         name = details.name;
         userCallName = details.userCallName;
         relationshipDescription = details.relationshipDescription;
-        category = details.category;
         personalityDescription = details.personalityDescription;
         speechStyle = details.speechStyle;
         backgroundRules = details.backgroundRules;

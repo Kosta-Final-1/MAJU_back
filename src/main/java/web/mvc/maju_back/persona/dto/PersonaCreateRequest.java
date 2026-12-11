@@ -3,12 +3,9 @@ package web.mvc.maju_back.persona.dto;
 import org.hibernate.validator.constraints.CodePointLength;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.AssertTrue;
 
 /** 생성과 초안 수정에서 같은 작성 폼과 검증 규칙을 사용하기 위한 요청 DTO입니다. */
 public record PersonaCreateRequest(
-        Long categoryId,
-
         @NotBlank
         @CodePointLength(max = NAME_MAX_LENGTH)
         String name,
@@ -17,7 +14,8 @@ public record PersonaCreateRequest(
         @CodePointLength(max = USER_CALL_NAME_MAX_LENGTH)
         String userCallName,
 
-        //관계 설명
+        // 프론트가 선택값을 콤마로 연결한 관계 문자열입니다.
+        @NotBlank
         @CodePointLength(max = DESCRIPTION_MAX_LENGTH)
         String relationshipDescription,
 
@@ -33,12 +31,6 @@ public record PersonaCreateRequest(
         @CodePointLength(max = DESCRIPTION_MAX_LENGTH)
         String backgroundRules
 ) {
-
-    /** 선택한 카테고리나 직접 작성한 관계 설명 중 하나는 있어야 상세정보의 필수 관계 값을 저장할 수 있습니다. */
-    @AssertTrue
-    public boolean isRelationshipProvided() {
-        return categoryId != null || (relationshipDescription != null && !relationshipDescription.isBlank());
-    }
 
     static final int NAME_MAX_LENGTH = 30;
     static final int USER_CALL_NAME_MAX_LENGTH = 30;

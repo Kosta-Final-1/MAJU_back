@@ -25,7 +25,6 @@ import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
-import web.mvc.maju_back.persona.exception.PersonaCategoryNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
@@ -145,23 +144,15 @@ public class PersonaServiceImpl implements PersonaService {
         return Instant.now().minus(draftRetention);
     }
 
-    /** 생성과 수정에서 관계 입력을 같은 방식으로 해석합니다. 카테고리가 지정되면 관계 유형인지 검증하고 이름과 연결을 저장합니다. */
+    /** 생성과 수정에서 프론트가 전달한 관계·성격·말투 문자열을 그대로 저장합니다. */
     private PersonaInfo toPersonaInfo(PersonaCreateRequest request) {
-        PersonaCategory category = null;
-        if (request.categoryId() != null) {
-            category = personaCategoryRepository
-                    .findByIdAndStatus(request.categoryId(), PersonaCategoryStatus.RELATIONSHIP)
-                    .orElseThrow(PersonaCategoryNotFoundException::new);
-        }
         return new PersonaInfo(
                 request.name(),
                 request.userCallName(),
-                category == null ? request.relationshipDescription() : category.getName(),
-                category,
+                request.relationshipDescription(),
                 request.personalityDescription(),
                 request.speechStyle(),
                 request.backgroundRules()
         );
-
     }
 }
