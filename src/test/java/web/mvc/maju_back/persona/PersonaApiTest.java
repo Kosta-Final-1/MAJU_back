@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -136,6 +137,22 @@ class PersonaApiTest {
         mvc.perform(get("/api/personas/drafts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "9223372036854775808"})
+    void rejectsMalformedDraftIdInEveryDraftAction(String id) throws Exception {
+        String token = loginToken();
+        String draftUrl = "/api/personas/drafts/" + id;
+        var update = patch(draftUrl).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"코코","userCallName":"주인","categoryId":%d}
+                """.formatted(relationshipCategoryId));
+
+        for (var request : List.of(get(draftUrl), update, post(draftUrl + "/activate"))) {
+            mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
     }
 
     /** 만료 초안과 상세정보만 삭제되고 미만료 초안과 활성 페르소나는 보존되는지 검증합니다. */
