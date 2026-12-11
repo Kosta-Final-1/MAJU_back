@@ -23,4 +23,9 @@ public abstract class BaseTimeEntity {
     @LastModifiedDate
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** 연관 엔티티의 변경만으로 상위 엔티티의 감사 시각이 갱신되지 않는 경우 수정 시각을 명시적으로 반영합니다. */
+    protected void markUpdated(Instant updatedAt) {
+        this.updatedAt = updatedAt;
+    }
 }

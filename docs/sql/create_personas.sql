@@ -21,3 +21,6 @@ CREATE TABLE public.personas (
 );
 
 CREATE INDEX idx_personas_member_id ON public.personas (member_id);
+-- 정리 작업이 미삭제 DRAFT를 수정 시각이 오래된 순서로 찾도록 돕는 부분 인덱스입니다.
+CREATE INDEX idx_personas_draft_expiration ON public.personas (updated_at, id)
+    WHERE status = 'DRAFT' AND deleted_at IS NULL;

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaCategoryNotFoundException;
+import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaErrorCode;
 
 // 다른 도메인 컨트롤러의 오류 응답에 영향을 주지 않도록 페르소나 컨트롤러로 범위를 제한
@@ -26,6 +27,12 @@ public class PersonaExceptionHandler {
     @ExceptionHandler(PersonaCategoryNotFoundException.class)
     public ResponseEntity<ApiError> handlePersonaCategoryNotFound() {
         return toErrorResponse(PersonaErrorCode.PERSONA_CATEGORY_NOT_FOUND);
+    }
+
+    /** 접근할 수 없는 초안에 같은 404 응답을 반환해 다른 회원의 초안 존재 여부가 드러나지 않도록 합니다. */
+    @ExceptionHandler(PersonaDraftNotFoundException.class)
+    public ResponseEntity<ApiError> handlePersonaDraftNotFound() {
+        return toErrorResponse(PersonaErrorCode.PERSONA_DRAFT_NOT_FOUND);
     }
 
     /**

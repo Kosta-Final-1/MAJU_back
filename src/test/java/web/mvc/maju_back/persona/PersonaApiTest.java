@@ -2,12 +2,17 @@ package web.mvc.maju_back.persona;
 
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.OffsetDateTime;
+
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -27,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 import web.mvc.maju_back.persona.domain.PersonaCategory;
 import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
+import web.mvc.maju_back.persona.service.PersonaDraftCleanupScheduler;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:maju-persona",
@@ -46,6 +53,15 @@ class PersonaApiTest {
 
     @Autowired
     private PersonaCategoryRepository personaCategoryRepository;
+
+    @Autowired
+    private PersonaDraftCleanupScheduler cleanupScheduler;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private MockMvc mvc;
     private Long relationshipCategoryId;
@@ -88,6 +104,68 @@ class PersonaApiTest {
                 .andExpect(jsonPath("$.personaId").isNumber())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.createdAt").value(endsWith("+09:00")));
+    }
+
+    /** 이어쓰기부터 최종 활성화까지 같은 ID를 써서 새 초안이 생기지 않는 흐름을 검증합니다. */
+    @Test
+    void resumesAndActivatesTheSameDraft() throws Exception {
+        String token = loginToken();
+        long id = createDraft(token);
+        String draftUrl = "/api/personas/drafts/" + id;
+
+        mvc.perform(get("/api/personas/drafts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].personaId").value(id));
+        mvc.perform(get(draftUrl).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categoryId").value(relationshipCategoryId));
+
+        mvc.perform(patch(draftUrl).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"코코","userCallName":"주인","categoryId":%d,"speechStyle":"정중하게"}
+                                """.formatted(relationshipCategoryId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personaId").value(id))
+                .andExpect(jsonPath("$.speechStyle").value("정중하게"));
+
+        mvc.perform(post(draftUrl + "/activate").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personaId").value(id))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+        mvc.perform(get("/api/personas/drafts").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    /** 만료 초안과 상세정보만 삭제되고 미만료 초안과 활성 페르소나는 보존되는지 검증합니다. */
+    @Test
+    void cleanupDeletesOnlyExpiredDraftsAndTheirDetails() throws Exception {
+        String token = loginToken();
+        long expiredId = createDraft(token);
+        long currentId = createDraft(token);
+        long activeId = createDraft(token);
+        mvc.perform(post("/api/personas/drafts/{id}/activate", activeId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        // 보관 기간만큼 기다리지 않고 만료 조건을 재현하고, 오래된 ACTIVE도 삭제되지 않는지 비교합니다.
+        jdbc.update("update personas set updated_at = ? where id in (?, ?)",
+                OffsetDateTime.now().minusDays(8), expiredId, activeId);
+        entityManager.clear();
+        Long expiredInfoId = jdbc.queryForObject(
+                "select persona_info_id from personas where id = ?", Long.class, expiredId);
+
+        mvc.perform(get("/api/personas/drafts/{id}", expiredId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PERSONA_DRAFT_NOT_FOUND"));
+        cleanupScheduler.deleteExpiredDrafts();
+        entityManager.flush();
+
+        assertEquals(0, jdbc.queryForObject("select count(*) from personas where id = ?", Integer.class, expiredId));
+        assertEquals(0, jdbc.queryForObject("select count(*) from persona_info where id = ?", Integer.class, expiredInfoId));
+        assertEquals(2, jdbc.queryForObject("select count(*) from personas where id in (?, ?)",
+                Integer.class, currentId, activeId));
     }
 
     @Test
@@ -164,6 +242,15 @@ class PersonaApiTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
+    }
+
+    /** 실제 생성 API를 거쳐 초안을 준비하고 이후 요청에서 사용할 응답 ID를 꺼냅니다. */
+    private long createDraft(String token) throws Exception {
+        String response = createPersona(token, """
+                {"categoryId":%d,"name":"코코","userCallName":"주인"}
+                """.formatted(relationshipCategoryId))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return JsonMapper.builder().build().readTree(response).path("personaId").asLong();
     }
 
     private String loginToken() throws Exception {

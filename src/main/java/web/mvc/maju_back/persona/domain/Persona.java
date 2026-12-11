@@ -44,7 +44,8 @@ public class Persona extends BaseTimeEntity {
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
-    @OneToOne(fetch = FetchType.LAZY, optional = false, cascade = CascadeType.PERSIST)
+    /** 상세정보는 이 페르소나에만 속하므로 페르소나 저장과 삭제에 상세정보의 생명주기를 연결합니다. */
+    @OneToOne(fetch = FetchType.LAZY, optional = false, cascade = {CascadeType.PERSIST, CascadeType.REMOVE})
     @JoinColumn(name = "persona_info_id", nullable = false)
     private PersonaInfo personaInfo;
 
@@ -72,5 +73,16 @@ public class Persona extends BaseTimeEntity {
      * */
     public static Persona create(Member member, PersonaInfo personaInfo) {
         return new Persona(member, personaInfo);
+    }
+
+    /** 기존 상세정보를 수정하고, 상세 필드만 바뀌어도 초안 보관 기간이 다시 계산되도록 수정 시각을 기록합니다. */
+    public void updateDraft(PersonaInfo details, Instant updatedAt) {
+        personaInfo.updateFrom(details);
+        markUpdated(updatedAt);
+    }
+
+    /** 서비스에서 수정 가능한 초안임을 확인한 뒤 같은 레코드를 ACTIVE로 전환합니다. */
+    public void activate() {
+        status = PersonaStatus.ACTIVE;
     }
 }

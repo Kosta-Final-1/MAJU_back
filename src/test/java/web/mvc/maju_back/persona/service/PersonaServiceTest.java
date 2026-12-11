@@ -104,7 +104,8 @@ class PersonaServiceTest {
                 .thenReturn(Optional.of(mock(Member.class)));
     }
 
+    /** 카테고리를 선택한 경우를 검증하기 위해 직접 입력한 관계 설명을 비운 요청을 만듭니다. */
     private PersonaCreateRequest createRequest(Long categoryId) {
-        return new PersonaCreateRequest(categoryId, "할아버지", "할아버지", null, null, null);
+        return new PersonaCreateRequest(categoryId, "할아버지", "할아버지", null, null, null, null);
     }
 }

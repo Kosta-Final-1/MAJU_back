@@ -14,3 +14,8 @@ spring.jpa.show-sql=true
 logging.level.org.hibernate=debug
 server.error.include-stacktrace=never
 server.error.include-message=never
+
+# 마지막 수정 시각부터 초안을 목록에 표시하고 이어 쓸 수 있는 기간입니다.
+app.persona.draft.retention=7d
+# 만료 초안 정리 작업이 끝난 뒤 다음 실행까지 기다리는 시간입니다.
+app.persona.draft.cleanup-delay=1h
