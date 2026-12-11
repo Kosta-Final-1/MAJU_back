@@ -1,6 +1,7 @@
 package web.mvc.maju_back.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
 
@@ -55,6 +56,46 @@ class SignupConcurrencyTest {
     @Test
     void concurrentSignupCreatesOneMemberAndReturnsConflictToOtherRequests() throws Exception {
         String email = "signup-race-" + UUID.randomUUID() + "@example.com";
+        try {
+            assertConcurrentSignupCreatesOneMember(email);
+            assertEquals(1L, jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM public.members WHERE email = ?", Long.class, email
+            ));
+        } finally {
+            jdbcTemplate.update("DELETE FROM public.members WHERE email = ?", email);
+        }
+    }
+
+    @Test
+    void concurrentSignupWithWithdrawnMemberPreservesHistoryAndCreatesOneActiveMember() throws Exception {
+        String email = "signup-withdrawn-race-" + UUID.randomUUID() + "@example.com";
+        try {
+            Long withdrawnId = jdbcTemplate.queryForObject("""
+                    INSERT INTO public.members (email, password_hash, nickname, role, status, delete_at)
+                    VALUES (?, 'unused-hash', 'Withdrawn', 'USER', 'DRAWN', CURRENT_TIMESTAMP)
+                    RETURNING id
+                    """, Long.class, email);
+            assertFalse(memberRepository.existsByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE));
+
+            assertConcurrentSignupCreatesOneMember(email);
+
+            assertEquals(2L, jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM public.members WHERE email = ?", Long.class, email
+            ));
+            assertEquals(1L, jdbcTemplate.queryForObject("""
+                    SELECT count(*) FROM public.members
+                    WHERE id = ? AND email = ? AND status = 'DRAWN' AND delete_at IS NOT NULL
+                    """, Long.class, withdrawnId, email));
+            assertEquals(1L, jdbcTemplate.queryForObject("""
+                    SELECT count(*) FROM public.members
+                    WHERE email = ? AND status = 'ACTIVE' AND delete_at IS NULL
+                    """, Long.class, email));
+        } finally {
+            jdbcTemplate.update("DELETE FROM public.members WHERE email = ?", email);
+        }
+    }
+
+    private void assertConcurrentSignupCreatesOneMember(String email) throws Exception {
         var prechecks = new CountDownLatch(REQUEST_COUNT);
 
         // Keep every request on the insert path to exercise the actual database constraint.
@@ -79,18 +120,14 @@ class SignupConcurrencyTest {
             CompletableFuture.allOf(requests.toArray(CompletableFuture<?>[]::new)).get(35, TimeUnit.SECONDS);
             var responses = requests.stream().map(CompletableFuture::join).toList();
 
-            assertEquals(1, responses.stream().filter(response -> response.statusCode() == 201).count());
+            assertEquals(1, responses.stream().filter(response -> response.statusCode() == 201).count(),
+                    () -> "Responses: " + responses);
             var conflicts = responses.stream().filter(response -> response.statusCode() == 409).toList();
             assertEquals(REQUEST_COUNT - 1, conflicts.size(), () -> "Responses: " + responses);
             var json = JsonMapper.builder().build();
             for (var conflict : conflicts) {
                 assertEquals("DUPLICATE_EMAIL", json.readTree(conflict.body()).path("code").asText());
             }
-            assertEquals(1L, jdbcTemplate.queryForObject(
-                    "SELECT count(*) FROM public.members WHERE email = ?", Long.class, email
-            ));
-        } finally {
-            jdbcTemplate.update("DELETE FROM public.members WHERE email = ?", email);
         }
     }
 }
