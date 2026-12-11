@@ -49,6 +49,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -70,6 +71,8 @@ import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
 
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.security.JwtTokenService;
+import web.mvc.maju_back.security.MemberUserDetailsService;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:maju-auditing",
@@ -101,6 +104,12 @@ class MajuBackApplicationTests {
 
     @Autowired
     private MemberRepository memberRepository;
+
+    @Autowired
+    private MemberUserDetailsService memberUserDetailsService;
+
+    @Autowired
+    private JwtTokenService jwtTokenService;
 
     @Autowired
     private EntityManager entityManager;
@@ -394,6 +403,17 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.nickname").value("After"))
                 .andExpect(jsonPath("$.email").value("update@example.com"))
                 .andExpect(jsonPath("$.role").value("USER"));
+    }
+
+    @Test
+    void sessionIssuanceRejectsCredentialsVerifiedBeforePasswordChange() {
+        String email = "stale-password@example.com";
+        Member member = memberRepository.saveAndFlush(new Member(email, "old-hash", "Member"));
+        var principal = memberUserDetailsService.loadUserByUsername(email);
+        principal.eraseCredentials();
+        jdbcTemplate.update("UPDATE public.members SET password_hash = ? WHERE id = ?", "new-hash", member.getId());
+
+        assertThrows(BadCredentialsException.class, () -> jwtTokenService.issueAccessToken(principal));
     }
 
     @Test

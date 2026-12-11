@@ -36,13 +36,12 @@ public class AuthService {
     }
 
     /** 이메일과 비밀번호를 검증한 뒤 인증된 회원 ID로 Access Token을 발급합니다. */
-    @Transactional
     public LoginResponse login(LoginRequest request) {
         var authentication = authenticationManager.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(request.id(), request.password())
         );
         MemberPrincipal member = (MemberPrincipal) authentication.getPrincipal();
-        return jwtTokenService.issueAccessToken(member.getMemberId());
+        return jwtTokenService.issueAccessToken(member);
     }
 
     /** 가입 정보를 확인하고 비밀번호를 해싱해 새 회원을 저장합니다. */

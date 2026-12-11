@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "email": "tester1@maju.com",
+        "email": "tester@maju.com",
         "password": "test1234",
         "nickname": "tester"
       }

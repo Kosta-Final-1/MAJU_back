@@ -8,8 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
-import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
 
 @Service
 @RequiredArgsConstructor
@@ -18,10 +18,12 @@ public class LoginSessionService {
     private final LoginSessionRepository loginSessionRepository;
     private final MemberRepository memberRepository;
 
-    /** 회원 행을 잠가 탈퇴와 신규 세션 발급이 동시에 처리되지 않도록 합니다. */
+    /** 회원 행을 잠그고 검증했던 비밀번호가 여전히 최신일 때만 세션을 발급합니다. */
     @Transactional
-    public UUID open(Long memberId, Instant issuedAt, Instant expiresAt) {
-        memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+    public UUID open(MemberPrincipal member, Instant issuedAt, Instant expiresAt) {
+        Long memberId = member.getMemberId();
+        memberRepository.findCurrentPasswordHashForUpdate(memberId)
+                .filter(member::hasCurrentPasswordHash)
                 .orElseThrow(() -> new BadCredentialsException("Member unavailable"));
         return loginSessionRepository.save(new LoginSession(memberId, issuedAt, expiresAt)).getId();
     }
