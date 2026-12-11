@@ -20,3 +20,16 @@ FROM public.members
 GROUP BY email
 HAVING count(*) > 1;
 ```
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:aaa0a19eddac76983e9cb06ef05992631d9be61b305338d33a5707e9b13b2b2b -->
+
+## 페르소나 성격·말투 선택지 배포
+
+1. 기존 PostgreSQL DB에는 새 백엔드를 배포하기 전에 [페르소나 선택지 마이그레이션](docs/sql/migration/add_persona_category_options.sql)을 적용합니다. 기존 `status` 제약을 먼저 교체한 뒤, 없는 성격·말투 선택지만 추가합니다. 기존 행과 ID는 유지됩니다.
+2. 마이그레이션이 성공적으로 커밋된 것을 확인한 뒤 새 백엔드를 배포합니다.
+
+신규 DB를 초기화할 때는 [카테고리 생성 SQL](docs/sql/create/create_persona_categories.sql)에 제약과 선택지가 포함되어 있으므로 이 마이그레이션을 따로 적용할 필요가 없습니다.
+
+<!-- /coderabbit-ai-generated:v1 -->
