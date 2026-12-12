@@ -34,7 +34,7 @@ public class MemoryInfo extends BaseTimeEntity {
     @Column(name = "title", nullable = false) //기억 제목은 필수
     private String title; //기억글 제목
 
-    @Column(name = "content") //기억글은 없을 수도 있음
+    @Column(name = "content", columnDefinition = "TEXT") //기억글은 없을 수도 있음
     private String content; //기억글 내용
 
     @Column(name = "deleted_at")

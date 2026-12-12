@@ -10,6 +10,7 @@ public record MyMemoryCreateRequest(
         Set<Long> personaId, //null이면 '모든' 페르소나 대상
 
         @NotBlank(message = "기억일 제목은 필수입니다.")
+        @Size(max = 255, message = "제목은 255자 이하여야 합니다.")
         String title, //기억일 이름
 
         @Min(value = 1, message = "연도는 1 이상이어야 합니다.")
@@ -28,7 +29,7 @@ public record MyMemoryCreateRequest(
         @Max(value = 31, message = "일은 31 이하여야 합니다.")
         Integer day,  //null이면 "언젠가"
 
-        Set<String> categories, //{"categories":["축하","감사"]}
+        Set<@Size(max = 255, message = "카테고리는 255자 이하여야 합니다.")String> categories, //{"categories":["축하","감사"]}
 
         String content //null일 수 있음
 

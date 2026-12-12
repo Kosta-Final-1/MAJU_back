@@ -3,7 +3,7 @@ CREATE TABLE public.memory_info (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     member_id BIGINT NOT NULL REFERENCES public.members (id), -- 누구의 기억인지
     title VARCHAR(255) NOT NULL, -- 제목 (필수)
-    content VARCHAR(255), -- 내용 (없어도 됨)
+    content TEXT, -- 내용 (없어도 됨)
     deleted_at TIMESTAMPTZ(6), -- 값이 있으면 삭제된 것
     created_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP

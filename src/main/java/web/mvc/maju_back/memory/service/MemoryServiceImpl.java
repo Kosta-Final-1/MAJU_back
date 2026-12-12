@@ -12,6 +12,7 @@ import web.mvc.maju_back.memory.domain.ApproxMemory;
 import web.mvc.maju_back.memory.domain.ExactMemory;
 import web.mvc.maju_back.memory.domain.MemoryInfo;
 import web.mvc.maju_back.memory.dto.*;
+import web.mvc.maju_back.memory.exception.InvalidDateException;
 import web.mvc.maju_back.memory.exception.InvalidMonthException;
 import web.mvc.maju_back.memory.exception.InvalidYearException;
 import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
@@ -20,6 +21,7 @@ import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
+import java.time.YearMonth;
 import java.util.Set;
 
 @Service
@@ -93,6 +95,7 @@ public class MemoryServiceImpl implements MemoryService {
     private void validateDate(MemoryDate date){
         validateYear(date);
         validateMonth(date);
+        validateDay(date);
     }
 
     private void validateYear(MemoryDate date) {
@@ -110,6 +113,17 @@ public class MemoryServiceImpl implements MemoryService {
 
         if (bothEmpty || bothFilled) {
             throw new InvalidMonthException();
+        }
+    }
+
+    // 연월일이 모두 숫자일 때, 달력에 있는 날짜인지 확인
+    private void validateDay(MemoryDate date) {
+        if (!date.hasExactDate()) {
+            return;
+        }
+        YearMonth yearMonth = YearMonth.of(date.year(), date.month());
+        if (!yearMonth.isValidDay(date.day())) {
+            throw new InvalidDateException();
         }
     }
 

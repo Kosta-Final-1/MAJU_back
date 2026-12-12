@@ -10,17 +10,12 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import web.mvc.maju_back.common.api.ApiError;
-import web.mvc.maju_back.memory.exception.InvalidMonthException;
-import web.mvc.maju_back.memory.exception.InvalidYearException;
-import web.mvc.maju_back.memory.exception.MemoryErrorCode;
-import web.mvc.maju_back.memory.exception.PersonaNotFoundException;
+import web.mvc.maju_back.memory.exception.*;
 
 //전역 ImageExceptionHandler보다 먼저 처리해, memory 요청의 타입 변환 오류도 우리 에러 형식으로 응답한다
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = MemoryController.class)
 public class MemoryExceptionHandler {
-
-
     //MethodArgumentNotValidException : 메서드 인자가 유효하지 않을때 -> @Valid 실패
     //HttpMessageNotReadableException : Json이 깨졌을때
     //MethodArgumentTypeMismatchException : 메서드 인자/타입이 안맞을때
@@ -44,12 +39,16 @@ public class MemoryExceptionHandler {
         return toErrorResponse(MemoryErrorCode.INVALID_MONTH);
     }
 
+    @ExceptionHandler(InvalidDateException.class)
+    public ResponseEntity<ApiError> handleInvalidDate() {
+        return toErrorResponse(MemoryErrorCode.INVALID_DATE);
+    }
+
     //===================페르소나======================//
     @ExceptionHandler(PersonaNotFoundException.class)
     public ResponseEntity<ApiError> handlePersonaNotFound() {
         return toErrorResponse(MemoryErrorCode.PERSONA_NOT_FOUND);
     }
-
 
     //=============헬퍼 메서드===============//
 
