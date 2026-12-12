@@ -19,6 +19,8 @@ import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
 import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
 import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
 import web.mvc.maju_back.persona.domain.Persona;
+import web.mvc.maju_back.persona.domain.PersonaStatus;
+import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
 import java.time.YearMonth;
@@ -139,7 +141,9 @@ public class MemoryServiceImpl implements MemoryService {
     private Persona findOwnedPersona(Long memberId, Long personaId) {
         //해당 member에 대한 것이고, 삭제되지 않은 페르소나 하나를 번호로 찾기
         return personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(personaId, memberId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                //초안(DRAFT)은 만료되면 삭제되므로 기억을 연결하지 않음
+                .filter(persona -> persona.getStatus() != PersonaStatus.DRAFT)
+                .orElseThrow(() -> new PersonaNotFoundException());
     }
 
     //정확한 날짜이면 exact memory에 저장하고, 아니면 approx 메모리에 저장

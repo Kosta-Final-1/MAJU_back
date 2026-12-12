@@ -27,7 +27,6 @@ public class MemoryExceptionHandler {
     }
 
     //=======================Memory=========================//
-
     //InvalidYearException이 던져지면 아래 메서드를 실행한다
     @ExceptionHandler(InvalidYearException.class)
     public ResponseEntity<ApiError> handleInvalidYear() {
@@ -44,14 +43,7 @@ public class MemoryExceptionHandler {
         return toErrorResponse(MemoryErrorCode.INVALID_DATE);
     }
 
-    //===================페르소나======================//
-    @ExceptionHandler(PersonaNotFoundException.class)
-    public ResponseEntity<ApiError> handlePersonaNotFound() {
-        return toErrorResponse(MemoryErrorCode.PERSONA_NOT_FOUND);
-    }
-
     //=============헬퍼 메서드===============//
-
     //응답 객체로 만드는 메서드
     private ResponseEntity<ApiError> toErrorResponse(MemoryErrorCode errorCode) {
 
