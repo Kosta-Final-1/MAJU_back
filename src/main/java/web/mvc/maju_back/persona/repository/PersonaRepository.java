@@ -4,18 +4,26 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import com.querydsl.core.types.Predicate;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.querydsl.ListQuerydslPredicateExecutor;
 import org.springframework.data.repository.query.Param;
 
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
 
-public interface PersonaRepository extends JpaRepository<Persona, Long> {
+public interface PersonaRepository extends JpaRepository<Persona, Long>, ListQuerydslPredicateExecutor<Persona> {
+
+    /** 목록 카드에 이름이 필요하므로 상세정보를 함께 조회해 페르소나마다 추가 조회가 생기지 않게 한다 */
+    @Override
+    @EntityGraph(attributePaths = "personaInfo")
+    List<Persona> findAll(Predicate predicate, Sort sort);
 
     /** 이어서 쓸 수 있는 미만료 초안을 최근 수정순으로 조회합니다. 목록의 이름을 가져올 때 상세정보별 추가 조회를 줄입니다. */
     @EntityGraph(attributePaths = "personaInfo")
