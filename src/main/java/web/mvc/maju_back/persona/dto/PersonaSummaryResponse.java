@@ -15,7 +15,7 @@ public record PersonaSummaryResponse(
         Instant updatedAt
 ) {
     /**
-     * 목록 카드에 필요한 요약 정보만 꺼내고, 말투,배경 설정 전문은 상세조회
+     * 목록 카드에 보여 줄 이름·관계·성격만 담는다. 말투나 배경 설정 같은 긴 내용은 상세 조회에서 받는다.
      */
     public static PersonaSummaryResponse from(Persona persona) {
         PersonaInfo personaInfo = persona.getPersonaInfo();
