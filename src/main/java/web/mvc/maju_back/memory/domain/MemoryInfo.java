@@ -2,6 +2,8 @@ package web.mvc.maju_back.memory.domain;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.common.domain.BaseTimeEntity;
 import web.mvc.maju_back.member.domain.Member;
@@ -11,8 +13,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
-@RequiredArgsConstructor
-@AllArgsConstructor
+@NoArgsConstructor //인자가 없는 생성자를 만들지 못하도록 No.. 어노테이션 사용
+@Getter
 public class MemoryInfo extends BaseTimeEntity {
 
     @Id
@@ -38,5 +40,18 @@ public class MemoryInfo extends BaseTimeEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    //생성자
+    private MemoryInfo(Member member, String title, Set<String> categories, String content) {
+        this.member = member;
+        this.title = title;
+        this.content = content;
+        if (categories != null) { //카테고리들은 set 자료구조에 전부추가 //npe 방지를 위해 null 체크
+            this.memoryCategories.addAll(categories);
+        }
+    }
 
+    public static MemoryInfo create(Member member, String title, Set<String> categories, String content) {
+        return new MemoryInfo(member, title, categories, content);
+    }
 }
+

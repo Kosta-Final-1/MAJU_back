@@ -31,5 +31,5 @@ public record PersonaMemoryCreateRequest(
         Set<String> categories, //{"categories":["축하","감사"]}
 
         String content //null일 수 있음
-) {
+) implements MemoryDate {
 }

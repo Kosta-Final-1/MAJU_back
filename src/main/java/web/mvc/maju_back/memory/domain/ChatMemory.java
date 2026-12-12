@@ -1,13 +1,14 @@
 package web.mvc.maju_back.memory.domain;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.RequiredArgsConstructor;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import web.mvc.maju_back.persona.domain.Persona;
 
 @Entity
-@RequiredArgsConstructor
-@AllArgsConstructor
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatMemory {
 
     @Id
@@ -27,4 +28,13 @@ public class ChatMemory {
     //근거 메시지 번호
     //@JoinColumn(name = "chat_message_id")
 
+    //생성자
+    private ChatMemory(Persona persona, MemoryInfo memoryInfo) {
+        this.persona = persona;
+        this.memoryInfo = memoryInfo;
+    }
+
+    public static ChatMemory create(Persona persona, MemoryInfo memoryInfo) {
+        return new ChatMemory(persona, memoryInfo);
+    }
 }

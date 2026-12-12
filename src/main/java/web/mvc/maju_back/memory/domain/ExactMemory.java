@@ -1,15 +1,16 @@
 package web.mvc.maju_back.memory.domain;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.RequiredArgsConstructor;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import web.mvc.maju_back.persona.domain.Persona;
 
 import java.time.LocalDate;
 
 @Entity
-@RequiredArgsConstructor
-@AllArgsConstructor
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ExactMemory {
 
     @Id
@@ -31,4 +32,16 @@ public class ExactMemory {
 
     @Column(name = "exact_date", nullable = false)
     private LocalDate memoryDate;
+
+    //생성자
+    private ExactMemory(Persona persona, MemoryInfo memoryInfo, String memorySubject, LocalDate memoryDate) {
+        this.persona = persona;
+        this.memoryInfo = memoryInfo;
+        this.memorySubject = memorySubject;
+        this.memoryDate = memoryDate;
+    }
+
+    public static ExactMemory create(Persona persona, MemoryInfo memoryInfo, String memorySubject, LocalDate memoryDate) {
+        return new ExactMemory(persona, memoryInfo, memorySubject, memoryDate);
+    }
 }

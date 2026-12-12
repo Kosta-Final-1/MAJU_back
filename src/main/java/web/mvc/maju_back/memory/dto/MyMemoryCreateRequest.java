@@ -32,5 +32,5 @@ public record MyMemoryCreateRequest(
 
         String content //null일 수 있음
 
-) {
+) implements MemoryDate{
 }
