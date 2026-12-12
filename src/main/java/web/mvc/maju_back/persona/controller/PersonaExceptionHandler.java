@@ -12,6 +12,7 @@ import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaErrorCode;
+import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 
 // 다른 도메인 컨트롤러의 오류 응답에 영향을 주지 않도록 페르소나 컨트롤러로 범위를 제한
 @RestControllerAdvice(assignableTypes = {PersonaCategoryController.class, PersonaController.class})
@@ -41,6 +42,12 @@ public class PersonaExceptionHandler implements Ordered {
     @ExceptionHandler(PersonaDraftNotFoundException.class)
     public ResponseEntity<ApiError> handlePersonaDraftNotFound() {
         return toErrorResponse(PersonaErrorCode.PERSONA_DRAFT_NOT_FOUND);
+    }
+
+    /** 없는 페르소나와 남의 페르소나에 똑같이 404로 답해서, 그런 페르소나가 있는지 알 수 없게 한다. */
+    @ExceptionHandler(PersonaNotFoundException.class)
+    public ResponseEntity<ApiError> handlePersonaNotFound() {
+        return toErrorResponse(PersonaErrorCode.PERSONA_NOT_FOUND);
     }
 
     /**
