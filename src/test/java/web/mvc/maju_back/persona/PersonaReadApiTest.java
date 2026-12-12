@@ -1,6 +1,7 @@
 package web.mvc.maju_back.persona;
 
 import static org.hamcrest.Matchers.endsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -141,6 +143,28 @@ class PersonaReadApiTest {
         getWithToken("/api/personas/" + id, token)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PERSONA_NOT_FOUND"));
+    }
+
+    @Test
+    void createdLocationPointsToDraftDetail() throws Exception {
+        String token = loginToken("owner@example.com");
+        MockHttpServletResponse created = mvc.perform(post("/api/personas")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"하루","userCallName":"자기","relationshipDescription":"연인"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse();
+        long id = JsonMapper.builder().build().readTree(created.getContentAsString()).path("personaId").asLong();
+        String location = created.getHeader(HttpHeaders.LOCATION);
+
+        // 새로 만든 페르소나는 DRAFT라서, 서버가 알려 준 주소는 초안 상세 조회여야 바로 열린다
+        assertEquals("/api/personas/drafts/" + id, location);
+        getWithToken(location, token)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personaId").value(id))
+                .andExpect(jsonPath("$.name").value("하루"));
     }
 
     @Test

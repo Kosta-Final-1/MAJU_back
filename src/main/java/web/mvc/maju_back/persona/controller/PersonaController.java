@@ -38,7 +38,7 @@ public class PersonaController {
             @Valid @RequestBody PersonaCreateRequest request
     ) {
         PersonaCreateResponse response = personaService.createPersona(Long.valueOf(jwt.getSubject()), request);
-        return ResponseEntity.created(URI.create("/api/personas/" + response.personaId())).body(response);
+        return ResponseEntity.created(URI.create("/api/personas/drafts/" + response.personaId())).body(response);
     }
 
     /** 로그인한 회원의 페르소나 목록을 돌려준다. 회원 ID는 위조할 수 없는 토큰에서 꺼낸다. */
