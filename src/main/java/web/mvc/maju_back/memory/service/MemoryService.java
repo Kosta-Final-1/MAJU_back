@@ -7,7 +7,6 @@ import web.mvc.maju_back.memory.dto.PersonaMemoryCreateResponse;
 
 public interface MemoryService {
     //인터페이스 내부에 선언된 메서드는 자동으로 public abstract가 붙는다
-
     //1. 나의 기억 작성
     MyMemoryCreateResponse createMyMemory(Long MemberId, MyMemoryCreateRequest myMemoryCreateRequest);
 

@@ -5,7 +5,7 @@ import web.mvc.maju_back.memory.domain.MemoryInfo;
 import java.util.Set;
 
 public record PersonaMemoryCreateResponse(
-        Long id,
+        Long memoryId,
         Long personaId,
         String title,
         Set<String> categories,

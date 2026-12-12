@@ -7,7 +7,6 @@ import org.springframework.http.HttpStatus;
 @Getter
 @RequiredArgsConstructor
 public enum MemoryErrorCode {
-
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 내용을 확인해 주세요."),
     INVALID_YEAR(HttpStatus.BAD_REQUEST, "연도는 숫자와 '오래전/먼 훗날' 중 하나만 선택해 주세요."),
     INVALID_MONTH(HttpStatus.BAD_REQUEST, "월은 숫자와 계절 중 하나만 선택해 주세요."),

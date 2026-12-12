@@ -6,7 +6,6 @@ import web.mvc.maju_back.memory.domain.constant.YearApprox;
 import java.time.LocalDate;
 
 public interface MemoryDate {
-
     Integer year();
     YearApprox yearApprox();
     Integer month();

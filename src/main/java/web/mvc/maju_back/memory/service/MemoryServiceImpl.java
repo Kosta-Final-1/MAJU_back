@@ -12,6 +12,8 @@ import web.mvc.maju_back.memory.domain.ApproxMemory;
 import web.mvc.maju_back.memory.domain.ExactMemory;
 import web.mvc.maju_back.memory.domain.MemoryInfo;
 import web.mvc.maju_back.memory.dto.*;
+import web.mvc.maju_back.memory.exception.InvalidMonthException;
+import web.mvc.maju_back.memory.exception.InvalidYearException;
 import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
 import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
 import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
@@ -33,7 +35,6 @@ public class MemoryServiceImpl implements MemoryService {
     @Transactional
     @Override
     public MyMemoryCreateResponse createMyMemory(Long memberId, MyMemoryCreateRequest request){
-
         //날짜 검증
         validateDate(request);
 
@@ -69,7 +70,6 @@ public class MemoryServiceImpl implements MemoryService {
     @Override
     public PersonaMemoryCreateResponse createPersonaMemory(Long memberId, Long personaId,
                                                            PersonaMemoryCreateRequest request){
-
         validateDate(request);
 
         var member = findActiveMember(memberId);
@@ -99,18 +99,18 @@ public class MemoryServiceImpl implements MemoryService {
         boolean bothEmpty = date.year() == null && date.yearApprox() == null; //둘다 null이면 true
         boolean bothFilled = date.year() != null && date.yearApprox() != null; //둘다 값이 있으면 true
 
-//        if (bothEmpty || bothFilled) { //값이 비었거나 둘다 채워져있으면 true를 반환하고 에러 발생
-//            throw badRequest("연도는 숫자와 '오래전/먼 훗날' 중 하나만 선택해 주세요.");
-//        }
+        if (bothEmpty || bothFilled) { //값이 비었거나 둘다 채워져있으면 true를 반환하고 에러 발생
+            throw new InvalidYearException();
+        }
     }
 
     private void validateMonth(MemoryDate date) {
         boolean bothEmpty = date.month() == null && date.season() == null;
         boolean bothFilled = date.month() != null && date.season() != null;
 
-//        if (bothEmpty || bothFilled) {
-//            throw badRequest("월은 숫자와 계절 중 하나만 선택해 주세요.");
-//        }
+        if (bothEmpty || bothFilled) {
+            throw new InvalidMonthException();
+        }
     }
 
     //=============헬퍼 메서드===============//
@@ -138,7 +138,5 @@ public class MemoryServiceImpl implements MemoryService {
             approxMemoryRepository.save(approxMemory);
         }
     }
-
-
 
 }
