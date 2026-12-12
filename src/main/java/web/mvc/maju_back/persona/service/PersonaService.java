@@ -5,8 +5,10 @@ import java.util.List;
 import web.mvc.maju_back.persona.dto.PersonaCategoriesResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
+import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
+import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
 
 public interface PersonaService {
 
@@ -14,6 +16,12 @@ public interface PersonaService {
      * 작성 화면에 표시할 선택지를 관계·성격·말투로 나눠 반환합니다.
      */
     PersonaCategoriesResponse getPersonaCategories();
+
+    /** 내 페르소나 목록을 최근에 고친 순서로 돌려준다 지운 것은 빼고, 만들고 있는(DRAFT) 것은 넣는다. */
+    List<PersonaSummaryResponse> getPersonas(Long memberId);
+
+    /** 내 페르소나 한 개의 설정을 모두 돌려준다. 지운 것이나 남의 것이면 "없음"으로 답한다. */
+    PersonaDetailResponse getPersona(Long memberId, Long personaId);
 
     /**
      * 새 페르소나는 DRAFT로 시작합니다.

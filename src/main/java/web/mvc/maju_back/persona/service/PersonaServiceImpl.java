@@ -22,10 +22,13 @@ import web.mvc.maju_back.persona.domain.PersonaStatus;
 import web.mvc.maju_back.persona.dto.PersonaCategoriesResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
+import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
+import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
+import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
@@ -53,6 +56,25 @@ public class PersonaServiceImpl implements PersonaService {
                 filterByStatus(categories, PersonaCategoryStatus.PERSONALITY),
                 filterByStatus(categories, PersonaCategoryStatus.SPEECH)
         );
+    }
+
+    /** DTO로 바꿀 때 상세정보를 읽어야 해서, DB 연결이 열려 있는 이 메서드 안에서 변환까지 끝낸다. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<PersonaSummaryResponse> getPersonas(Long memberId) {
+        return personaRepository.findByMemberIdAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(memberId)
+                .stream()
+                .map(PersonaSummaryResponse::from)
+                .toList();
+    }
+
+    /** 내 회원 ID로만 찾기 때문에, 남의 페르소나를 요청하면 없는 것과 똑같이 404가 된다. */
+    @Override
+    @Transactional(readOnly = true)
+    public PersonaDetailResponse getPersona(Long memberId, Long personaId) {
+        Persona persona = personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(personaId, memberId)
+                .orElseThrow(PersonaNotFoundException::new);
+        return PersonaDetailResponse.from(persona);
     }
 
     /** 첫 저장에서 회원과 작성 폼을 연결한 DRAFT를 만들고 이어쓰기에 사용할 ID를 반환합니다. */
