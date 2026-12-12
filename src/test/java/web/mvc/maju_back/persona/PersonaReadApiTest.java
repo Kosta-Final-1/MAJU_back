@@ -55,8 +55,8 @@ class PersonaReadApiTest {
     @Test
     void listsOwnPersonasByRecentUpdate() throws Exception {
         String token = loginToken("owner@example.com");
-        createPersona(token, "하루");
-        createPersona(token, "레이");
+        createActivePersona(token, "하루");
+        createActivePersona(token, "레이");
 
         // 수정 시각이 같아도 ID 내림차순 보조 정렬 때문에 나중에 만든 페르소나가 앞에 온다
         getWithToken("/api/personas", token)
@@ -65,8 +65,21 @@ class PersonaReadApiTest {
                 .andExpect(jsonPath("$[0].name").value("레이"))
                 .andExpect(jsonPath("$[1].name").value("하루"))
                 .andExpect(jsonPath("$[0].relationshipDescription").value("연인"))
-                .andExpect(jsonPath("$[0].status").value("DRAFT"))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
                 .andExpect(jsonPath("$[0].updatedAt").value(endsWith("+09:00")));
+    }
+
+    @Test
+    void excludesDraftFromList() throws Exception {
+        String token = loginToken("owner@example.com");
+        createDraft(token, "하루");
+        createActivePersona(token, "레이");
+
+        // 만드는 중인 초안은 /drafts가 맡으므로 목록에는 완성된 페르소나만 나온다
+        getWithToken("/api/personas", token)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("레이"));
     }
 
     @Test
@@ -79,8 +92,8 @@ class PersonaReadApiTest {
     @Test
     void excludesDeletedPersonaFromList() throws Exception {
         String token = loginToken("owner@example.com");
-        long deletedId = createPersona(token, "하루");
-        createPersona(token, "레이");
+        long deletedId = createActivePersona(token, "하루");
+        createActivePersona(token, "레이");
         // 삭제 API가 아직 없으므로 DB에 직접 삭제 시각을 기록하고, JPA가 기억하던 예전 값을 비운다
         entityManager.flush();
         jdbc.update("update personas set deleted_at = current_timestamp where id = ?", deletedId);
@@ -94,7 +107,7 @@ class PersonaReadApiTest {
 
     @Test
     void excludesOtherMembersPersonaFromList() throws Exception {
-        createPersona(loginToken("owner@example.com"), "하루");
+        createActivePersona(loginToken("owner@example.com"), "하루");
 
         getWithToken("/api/personas", loginToken("other@example.com"))
                 .andExpect(status().isOk())
@@ -104,12 +117,12 @@ class PersonaReadApiTest {
     @Test
     void returnsAllSettingsOfOwnPersona() throws Exception {
         String token = loginToken("owner@example.com");
-        long id = createPersona(token, "하루");
+        long id = createActivePersona(token, "하루");
 
         getWithToken("/api/personas/" + id, token)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.personaId").value(id))
-                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.name").value("하루"))
                 .andExpect(jsonPath("$.userCallName").value("자기"))
                 .andExpect(jsonPath("$.relationshipDescription").value("연인"))
@@ -117,6 +130,17 @@ class PersonaReadApiTest {
                 .andExpect(jsonPath("$.speechStyle").value("반말"))
                 .andExpect(jsonPath("$.createdAt").value(endsWith("+09:00")))
                 .andExpect(jsonPath("$.updatedAt").value(endsWith("+09:00")));
+    }
+
+    @Test
+    void returnsNotFoundForDraft() throws Exception {
+        String token = loginToken("owner@example.com");
+        long id = createDraft(token, "하루");
+
+        // 초안 설정은 /drafts/{personaId}에서 보므로 상세 조회에서는 없는 것처럼 답한다
+        getWithToken("/api/personas/" + id, token)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PERSONA_NOT_FOUND"));
     }
 
     @Test
@@ -128,7 +152,7 @@ class PersonaReadApiTest {
 
     @Test
     void hidesOtherMembersPersonaAsNotFound() throws Exception {
-        long id = createPersona(loginToken("owner@example.com"), "하루");
+        long id = createActivePersona(loginToken("owner@example.com"), "하루");
 
         getWithToken("/api/personas/" + id, loginToken("other@example.com"))
                 .andExpect(status().isNotFound())
@@ -138,7 +162,7 @@ class PersonaReadApiTest {
     @Test
     void returnsNotFoundForDeletedPersona() throws Exception {
         String token = loginToken("owner@example.com");
-        long id = createPersona(token, "하루");
+        long id = createActivePersona(token, "하루");
         entityManager.flush();
         jdbc.update("update personas set deleted_at = current_timestamp where id = ?", id);
         entityManager.clear();
@@ -167,8 +191,17 @@ class PersonaReadApiTest {
         return mvc.perform(get(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
     }
 
-    /** 실제 생성 API를 거쳐 DRAFT 페르소나를 만들고 응답의 ID를 꺼냅니다. */
-    private long createPersona(String token, String name) throws Exception {
+    /** 목록·상세 조회는 완성된 페르소나만 보여 줘서, 생성 후 활성화까지 거친다. */
+    private long createActivePersona(String token, String name) throws Exception {
+        long id = createDraft(token, name);
+        mvc.perform(post("/api/personas/drafts/" + id + "/activate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+        return id;
+    }
+
+    /** 실제 생성 API를 거쳐 DRAFT 페르소나를 만들고 응답의 ID를 꺼낸다. */
+    private long createDraft(String token, String name) throws Exception {
         String response = mvc.perform(post("/api/personas")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -181,7 +214,7 @@ class PersonaReadApiTest {
         return JsonMapper.builder().build().readTree(response).path("personaId").asLong();
     }
 
-    /** 남의 페르소나 접근을 확인하려면 회원이 둘 필요해서 이메일을 받아 가입과 로그인을 합니다. */
+    /** 남의 페르소나 접근을 확인하려면 회원이 둘 필요해서 이메일을 받아 가입과 로그인을 한다. */
     private String loginToken(String email) throws Exception {
         mvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -58,21 +58,29 @@ public class PersonaServiceImpl implements PersonaService {
         );
     }
 
-    /** DTO로 바꿀 때 상세정보를 읽어야 해서, DB 연결이 열려 있는 이 메서드 안에서 변환까지 끝낸다. */
+    /**
+     * 만드는 중인 초안은 초안 목록 API(/drafts)가 맡아서 여기서는 뺀다.
+     * DTO로 바꿀 때 상세정보를 읽어야 해서, DB 연결이 열려 있는 이 메서드 안에서 변환까지 끝낸다.
+     */
     @Override
     @Transactional(readOnly = true)
     public List<PersonaSummaryResponse> getPersonas(Long memberId) {
-        return personaRepository.findByMemberIdAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(memberId)
+        return personaRepository.findByMemberIdAndStatusNotAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+                        memberId, PersonaStatus.DRAFT)
                 .stream()
                 .map(PersonaSummaryResponse::from)
                 .toList();
     }
 
-    /** 내 회원 ID로만 찾기 때문에, 남의 페르소나를 요청하면 없는 것과 똑같이 404가 된다. */
+    /**
+     * 내 회원 ID로만 찾기 때문에, 남의 페르소나를 요청하면 없는 것과 똑같이 404가 된다.
+     * 초안은 초안 상세 API(/drafts/{personaId})가 맡아서 DRAFT도 404로 답한다.
+     */
     @Override
     @Transactional(readOnly = true)
     public PersonaDetailResponse getPersona(Long memberId, Long personaId) {
-        Persona persona = personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(personaId, memberId)
+        Persona persona = personaRepository
+                .findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(personaId, memberId, PersonaStatus.DRAFT)
                 .orElseThrow(PersonaNotFoundException::new);
         return PersonaDetailResponse.from(persona);
     }

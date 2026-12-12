@@ -30,20 +30,22 @@ class PersonaReadServiceTest {
 
     @Test
     void returnsSummariesInRepositoryOrder() {
-        when(personaRepository.findByMemberIdAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(1L))
+        when(personaRepository.findByMemberIdAndStatusNotAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+                1L, PersonaStatus.DRAFT))
                 .thenReturn(List.of(persona("하루"), persona("레이")));
 
         List<PersonaSummaryResponse> result = personaService.getPersonas(1L);
 
-        // 정렬은 DB가 하므로 Service는 받은 순서를 바꾸지 않아야 한다
+        // DRAFT를 빼라는 조건으로 불러야 위에서 정한 결과가 돌아온다. 정렬은 DB가 하므로 순서를 바꾸지 않아야 한다
         assertEquals(List.of("하루", "레이"), result.stream().map(PersonaSummaryResponse::name).toList());
         assertEquals("연인", result.get(0).relationshipDescription());
-        assertEquals(PersonaStatus.DRAFT, result.get(0).status());
+        assertEquals(PersonaStatus.ACTIVE, result.get(0).status());
     }
 
     @Test
     void returnsEmptyListWhenMemberHasNoPersona() {
-        when(personaRepository.findByMemberIdAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(1L))
+        when(personaRepository.findByMemberIdAndStatusNotAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+                1L, PersonaStatus.DRAFT))
                 .thenReturn(List.of());
 
         assertEquals(List.of(), personaService.getPersonas(1L));
@@ -51,7 +53,7 @@ class PersonaReadServiceTest {
 
     @Test
     void returnsAllSettingsOfOwnPersona() {
-        when(personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(10L, 1L))
+        when(personaRepository.findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(10L, 1L, PersonaStatus.DRAFT))
                 .thenReturn(Optional.of(persona("하루")));
 
         PersonaDetailResponse result = personaService.getPersona(1L, 10L);
@@ -60,20 +62,22 @@ class PersonaReadServiceTest {
         assertEquals("자기", result.userCallName());
         assertEquals("반말,다정하게", result.speechStyle());
         assertEquals("기념일을 챙긴다", result.backgroundRules());
-        assertEquals(PersonaStatus.DRAFT, result.status());
+        assertEquals(PersonaStatus.ACTIVE, result.status());
     }
 
     @Test
-    void throwsWhenPersonaIsMissingOrNotOwned() {
-        // 없는 페르소나와 남의 페르소나 모두 회원 ID 조건 때문에 조회 결과가 비어 있다
-        when(personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(10L, 1L))
+    void throwsWhenPersonaIsMissingNotOwnedOrDraft() {
+        // 없는 것, 남의 것, DRAFT 모두 조회 조건에 걸러져 결과가 비어 있다
+        when(personaRepository.findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(10L, 1L, PersonaStatus.DRAFT))
                 .thenReturn(Optional.empty());
 
         assertThrows(PersonaNotFoundException.class, () -> personaService.getPersona(1L, 10L));
     }
 
     private Persona persona(String name) {
-        return Persona.create(mock(Member.class),
+        Persona persona = Persona.create(mock(Member.class),
                 new PersonaInfo(name, "자기", "연인", "다정한", "반말,다정하게", "기념일을 챙긴다"));
+        persona.activate();
+        return persona;
     }
 }
