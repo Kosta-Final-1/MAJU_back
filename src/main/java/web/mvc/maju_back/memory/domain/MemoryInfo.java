@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.common.domain.BaseTimeEntity;
+import web.mvc.maju_back.member.domain.Member;
 
 import java.time.Instant;
 import java.util.HashSet;
@@ -21,7 +22,11 @@ public class MemoryInfo extends BaseTimeEntity {
 
     @ElementCollection(fetch = FetchType.LAZY)//값 타입(어떤 엔티티에 속해서 그 엔티티의 상태를 표현하는 데이터로, 식별자 값이 없다) 컬렉션임을 jpa에게 알려주는 역할을 함
     @CollectionTable(name = "memory_category") //이러한 값 타입이 매핑되는 테이블을 알려주는 역할
-    private Set<String> memoryCateGories = new HashSet<>(); //카테고리 값은 중복이 되면 안되므로 자료구조는 Set이 적합함
+    private Set<String> memoryCategories = new HashSet<>(); //카테고리 값은 중복이 되면 안되므로 자료구조는 Set이 적합함
+
+    @ManyToOne(fetch = FetchType.LAZY) //하나의 멤버는 여러개의 MemoryInfo를 가질 수 있다.
+    @JoinColumn(name = "member_id")
+    private Member member;
 
     @Column(name = "title")
     private String title; //기억글 제목
@@ -30,7 +35,7 @@ public class MemoryInfo extends BaseTimeEntity {
     private String content; //기억글 내용
 
     @Column(name = "deleted_at")
-    private Instant deleted_at;
+    private Instant deletedAt;
 
 
 }

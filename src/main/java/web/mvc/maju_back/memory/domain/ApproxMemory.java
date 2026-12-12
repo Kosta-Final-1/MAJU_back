@@ -14,11 +14,11 @@ public class ApproxMemory {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY) //null일 수 있다.
     @JoinColumn(name = "persona_id") //persona_id를 fk로 가진다.
     private Persona persona;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "memory_info_id")
+    @JoinColumn(name = "memory_info_id", nullable = false)
     private MemoryInfo memoryInfo;
 }
