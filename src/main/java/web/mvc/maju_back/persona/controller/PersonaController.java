@@ -18,8 +18,10 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
+import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
+import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
 import web.mvc.maju_back.persona.service.PersonaService;
 
 @RestController
@@ -37,6 +39,21 @@ public class PersonaController {
     ) {
         PersonaCreateResponse response = personaService.createPersona(Long.valueOf(jwt.getSubject()), request);
         return ResponseEntity.created(URI.create("/api/personas/" + response.personaId())).body(response);
+    }
+
+    /** 로그인한 회원의 페르소나 목록을 돌려준다. 회원 ID는 위조할 수 없는 토큰에서 꺼낸다. */
+    @GetMapping
+    public ResponseEntity<List<PersonaSummaryResponse>> getPersonas(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(personaService.getPersonas(Long.valueOf(jwt.getSubject())));
+    }
+
+    /** 로그인한 회원의 페르소나 한 개를 돌려준다. 프로필 미리보기와 상세 화면이 함께 쓴다. */
+    @GetMapping("/{personaId}")
+    public ResponseEntity<PersonaDetailResponse> getPersona(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("personaId") Long personaId
+    ) {
+        return ResponseEntity.ok(personaService.getPersona(Long.valueOf(jwt.getSubject()), personaId));
     }
 
     /** 로그인한 회원의 초안 목록을 조회해 이어쓰기 화면에 선택지를 제공합니다. */
