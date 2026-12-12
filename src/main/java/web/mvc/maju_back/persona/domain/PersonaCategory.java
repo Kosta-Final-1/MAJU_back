@@ -16,7 +16,7 @@ import lombok.Getter;
         name = "persona_categories",
         schema = "public",
         check = @CheckConstraint(name = "ck_persona_categories_status",
-                constraint = "status IN ('PERSONALITY', 'RELATIONSHIP')")
+                constraint = "status IN ('PERSONALITY', 'RELATIONSHIP', 'SPEECH')")
 )
 @Getter
 public class PersonaCategory {

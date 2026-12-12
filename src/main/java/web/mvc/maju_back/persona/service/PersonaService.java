@@ -2,7 +2,7 @@ package web.mvc.maju_back.persona.service;
 
 import java.util.List;
 
-import web.mvc.maju_back.persona.dto.PersonaCategoryResponse;
+import web.mvc.maju_back.persona.dto.PersonaCategoriesResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
@@ -11,9 +11,9 @@ import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
 public interface PersonaService {
 
     /**
-     * 성격 태그는 MAJU-20의 별도 API로 제공하므로 관계(RELATIONSHIP) 카테고리만 반환
+     * 작성 화면에 표시할 선택지를 관계·성격·말투로 나눠 반환합니다.
      */
-    List<PersonaCategoryResponse> getPersonaCategories();
+    PersonaCategoriesResponse getPersonaCategories();
 
     /**
      * 새 페르소나는 DRAFT로 시작합니다.

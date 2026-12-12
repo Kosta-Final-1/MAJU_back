@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.auth.dto.LoginResponse;
 import web.mvc.maju_back.auth.session.LoginSessionService;
+import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
 
 @Service
 @RequiredArgsConstructor
@@ -28,13 +29,13 @@ public class JwtTokenService {
 
     /** 로그인 세션을 생성하고 그 세션에 연결된 30분 Access Token을 발급합니다. */
     @Transactional
-    public LoginResponse issueAccessToken(Long memberId) {
+    public LoginResponse issueAccessToken(MemberPrincipal member) {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(ACCESS_TOKEN_LIFETIME);
-        var sessionId = loginSessionService.open(memberId, now, expiresAt);
+        var sessionId = loginSessionService.open(member, now, expiresAt);
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(ISSUER)
-                .subject(memberId.toString())
+                .subject(member.getMemberId().toString())
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .claim(SESSION_ID_CLAIM, sessionId.toString())

@@ -75,16 +75,22 @@ class PersonaApiTest {
         relationshipCategoryId = personaCategoryRepository
                 .save(new PersonaCategory("반려동물", "설명", PersonaCategoryStatus.RELATIONSHIP)).getId();
         personaCategoryRepository.save(new PersonaCategory("다정함", "설명", PersonaCategoryStatus.PERSONALITY));
+        personaCategoryRepository.save(new PersonaCategory("반말", "설명", PersonaCategoryStatus.SPEECH));
     }
 
     @Test
-    void returnsOnlyRelationshipCategories() throws Exception {
+    void returnsCategoriesGroupedByStatus() throws Exception {
         mvc.perform(get("/api/persona-categories")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + loginToken()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(relationshipCategoryId))
-                .andExpect(jsonPath("$[0].name").value("반려동물"));
+                .andExpect(jsonPath("$.relationships.length()").value(1))
+                .andExpect(jsonPath("$.relationships[0].categoryId").value(relationshipCategoryId))
+                .andExpect(jsonPath("$.relationships[0].name").value("반려동물"))
+                .andExpect(jsonPath("$.relationships[0].description").value("설명"))
+                .andExpect(jsonPath("$.personalities.length()").value(1))
+                .andExpect(jsonPath("$.personalities[0].name").value("다정함"))
+                .andExpect(jsonPath("$.speechStyles.length()").value(1))
+                .andExpect(jsonPath("$.speechStyles[0].name").value("반말"));
     }
 
     @Test

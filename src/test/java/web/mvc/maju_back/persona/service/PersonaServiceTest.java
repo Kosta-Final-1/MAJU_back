@@ -3,7 +3,6 @@ package web.mvc.maju_back.persona.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,7 +22,7 @@ import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaCategory;
 import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
-import web.mvc.maju_back.persona.dto.PersonaCategoryResponse;
+import web.mvc.maju_back.persona.dto.PersonaCategoriesResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
@@ -70,19 +69,35 @@ class PersonaServiceTest {
     }
 
     @Test
-    void returnsRelationshipCategories() {
-        List<PersonaCategory> categories = List.of(
+    void groupsCategoriesByStatus() {
+        // 종류가 섞여 조회돼도 각 묶음에 맞게 나뉘고, 묶음 안에서는 조회 순서가 유지되어야 한다
+        when(personaCategoryRepository.findAll(Sort.by("id"))).thenReturn(List.of(
                 new PersonaCategory("가족", "설명", PersonaCategoryStatus.RELATIONSHIP),
+                new PersonaCategory("반말", "설명", PersonaCategoryStatus.SPEECH),
+                new PersonaCategory("다정한", "설명", PersonaCategoryStatus.PERSONALITY),
                 new PersonaCategory("반려동물", "설명", PersonaCategoryStatus.RELATIONSHIP)
-        );
-        when(personaCategoryRepository.findAllByStatus(eq(PersonaCategoryStatus.RELATIONSHIP), any(Sort.class)))
-                .thenReturn(categories);
+        ));
 
-        List<PersonaCategoryResponse> result = personaService.getPersonaCategories();
+        PersonaCategoriesResponse result = personaService.getPersonaCategories();
 
-        assertEquals(2, result.size());
-        assertEquals("가족", result.get(0).name());
-        assertEquals("반려동물", result.get(1).name());
+        assertEquals(List.of("가족", "반려동물"), names(result.relationships()));
+        assertEquals(List.of("다정한"), names(result.personalities()));
+        assertEquals(List.of("반말"), names(result.speechStyles()));
+    }
+
+    @Test
+    void returnsEmptyListsWhenNoCategoryExists() {
+        when(personaCategoryRepository.findAll(Sort.by("id"))).thenReturn(List.of());
+
+        PersonaCategoriesResponse result = personaService.getPersonaCategories();
+
+        assertEquals(List.of(), result.relationships());
+        assertEquals(List.of(), result.personalities());
+        assertEquals(List.of(), result.speechStyles());
+    }
+
+    private List<String> names(List<PersonaCategoriesResponse.PersonaCategoryResponse> categories) {
+        return categories.stream().map(PersonaCategoriesResponse.PersonaCategoryResponse::name).toList();
     }
 
     private void givenActiveMember() {
