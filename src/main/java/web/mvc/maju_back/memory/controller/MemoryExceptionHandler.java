@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.memory.exception.*;
+import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 
 //전역 ImageExceptionHandler보다 먼저 처리해, memory 요청의 타입 변환 오류도 우리 에러 형식으로 응답한다
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -41,6 +42,12 @@ public class MemoryExceptionHandler {
     @ExceptionHandler(InvalidDateException.class)
     public ResponseEntity<ApiError> handleInvalidDate() {
         return toErrorResponse(MemoryErrorCode.INVALID_DATE);
+    }
+
+    //================페르소나====================//
+    @ExceptionHandler(PersonaNotFoundException.class)
+    public ResponseEntity<ApiError> handlePersonaNotFound() {
+        return toErrorResponse(MemoryErrorCode.PERSONA_NOT_FOUND);
     }
 
     //=============헬퍼 메서드===============//
