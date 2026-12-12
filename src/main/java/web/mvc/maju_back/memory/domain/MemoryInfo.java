@@ -21,17 +21,18 @@ public class MemoryInfo extends BaseTimeEntity {
     private Long id;
 
     @ElementCollection(fetch = FetchType.LAZY)//값 타입(어떤 엔티티에 속해서 그 엔티티의 상태를 표현하는 데이터로, 식별자 값이 없다) 컬렉션임을 jpa에게 알려주는 역할을 함
-    @CollectionTable(name = "memory_category") //이러한 값 타입이 매핑되는 테이블을 알려주는 역할
+    @CollectionTable(name = "memory_categories", joinColumns = @JoinColumn(name="memory_info_id")) //이러한 값 타입이 매핑되는 테이블을 알려주는 역할, joincolumn 값 기준으로 값 조회
+    @Column(name = "name") //memory_categories 테이블의 name
     private Set<String> memoryCategories = new HashSet<>(); //카테고리 값은 중복이 되면 안되므로 자료구조는 Set이 적합함
 
     @ManyToOne(fetch = FetchType.LAZY) //하나의 멤버는 여러개의 MemoryInfo를 가질 수 있다.
-    @JoinColumn(name = "member_id")
+    @JoinColumn(name = "member_id", nullable = false) //member가 없는 기억은 없다
     private Member member;
 
-    @Column(name = "title")
+    @Column(name = "title", nullable = false) //기억 제목은 필수
     private String title; //기억글 제목
 
-    @Column(name = "content")
+    @Column(name = "content") //기억글은 없을 수도 있음
     private String content; //기억글 내용
 
     @Column(name = "deleted_at")
