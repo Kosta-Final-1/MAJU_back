@@ -17,6 +17,15 @@ import web.mvc.maju_back.persona.domain.PersonaStatus;
 
 public interface PersonaRepository extends JpaRepository<Persona, Long> {
 
+    /** 목록에 이름을 보여 줘야 해서 상세정보도 한 번에 같이 가져온다. 페르소나마다 쿼리가 한 번씩 더 나가는 것을 막는다. */
+    @EntityGraph(attributePaths = "personaInfo")
+    List<Persona> findByMemberIdAndStatusNotAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+            Long memberId, PersonaStatus excludedStatus);
+
+    /** 상세 조회에서 만드는 중인 초안을 빼고 본인의 완성된 페르소나 한 개만 가져온다. */
+    Optional<Persona> findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(
+            Long id, Long memberId, PersonaStatus excludedStatus);
+
     /** 이어서 쓸 수 있는 미만료 초안을 최근 수정순으로 조회합니다. 목록의 이름을 가져올 때 상세정보별 추가 조회를 줄입니다. */
     @EntityGraph(attributePaths = "personaInfo")
     List<Persona> findByMemberIdAndStatusAndDeletedAtIsNullAndUpdatedAtAfterOrderByUpdatedAtDescIdDesc(
