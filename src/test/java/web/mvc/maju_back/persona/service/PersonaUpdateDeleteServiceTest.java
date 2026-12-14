@@ -2,21 +2,25 @@ package web.mvc.maju_back.persona.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaInfo;
-import web.mvc.maju_back.persona.domain.PersonaStatus;
 import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
 import web.mvc.maju_back.persona.dto.PersonaUpdateRequest;
+import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
@@ -26,14 +30,22 @@ class PersonaUpdateDeleteServiceTest {
     private static final Long MEMBER_ID = 1L;
     private static final Long PERSONA_ID = 10L;
 
+    private final MemberRepository memberRepository = mock(MemberRepository.class);
     private final PersonaRepository personaRepository = mock(PersonaRepository.class);
 
     private final PersonaService personaService = new PersonaServiceImpl(
-            mock(MemberRepository.class), personaRepository, mock(PersonaCategoryRepository.class));
+            memberRepository, personaRepository, mock(PersonaCategoryRepository.class));
+
+    /** 대부분의 테스트는 탈퇴하지 않은 회원이 요청한 상황이라, 회원 잠금은 기본으로 성공하게 해 둔다. */
+    @BeforeEach
+    void setUp() {
+        when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(MEMBER_ID, MemberStatus.ACTIVE))
+                .thenReturn(Optional.of(mock(Member.class)));
+    }
 
     @Test
     void updatesOnlyGivenFields() {
-        stubFound(persona());
+        stubFound(activePersona());
 
         PersonaDetailResponse result = personaService.updatePersona(MEMBER_ID, PERSONA_ID,
                 new PersonaUpdateRequest(null, null, null, null, "존댓말", null));
@@ -49,7 +61,7 @@ class PersonaUpdateDeleteServiceTest {
 
     @Test
     void clearsOptionalFieldWithEmptyString() {
-        stubFound(persona());
+        stubFound(activePersona());
 
         PersonaDetailResponse result = personaService.updatePersona(MEMBER_ID, PERSONA_ID,
                 new PersonaUpdateRequest(null, null, null, "", null, null));
@@ -60,8 +72,8 @@ class PersonaUpdateDeleteServiceTest {
     }
 
     @Test
-    void recordsUpdatedTimeWhenUpdating() {
-        Persona persona = persona();
+    void recordsUpdatedTimeAndSavesBeforeResponding() {
+        Persona persona = activePersona();
         stubFound(persona);
 
         personaService.updatePersona(MEMBER_ID, PERSONA_ID,
@@ -69,11 +81,13 @@ class PersonaUpdateDeleteServiceTest {
 
         // 이름은 다른 테이블에 있어서, 서비스가 수정 시각을 직접 기록해야 목록 순서가 바뀐다
         assertNotNull(persona.getUpdatedAt());
+        // 응답의 수정 시각이 DB와 같도록, 응답을 만들기 전에 먼저 저장해야 한다
+        verify(personaRepository).flush();
     }
 
     @Test
     void recordsDeletedTimeWhenDeleting() {
-        Persona persona = persona();
+        Persona persona = activePersona();
         stubFound(persona);
 
         personaService.deletePersona(MEMBER_ID, PERSONA_ID);
@@ -83,10 +97,8 @@ class PersonaUpdateDeleteServiceTest {
 
     @Test
     void throwsWhenPersonaToUpdateIsMissing() {
-        // 없는 것, 남의 것, DRAFT, 지운 것 모두 조회 조건에 걸러져 결과가 비어 있다
-        when(personaRepository.findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(
-                PERSONA_ID, MEMBER_ID, PersonaStatus.DRAFT))
-                .thenReturn(Optional.empty());
+        // 없는 것, 남의 것, 지운 것은 잠그는 조회 조건에 걸러져 결과가 비어 있다
+        when(personaRepository.findOwnedForUpdate(PERSONA_ID, MEMBER_ID)).thenReturn(Optional.empty());
 
         assertThrows(PersonaNotFoundException.class, () -> personaService.updatePersona(MEMBER_ID, PERSONA_ID,
                 new PersonaUpdateRequest("레이", null, null, null, null, null)));
@@ -94,27 +106,64 @@ class PersonaUpdateDeleteServiceTest {
 
     @Test
     void throwsWhenPersonaToDeleteIsMissing() {
-        when(personaRepository.findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(
-                PERSONA_ID, MEMBER_ID, PersonaStatus.DRAFT))
-                .thenReturn(Optional.empty());
+        when(personaRepository.findOwnedForUpdate(PERSONA_ID, MEMBER_ID)).thenReturn(Optional.empty());
 
         assertThrows(PersonaNotFoundException.class, () -> personaService.deletePersona(MEMBER_ID, PERSONA_ID));
     }
 
+    @Test
+    void throwsWhenUpdatingDraft() {
+        Persona draft = draftPersona();
+        stubFound(draft);
+
+        // 잠그는 조회는 초안도 가져오므로, 서비스가 직접 걸러서 404로 답해야 한다
+        assertThrows(PersonaNotFoundException.class, () -> personaService.updatePersona(MEMBER_ID, PERSONA_ID,
+                new PersonaUpdateRequest("레이", null, null, null, null, null)));
+        assertEquals("하루", draft.getPersonaInfo().getName());
+    }
+
+    @Test
+    void throwsWhenDeletingDraft() {
+        Persona draft = draftPersona();
+        stubFound(draft);
+
+        assertThrows(PersonaNotFoundException.class, () -> personaService.deletePersona(MEMBER_ID, PERSONA_ID));
+        assertNull(draft.getDeletedAt());
+    }
+
+    @Test
+    void rejectsUpdateAndDeleteFromWithdrawnMember() {
+        // 탈퇴가 먼저 끝난 회원은 활성 회원 잠금에서 찾지 못한다
+        when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(MEMBER_ID, MemberStatus.ACTIVE))
+                .thenReturn(Optional.empty());
+        Persona persona = activePersona();
+        stubFound(persona);
+
+        assertThrows(InactiveMemberException.class, () -> personaService.updatePersona(MEMBER_ID, PERSONA_ID,
+                new PersonaUpdateRequest("레이", null, null, null, null, null)));
+        assertThrows(InactiveMemberException.class, () -> personaService.deletePersona(MEMBER_ID, PERSONA_ID));
+
+        // 막힌 요청은 페르소나를 바꾸지 않아야 한다
+        assertEquals("하루", persona.getPersonaInfo().getName());
+        assertNull(persona.getDeletedAt());
+    }
+
     /**
-     * 조회 메서드는 (페르소나 ID, 회원 ID) 순서로만 준비해 둔다.
+     * 잠그는 조회는 (페르소나 ID, 회원 ID) 순서로만 준비해 둔다.
      * 서비스가 두 값을 거꾸로 넘기면 준비한 값과 맞지 않아 404 예외가 나서 테스트가 실패한다.
      */
     private void stubFound(Persona persona) {
-        when(personaRepository.findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(
-                PERSONA_ID, MEMBER_ID, PersonaStatus.DRAFT))
-                .thenReturn(Optional.of(persona));
+        when(personaRepository.findOwnedForUpdate(PERSONA_ID, MEMBER_ID)).thenReturn(Optional.of(persona));
     }
 
-    private Persona persona() {
-        Persona persona = Persona.create(mock(Member.class),
-                new PersonaInfo("하루", "자기", "연인", "다정한", "반말", "기념일을 챙긴다"));
+    private Persona activePersona() {
+        Persona persona = draftPersona();
         persona.activate();
         return persona;
+    }
+
+    private Persona draftPersona() {
+        return Persona.create(mock(Member.class),
+                new PersonaInfo("하루", "자기", "연인", "다정한", "반말", "기념일을 챙긴다"));
     }
 }
