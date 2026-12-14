@@ -6,7 +6,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import web.mvc.maju_back.chat.exception.ChatErrorCode;
 import web.mvc.maju_back.chat.exception.ChatMessageNotFoundException;
 import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
+import web.mvc.maju_back.chat.exception.PersonaInactiveException;
 import web.mvc.maju_back.common.api.ApiError;
+import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 
 // 다른 도메인의 오류 응답에 영향을 주지 않도록 chat 패키지의 컨트롤러로 범위를 제한합니다.
 @RestControllerAdvice(basePackages = "web.mvc.maju_back.chat")
@@ -24,6 +26,17 @@ public class ChatExceptionHandler {
         return toErrorResponse(ChatErrorCode.CHAT_MESSAGE_NOT_FOUND);
     }
 
+    // 없는 페르소나, 남의 페르소나, 삭제된 페르소나는 404로 답합니다.
+    @ExceptionHandler(PersonaNotFoundException.class)
+    public ResponseEntity<ApiError> handlePersonaNotFound() {
+        return toErrorResponse(ChatErrorCode. PERSONA_NOT_FOUND);
+    }
+
+    // 페르소나가 ACTIVE 상태가 아니면(만드는 중이거나 비활성) 409로 답합니다.
+    @ExceptionHandler(PersonaInactiveException.class)
+    public ResponseEntity<ApiError>  handlePersonaInactive() {
+        return toErrorResponse(ChatErrorCode.PERSONA_INACTIVE);
+    }
     // 오류 코드의 HTTP 상태와 enum 이름·메시지로 공통 오류 응답을 만듭니다.
     private ResponseEntity<ApiError> toErrorResponse(ChatErrorCode errorCode) {
         return ResponseEntity.status(errorCode.getHttpStatus())
