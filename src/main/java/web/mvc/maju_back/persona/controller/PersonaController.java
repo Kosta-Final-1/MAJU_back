@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,6 +23,7 @@ import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
 import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
+import web.mvc.maju_back.persona.dto.PersonaUpdateRequest;
 import web.mvc.maju_back.persona.service.PersonaService;
 
 @RestController
@@ -54,6 +56,26 @@ public class PersonaController {
             @PathVariable("personaId") Long personaId
     ) {
         return ResponseEntity.ok(personaService.getPersona(Long.valueOf(jwt.getSubject()), personaId));
+    }
+
+    /** 설정 화면에서 바꾼 항목만 받아 고치고, 고친 뒤의 설정을 돌려준다. 화면이 다시 조회하지 않아도 된다. */
+    @PatchMapping("/{personaId}")
+    public ResponseEntity<PersonaDetailResponse> updatePersona(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("personaId") Long personaId,
+            @Valid @RequestBody PersonaUpdateRequest request
+    ) {
+        return ResponseEntity.ok(personaService.updatePersona(Long.valueOf(jwt.getSubject()), personaId, request));
+    }
+
+    /** 페르소나를 지우고 204로 답한다. 남의 것이나 이미 지운 것이면 404가 된다. */
+    @DeleteMapping("/{personaId}")
+    public ResponseEntity<Void> deletePersona(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("personaId") Long personaId
+    ) {
+        personaService.deletePersona(Long.valueOf(jwt.getSubject()), personaId);
+        return ResponseEntity.noContent().build();
     }
 
     /** 로그인한 회원의 초안 목록을 조회해 이어쓰기 화면에 선택지를 제공합니다. */
