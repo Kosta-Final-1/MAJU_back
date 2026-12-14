@@ -42,4 +42,15 @@ public class MemoryController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
 
     }
+
+    //기억 삭제 (나에 대한 기억, 페르소나에 대한 기억 공통)
+    @DeleteMapping("/{memoryId}")
+    public ResponseEntity<Void> deleteMemory(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long memoryId
+    ) {
+        Long memberId = Long.valueOf(jwt.getSubject());
+        memoryService.deleteMemory(memberId, memoryId);
+        return ResponseEntity.noContent().build();
+    }
 }

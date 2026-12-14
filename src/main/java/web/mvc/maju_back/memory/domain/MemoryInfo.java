@@ -53,5 +53,9 @@ public class MemoryInfo extends BaseTimeEntity {
     public static MemoryInfo create(Member member, String title, Set<String> categories, String content) {
         return new MemoryInfo(member, title, categories, content);
     }
+
+    public void markDeleted(Instant deletedAt) {
+        this.deletedAt = deletedAt;
+    }
 }
 

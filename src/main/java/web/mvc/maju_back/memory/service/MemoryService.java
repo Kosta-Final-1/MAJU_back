@@ -13,4 +13,6 @@ public interface MemoryService {
     //2. 페르소나 기억 작성
     PersonaMemoryCreateResponse createPersonaMemory(Long memberId, Long personaId,
                                                     PersonaMemoryCreateRequest personaMemoryCreateRequest);
+    //3. 기억 삭제 (나에 대한 기억, 페르소나에 대한 기억 공통)
+    void deleteMemory(Long memberId, Long memoryId);
 }

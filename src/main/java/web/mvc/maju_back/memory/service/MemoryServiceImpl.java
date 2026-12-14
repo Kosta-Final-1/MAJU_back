@@ -24,6 +24,7 @@ import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
 import java.time.YearMonth;
+import java.time.Instant;
 import java.util.Set;
 
 @Service
@@ -91,6 +92,19 @@ public class MemoryServiceImpl implements MemoryService {
         saveDate(memoryInfo, persona, "PERSONA", request);
 
         return PersonaMemoryCreateResponse.from(memoryInfo, personaId, request.toDateText());
+    }
+
+    //3. 기억일 삭제 (나에 대한 기억, 페르소나에 대한 기억 공통)
+    @Transactional
+    @Override
+    public void deleteMemory(Long memberId, Long memoryId) {
+        //해당 id에 해당하는 기억이 없거나 다른 회원의 기억이거나 삭제된 기억인지 확인하고 에러를 발생시킴
+        MemoryInfo memoryInfo = memoryInfoRepository.findById(memoryId)
+                .filter(memory -> memory.getMember().getId().equals(memberId))
+                .filter(memory -> memory.getDeletedAt() == null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        memoryInfo.markDeleted(Instant.now());
     }
 
     //=============날짜 검증===============//
