@@ -15,6 +15,7 @@ import web.mvc.maju_back.memory.dto.*;
 import web.mvc.maju_back.memory.exception.InvalidDateException;
 import web.mvc.maju_back.memory.exception.InvalidMonthException;
 import web.mvc.maju_back.memory.exception.InvalidYearException;
+import web.mvc.maju_back.memory.exception.MemoryNotFoundException;
 import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
 import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
 import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
@@ -102,7 +103,7 @@ public class MemoryServiceImpl implements MemoryService {
         MemoryInfo memoryInfo = memoryInfoRepository.findById(memoryId)
                 .filter(memory -> memory.getMember().getId().equals(memberId))
                 .filter(memory -> memory.getDeletedAt() == null)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new MemoryNotFoundException());
 
         memoryInfo.markDeleted(Instant.now());
     }

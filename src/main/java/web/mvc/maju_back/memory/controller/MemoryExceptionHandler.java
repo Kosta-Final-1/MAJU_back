@@ -44,6 +44,11 @@ public class MemoryExceptionHandler {
         return toErrorResponse(MemoryErrorCode.INVALID_DATE);
     }
 
+    @ExceptionHandler(MemoryNotFoundException.class)
+    public ResponseEntity<ApiError> handleMemoryNotFound() {
+        return toErrorResponse(MemoryErrorCode.MEMORY_NOT_FOUND);
+    }
+
     //================페르소나====================//
     @ExceptionHandler(PersonaNotFoundException.class)
     public ResponseEntity<ApiError> handlePersonaNotFound() {

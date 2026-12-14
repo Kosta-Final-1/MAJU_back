@@ -31,6 +31,7 @@ public class MemoryController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    //페르소나에 대한 기억 저장
     @PostMapping("/personas/{personaId}")
     public ResponseEntity<PersonaMemoryCreateResponse> createPersonaMemory(
             @AuthenticationPrincipal Jwt jwt,
