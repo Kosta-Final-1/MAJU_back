@@ -1,17 +1,21 @@
 package web.mvc.maju_back.chat.exception;
 
-
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
+/** 채팅 도메인의 오류 코드(enum 이름)·HTTP 상태·메시지를 한곳에 모읍니다. */
 @Getter
 @RequiredArgsConstructor
-public enum ChatErrorCode { // 채팅 오류 목록 (HTTP 상태, 안내 문구)
-
+public enum ChatErrorCode {
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 내용을 확인해 주세요."),
     PERSONA_NOT_FOUND(HttpStatus.NOT_FOUND, "페르소나를 찾을 수 없습니다."),
-    PERSONA_INACTIVE(HttpStatus.CONFLICT,"사용할 수 없는 페르소나입니다.");
+    PERSONA_INACTIVE(HttpStatus.CONFLICT,"사용할 수 없는 페르소나입니다."),
+    // 없는 방과 남의 방, 삭제·비활성 방을 구분하지 않아 방의 존재 여부가 드러나지 않게 합니다.
+    CHAT_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅방을 찾을 수 없습니다."),
+    // 다른 방의 메시지나 USER가 아닌 메시지도 같은 404로 답합니다.
+    CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없습니다.");
+
 
     private final HttpStatus httpStatus;
     private final String message;

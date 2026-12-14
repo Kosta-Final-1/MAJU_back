@@ -1,0 +1,45 @@
+package web.mvc.maju_back.memory.controller;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import web.mvc.maju_back.memory.dto.MyMemoryCreateRequest;
+import web.mvc.maju_back.memory.dto.MyMemoryCreateResponse;
+import web.mvc.maju_back.memory.dto.PersonaMemoryCreateRequest;
+import web.mvc.maju_back.memory.dto.PersonaMemoryCreateResponse;
+import web.mvc.maju_back.memory.service.MemoryService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+
+@RestController
+@RequestMapping("/api/memories")
+@RequiredArgsConstructor
+public class MemoryController {
+    private final MemoryService memoryService;
+
+    //나에 대한 기억 저장
+    @PostMapping("/me")
+    public ResponseEntity<MyMemoryCreateResponse> createMyMemory(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody MyMemoryCreateRequest myMemoryCreateRequest
+    ){
+        //로그인한 회원의 id를 토큰에서 꺼내기
+        var memberId = Long.valueOf(jwt.getSubject());
+        var response = memoryService.createMyMemory(memberId, myMemoryCreateRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/personas/{personaId}")
+    public ResponseEntity<PersonaMemoryCreateResponse> createPersonaMemory(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long personaId,
+            @Valid @RequestBody PersonaMemoryCreateRequest personaMemoryCreateRequest
+     ){
+        var memberId = Long.valueOf(jwt.getSubject());
+        var response = memoryService.createPersonaMemory(memberId, personaId, personaMemoryCreateRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+
+    }
+}

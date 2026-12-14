@@ -1,0 +1,32 @@
+package web.mvc.maju_back.chat.controller;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import web.mvc.maju_back.chat.exception.ChatErrorCode;
+import web.mvc.maju_back.chat.exception.ChatMessageNotFoundException;
+import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
+import web.mvc.maju_back.common.api.ApiError;
+
+// 다른 도메인의 오류 응답에 영향을 주지 않도록 chat 패키지의 컨트롤러로 범위를 제한합니다.
+@RestControllerAdvice(basePackages = "web.mvc.maju_back.chat")
+public class ChatExceptionHandler {
+
+    /** 없는 방과 남의 방, 삭제·비활성 방에 똑같이 404로 답해 방의 존재 여부가 드러나지 않게 합니다. */
+    @ExceptionHandler(ChatRoomNotFoundException.class)
+    public ResponseEntity<ApiError> handleChatRoomNotFound() {
+        return toErrorResponse(ChatErrorCode.CHAT_ROOM_NOT_FOUND);
+    }
+
+    /** 질문 메시지가 해당 방의 USER 메시지가 아니면 404로 답합니다. */
+    @ExceptionHandler(ChatMessageNotFoundException.class)
+    public ResponseEntity<ApiError> handleChatMessageNotFound() {
+        return toErrorResponse(ChatErrorCode.CHAT_MESSAGE_NOT_FOUND);
+    }
+
+    // 오류 코드의 HTTP 상태와 enum 이름·메시지로 공통 오류 응답을 만듭니다.
+    private ResponseEntity<ApiError> toErrorResponse(ChatErrorCode errorCode) {
+        return ResponseEntity.status(errorCode.getHttpStatus())
+                .body(ApiError.of(errorCode.name(), errorCode.getMessage()));
+    }
+}
