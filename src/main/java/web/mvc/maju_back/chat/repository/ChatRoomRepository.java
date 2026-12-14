@@ -10,7 +10,10 @@ import web.mvc.maju_back.persona.domain.PersonaStatus;
 
 import java.util.Optional;
 
+
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
+
+    Optional<ChatRoom> findByPersonaId(Long personaId); // 페르소나 번호로 채팅방 찾기 (없으면 빈 값)
 
     /** 회원이 소유한 활성 페르소나의 살아 있는 방만 조회합니다. 조건 하나라도 어긋나면 빈 결과입니다. */
     @Query("""
@@ -31,4 +34,5 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
             @Param("memberId") Long memberId,
             @Param("personaStatus") PersonaStatus personaStatus,
             @Param("memberStatus") MemberStatus memberStatus);
+
 }
