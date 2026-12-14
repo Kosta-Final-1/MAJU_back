@@ -9,6 +9,7 @@ import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
 import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
+import web.mvc.maju_back.persona.dto.PersonaUpdateRequest;
 
 public interface PersonaService {
 
@@ -22,6 +23,12 @@ public interface PersonaService {
 
     /** 완성된 내 페르소나 한 개의 설정을 모두 돌려준다. 지운 것, 남의 것, DRAFT면 "없음"으로 답한다. */
     PersonaDetailResponse getPersona(Long memberId, Long personaId);
+
+    /** 완성된 내 페르소나에서 보낸 항목만 고치고, 고친 뒤의 설정을 모두 돌려준다. */
+    PersonaDetailResponse updatePersona(Long memberId, Long personaId, PersonaUpdateRequest request);
+
+    /** 완성된 내 페르소나를 지운다. 지운 뒤에는 목록·상세에서 보이지 않는다. */
+    void deletePersona(Long memberId, Long personaId);
 
     /**
      * 새 페르소나는 DRAFT로 시작합니다.

@@ -26,6 +26,7 @@ import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
 import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
+import web.mvc.maju_back.persona.dto.PersonaUpdateRequest;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
@@ -83,6 +84,30 @@ public class PersonaServiceImpl implements PersonaService {
                 .findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(personaId, memberId, PersonaStatus.DRAFT)
                 .orElseThrow(PersonaNotFoundException::new);
         return PersonaDetailResponse.from(persona);
+    }
+
+    /** 남의 것이나 DRAFT를 고치려고 하면 없는 것과 똑같이 404로 답한다. 바뀐 값은 메서드가 끝날 때 저절로 저장된다. */
+    @Override
+    @Transactional
+    public PersonaDetailResponse updatePersona(Long memberId, Long personaId, PersonaUpdateRequest request) {
+        Persona persona = personaRepository
+                .findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(personaId, memberId, PersonaStatus.DRAFT)
+                .orElseThrow(PersonaNotFoundException::new);
+        persona.updateInfo(
+                request.name(), request.userCallName(), request.relationshipDescription(),
+                request.personalityDescription(), request.speechStyle(), request.backgroundRules(),
+                Instant.now());
+        return PersonaDetailResponse.from(persona);
+    }
+
+    /** 행은 남기고 지운 시각만 적는다. 이미 지운 것은 찾지 못해서 두 번 지우면 404가 된다. */
+    @Override
+    @Transactional
+    public void deletePersona(Long memberId, Long personaId) {
+        Persona persona = personaRepository
+                .findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(personaId, memberId, PersonaStatus.DRAFT)
+                .orElseThrow(PersonaNotFoundException::new);
+        persona.softDelete(Instant.now());
     }
 
     /** 첫 저장에서 회원과 작성 폼을 연결한 DRAFT를 만들고 이어쓰기에 사용할 ID를 반환합니다. */
