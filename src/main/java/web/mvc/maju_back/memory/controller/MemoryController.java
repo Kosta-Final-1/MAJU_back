@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import web.mvc.maju_back.memory.dto.MemoryUpdateRequest;
+import web.mvc.maju_back.memory.dto.MemoryUpdateResponse;
 import web.mvc.maju_back.memory.dto.MyMemoryCreateRequest;
 import web.mvc.maju_back.memory.dto.MyMemoryCreateResponse;
 import web.mvc.maju_back.memory.dto.PersonaMemoryCreateRequest;
@@ -42,6 +44,17 @@ public class MemoryController {
         var response = memoryService.createPersonaMemory(memberId, personaId, personaMemoryCreateRequest);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
 
+    }
+
+    //기억 수정 (나에 대한 기억, 페르소나에 대한 기억 공통)
+    @PatchMapping("/{memoryId}")
+    public ResponseEntity<MemoryUpdateResponse> updateMemory(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long memoryId,
+            @Valid @RequestBody MemoryUpdateRequest memoryUpdateRequest
+    ) {
+        Long memberId = Long.valueOf(jwt.getSubject());
+        return ResponseEntity.ok(memoryService.updateMemory(memberId, memoryId, memoryUpdateRequest));
     }
 
     //기억 삭제 (나에 대한 기억, 페르소나에 대한 기억 공통)

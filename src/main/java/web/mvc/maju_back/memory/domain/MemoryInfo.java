@@ -54,6 +54,17 @@ public class MemoryInfo extends BaseTimeEntity {
         return new MemoryInfo(member, title, categories, content);
     }
 
+    public void update(String title, Set<String> categories, String content, Instant updatedAt) {
+        this.title = title;
+        this.content = content;
+        this.memoryCategories.clear();
+        if (categories != null) {
+            this.memoryCategories.addAll(categories);
+        }
+        //카테고리나 날짜만 바뀌어도 수정 시각이 남도록 직접 기록한다
+        markUpdated(updatedAt);
+    }
+
     public void markDeleted(Instant deletedAt) {
         this.deletedAt = deletedAt;
     }

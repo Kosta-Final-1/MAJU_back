@@ -27,6 +27,7 @@ import web.mvc.maju_back.persona.repository.PersonaRepository;
 import java.time.YearMonth;
 import java.time.Instant;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -99,13 +100,66 @@ public class MemoryServiceImpl implements MemoryService {
     @Transactional
     @Override
     public void deleteMemory(Long memberId, Long memoryId) {
-        //해당 id에 해당하는 기억이 없거나 다른 회원의 기억이거나 삭제된 기억인지 확인하고 에러를 발생시킴
-        MemoryInfo memoryInfo = memoryInfoRepository.findById(memoryId)
-                .filter(memory -> memory.getMember().getId().equals(memberId))
-                .filter(memory -> memory.getDeletedAt() == null)
-                .orElseThrow(() -> new MemoryNotFoundException());
+        var memoryInfo = findOwnedMemory(memberId, memoryId);
 
         memoryInfo.markDeleted(Instant.now());
+    }
+
+    //4. 기억일 수정 (나에 대한 기억, 페르소나에 대한 기억 공통)
+    @Transactional
+    @Override
+    public MemoryUpdateResponse updateMemory(Long memberId, Long memoryId, MemoryUpdateRequest request) {
+        validateDate(request);
+
+        var memoryInfo = findOwnedMemory(memberId, memoryId);
+        var exactRows = exactMemoryRepository.findByMemoryInfoId(memoryId);
+        var approxRows = approxMemoryRepository.findByMemoryInfoId(memoryId);
+
+        //페르소나에 대한 기억은 대상이 바뀌지 않으므로 지우기 전에 기존 페르소나를 꺼내 둔다
+        Persona originalPersona = null;
+
+        //가지고온 exactRow랑 approxRow가 PERSONA에 대한 기억인지 USER에 대한 기억인지 확인
+        for (ExactMemory row : exactRows) {
+            if ("PERSONA".equals(row.getMemorySubject())) {
+                originalPersona = row.getPersona();
+            }
+        }
+        for (ApproxMemory row : approxRows) {
+            if ("PERSONA".equals(row.getMemorySubject())) {
+                originalPersona = row.getPersona();
+            }
+        }
+
+        memoryInfo.update(request.title(), request.categories(), request.content(), Instant.now());
+
+        //정확한 날짜와 대략적인 날짜가 서로 바뀔 수 있어 날짜 행은 지우고 다시 저장한다
+        exactMemoryRepository.deleteAll(exactRows);
+        approxMemoryRepository.deleteAll(approxRows);
+
+        //수정한 내용을 누구에게 저장할지 정한 다음 저장
+        Set<Long> personaIds = request.personaId(); //프론트에서 고른 대상을 담아둠
+
+        //페르소나에 대한 기억이면
+        if (originalPersona != null) {
+            //request의 새로 받은 날짜를 페르소나에게 저장함
+            saveDate(memoryInfo, originalPersona, "PERSONA", request);
+            //응답할때는 프론트가 보낸 값이 실제 저장한 번호를 담음
+            personaIds = Set.of(originalPersona.getId());
+
+            //나에 대한 기억이고 + 모든 대상이면
+        } else if (personaIds == null || personaIds.isEmpty()) {
+            //페르소나 null로 -> 즉 '모든 페르소나' 로 저장함
+            saveDate(memoryInfo, null, "USER", request);
+        } else {
+
+            //나에 대한 기억이고 + 대상을 골랐으면 -> 고른 번호를 하나씩 꺼내서
+            for (Long personaId : personaIds) {
+                //findOwnedPersona를 통해 내 페르소나인지 확인하고 저장하기
+                saveDate(memoryInfo, findOwnedPersona(memberId, personaId), "USER", request);
+            }
+        }
+
+        return MemoryUpdateResponse.from(memoryInfo, personaIds, request.toDateText());
     }
 
     //=============날짜 검증===============//
@@ -145,6 +199,15 @@ public class MemoryServiceImpl implements MemoryService {
     }
 
     //=============헬퍼 메서드===============//
+
+    //본인의 삭제되지 않은 기억 하나를 찾는 메서드
+    private MemoryInfo findOwnedMemory(Long memberId, Long memoryId) {
+        //없는 기억, 다른 회원의 기억, 삭제된 기억은 모두 같은 404로 응답
+        return memoryInfoRepository.findById(memoryId)
+                .filter(memory -> memory.getMember().getId().equals(memberId))
+                .filter(memory -> memory.getDeletedAt() == null)
+                .orElseThrow(() -> new MemoryNotFoundException());
+    }
 
     //활성된 멤버인지 확인하는 메서드
     private Member findActiveMember(Long memberId) {
