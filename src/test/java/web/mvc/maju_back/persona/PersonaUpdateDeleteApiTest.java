@@ -111,6 +111,27 @@ class PersonaUpdateDeleteApiTest {
     }
 
     @Test
+    void rejectsUnicodeOnlyWhitespaceInRequiredFields() throws Exception {
+        String token = loginToken("owner@example.com");
+        long id = createActivePersona(token, "하루");
+
+        // 전각 공백(U+3000)과 넓은 공백(U+2003)도 눈에는 빈칸이라, 필수 항목 세 개 모두에서 막아야 한다
+        for (String field : new String[] {"name", "userCallName", "relationshipDescription"}) {
+            for (String blank : new String[] {"\\u3000", "\\u2003"}) {
+                patchWithToken("/api/personas/" + id, token, """
+                        {"%s":"%s"}
+                        """.formatted(field, blank))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+            }
+        }
+
+        // 막힌 요청은 저장되지 않아서 이름이 그대로여야 한다
+        getWithToken("/api/personas/" + id, token)
+                .andExpect(jsonPath("$.name").value("하루"));
+    }
+
+    @Test
     void acceptsNameUpToMaxLengthAndRejectsLonger() throws Exception {
         String token = loginToken("owner@example.com");
         long id = createActivePersona(token, "하루");

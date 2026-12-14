@@ -30,6 +30,9 @@ public record PersonaUpdateRequest(
         String backgroundRules
 ) {
 
-    /** 이름·호칭·관계를 빈 값으로 지우지 못하게 막는다. 안 보낸 것(null)은 "안 바꿈"이라 통과시킨다. */
-    static final String NOT_BLANK_IF_PRESENT = "(?s).*\\S.*";
+    /**
+     * 이름·호칭·관계를 빈 값으로 지우지 못하게 막는다. 안 보낸 것(null)은 "안 바꿈"이라 통과시킨다.
+     * 일반 공백만 보는 \S 대신 javaWhitespace를 써서, 전각 공백(U+3000)처럼 눈에 안 보이는 공백만 있는 값도 막는다.
+     */
+    static final String NOT_BLANK_IF_PRESENT = "(?s).*[^\\p{javaWhitespace}].*";
 }
