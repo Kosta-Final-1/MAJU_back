@@ -5,11 +5,14 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 import web.mvc.maju_back.common.domain.BaseTimeEntity;
 import web.mvc.maju_back.member.domain.Member;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 @Entity
@@ -22,6 +25,7 @@ public class MemoryInfo extends BaseTimeEntity {
     @Column(name = "id")
     private Long id;
 
+    @BatchSize(size = 100) //목록 조회 시 여러 기억의 카테고리를 한 번에 가져온다
     @ElementCollection(fetch = FetchType.LAZY)//값 타입(어떤 엔티티에 속해서 그 엔티티의 상태를 표현하는 데이터로, 식별자 값이 없다) 컬렉션임을 jpa에게 알려주는 역할을 함
     @CollectionTable(name = "memory_categories", joinColumns = @JoinColumn(name="memory_info_id")) //이러한 값 타입이 매핑되는 테이블을 알려주는 역할, joincolumn 값 기준으로 값 조회
     @Column(name = "name") //memory_categories 테이블의 name
@@ -39,6 +43,16 @@ public class MemoryInfo extends BaseTimeEntity {
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    //목록·상세 조회에서 기억의 날짜 행을 바로 꺼내기 위한 조회용 매핑
+    //저장·수정·삭제는 지금처럼 각 repository로 하므로 cascade를 두지 않는다
+    @BatchSize(size = 100) //여러 기억의 날짜 행을 기억마다가 아니라 한 번에 가져온다
+    @OneToMany(mappedBy = "memoryInfo")
+    private List<ExactMemory> exactMemories = new ArrayList<>();
+
+    @BatchSize(size = 100)
+    @OneToMany(mappedBy = "memoryInfo")
+    private List<ApproxMemory> approxMemories = new ArrayList<>();
 
     //생성자
     private MemoryInfo(Member member, String title, Set<String> categories, String content) {

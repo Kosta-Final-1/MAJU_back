@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import web.mvc.maju_back.memory.dto.MemoryDetailResponse;
+import web.mvc.maju_back.memory.dto.MemorySummaryResponse;
 import web.mvc.maju_back.memory.dto.MemoryUpdateRequest;
 import web.mvc.maju_back.memory.dto.MemoryUpdateResponse;
 import web.mvc.maju_back.memory.dto.MyMemoryCreateRequest;
@@ -15,6 +16,8 @@ import web.mvc.maju_back.memory.dto.PersonaMemoryCreateResponse;
 import web.mvc.maju_back.memory.service.MemoryService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/memories")
@@ -45,6 +48,23 @@ public class MemoryController {
         var response = memoryService.createPersonaMemory(memberId, personaId, personaMemoryCreateRequest);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
 
+    }
+
+    //나에 대한 기억 목록 조회
+    @GetMapping("/me")
+    public ResponseEntity<List<MemorySummaryResponse>> getMyMemories(@AuthenticationPrincipal Jwt jwt) {
+        Long memberId = Long.valueOf(jwt.getSubject());
+        return ResponseEntity.ok(memoryService.getMyMemories(memberId));
+    }
+
+    //페르소나에 대한 기억 목록 조회
+    @GetMapping("/personas/{personaId}")
+    public ResponseEntity<List<MemorySummaryResponse>> getPersonaMemories(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long personaId
+    ) {
+        Long memberId = Long.valueOf(jwt.getSubject());
+        return ResponseEntity.ok(memoryService.getPersonaMemories(memberId, personaId));
     }
 
     //기억 상세 조회 (나에 대한 기억, 페르소나에 대한 기억 공통)

@@ -26,9 +26,10 @@ import web.mvc.maju_back.persona.repository.PersonaRepository;
 
 import java.time.YearMonth;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
-import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -194,6 +195,31 @@ public class MemoryServiceImpl implements MemoryService {
         return MemoryDetailResponse.ofApprox(memoryInfo, row.getMemorySubject(), personaIds, row.getMemoryDate());
     }
 
+    //6. 나에 대한 기억 목록 조회
+    @Transactional(readOnly = true)
+    @Override
+    public List<MemorySummaryResponse> getMyMemories(Long memberId) {
+        List<MemorySummaryResponse> result = new ArrayList<>();
+        for (MemoryInfo memoryInfo : memoryInfoRepository.findUserMemories(memberId)) {
+            result.add(toSummary(memoryInfo));
+        }
+        return result;
+    }
+
+    //7. 페르소나에 대한 기억 목록 조회
+    @Transactional(readOnly = true)
+    @Override
+    public List<MemorySummaryResponse> getPersonaMemories(Long memberId, Long personaId) {
+        //내 페르소나가 아니면 에러
+        findOwnedPersona(memberId, personaId);
+
+        List<MemorySummaryResponse> result = new ArrayList<>();
+        for (MemoryInfo memoryInfo : memoryInfoRepository.findPersonaMemories(personaId)) {
+            result.add(toSummary(memoryInfo));
+        }
+        return result;
+    }
+
     //=============날짜 검증===============//
     private void validateDate(MemoryDate date){
         validateYear(date);
@@ -231,6 +257,33 @@ public class MemoryServiceImpl implements MemoryService {
     }
 
     //=============헬퍼 메서드===============//
+
+    //기억 하나를 목록용 응답으로 만드는 메서드 (상세 조회와 같은 방식)
+    private MemorySummaryResponse toSummary(MemoryInfo memoryInfo) {
+        List<ExactMemory> exactRows = memoryInfo.getExactMemories();
+        List<ApproxMemory> approxRows = memoryInfo.getApproxMemories();
+
+        //연결된 페르소나 번호 모으기 (페르소나가 null인 행은 '모든' 페르소나라서 넣지 않음)
+        Set<Long> personaIds = new HashSet<>();
+        for (ExactMemory row : exactRows) {
+            if (row.getPersona() != null) {
+                personaIds.add(row.getPersona().getId());
+            }
+        }
+        for (ApproxMemory row : approxRows) {
+            if (row.getPersona() != null) {
+                personaIds.add(row.getPersona().getId());
+            }
+        }
+
+        //한 기억은 exact, approx 중 한 곳에만 행이 있다
+        if (!exactRows.isEmpty()) {
+            String date = exactRows.get(0).getMemoryDate().toString();
+            return MemorySummaryResponse.from(memoryInfo, personaIds, date, true);
+        }
+        String date = approxRows.get(0).getMemoryDate();
+        return MemorySummaryResponse.from(memoryInfo, personaIds, date, false);
+    }
 
     //본인의 삭제되지 않은 기억 하나를 찾는 메서드
     private MemoryInfo findOwnedMemory(Long memberId, Long memoryId) {
