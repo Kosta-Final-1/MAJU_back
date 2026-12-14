@@ -26,6 +26,7 @@ import web.mvc.maju_back.persona.repository.PersonaRepository;
 
 import java.time.YearMonth;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -160,6 +161,37 @@ public class MemoryServiceImpl implements MemoryService {
         }
 
         return MemoryUpdateResponse.from(memoryInfo, personaIds, request.toDateText());
+    }
+
+    //5. 기억 상세 조회 (나에 대한 기억, 페르소나에 대한 기억 공통)
+    @Transactional(readOnly = true)
+    @Override
+    public MemoryDetailResponse getMemory(Long memberId, Long memoryId) {
+        var memoryInfo = findOwnedMemory(memberId, memoryId);
+        var exactRows = exactMemoryRepository.findByMemoryInfoId(memoryId);
+        var approxRows = approxMemoryRepository.findByMemoryInfoId(memoryId);
+
+        //연결된 페르소나 번호 모으기 (페르소나가 null인 행은 '모든' 페르소나라서 넣지 않음)
+        Set<Long> personaIds = new HashSet<>();
+        for (ExactMemory row : exactRows) {
+            if (row.getPersona() != null) {
+                personaIds.add(row.getPersona().getId());
+            }
+        }
+        for (ApproxMemory row : approxRows) {
+            if (row.getPersona() != null) {
+                personaIds.add(row.getPersona().getId());
+            }
+        }
+
+        //한 기억은 exact, approx 중 한 곳에만 행이 있다(exact이면 exact response로 응답하고, approx이면 approx response로 응답)
+        if (!exactRows.isEmpty()) {
+            ExactMemory row = exactRows.get(0); //기억에 대한 주체와 기억에 대한 날짜는 같으므로 0번째 행만 가져옴
+            return MemoryDetailResponse.ofExact(memoryInfo, row.getMemorySubject(), personaIds, row.getMemoryDate());
+        }
+
+        ApproxMemory row = approxRows.get(0);
+        return MemoryDetailResponse.ofApprox(memoryInfo, row.getMemorySubject(), personaIds, row.getMemoryDate());
     }
 
     //=============날짜 검증===============//

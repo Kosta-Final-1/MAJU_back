@@ -1,5 +1,6 @@
 package web.mvc.maju_back.memory.service;
 
+import web.mvc.maju_back.memory.dto.MemoryDetailResponse;
 import web.mvc.maju_back.memory.dto.MemoryUpdateRequest;
 import web.mvc.maju_back.memory.dto.MemoryUpdateResponse;
 import web.mvc.maju_back.memory.dto.MyMemoryCreateRequest;
@@ -20,4 +21,7 @@ public interface MemoryService {
 
     //4. 기억 수정 (나에 대한 기억, 페르소나에 대한 기억 공통)
     MemoryUpdateResponse updateMemory(Long memberId, Long memoryId, MemoryUpdateRequest memoryUpdateRequest);
+
+    //5. 기억 상세 조회 (나에 대한 기억, 페르소나에 대한 기억 공통)
+    MemoryDetailResponse getMemory(Long memberId, Long memoryId);
 }
