@@ -7,7 +7,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import web.mvc.maju_back.chat.dto.ChatRoomCreateResponse;
+import web.mvc.maju_back.chat.dto.ChatRoomSummaryResponse;
 import web.mvc.maju_back.chat.service.ChatRoomService;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -26,4 +29,10 @@ public class ChatRoomController {
        }
     return ResponseEntity.status(200).body(response);
     }
+    /** A-02 채팅방 목록 조회. 회원 ID는 토큰에서 꺼냅니다. */
+    @GetMapping("/api/chat-rooms")
+    public ResponseEntity<List<ChatRoomSummaryResponse>> getChatRooms(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(chatRoomService.getRooms(Long.valueOf(jwt.getSubject())));
+    }
+
 }
