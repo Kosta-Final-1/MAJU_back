@@ -1,0 +1,21 @@
+info:
+  name: 페르소나 수정
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/personas/12"
+  body:
+    type: json
+    data: '{ "speechStyle": "존댓말, 차분하게" }'
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

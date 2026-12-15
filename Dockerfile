@@ -5,10 +5,11 @@ COPY gradlew settings.gradle build.gradle ./
 COPY gradle ./gradle
 # 깃에 실행 권한 없이 저장된 gradlew를 실행할 수 있게 한다
 RUN chmod +x gradlew
-# 의존성만 먼저 받아 두면, 코드만 바뀐 다음 빌드는 이 단계를 다시 하지 않아 빨라진다.
-RUN ./gradlew dependencies --no-daemon > /dev/null 2>&1 || true
 COPY src ./src
-RUN ./gradlew bootJar -x test --no-daemon \
+# Gradle이 내려받은 라이브러리를 빌드 사이에 보관하는 공간(캐시)을 붙인다.
+# 코드만 바뀐 다음 빌드는 라이브러리를 다시 받지 않아 빨라지고, 실패도 숨기지 않는다.
+RUN --mount=type=cache,target=/root/.gradle \
+    ./gradlew bootJar -x test --no-daemon \
     && cp build/libs/*-SNAPSHOT.jar application.jar
 
 # 2) 풀기 단계: jar 파일 하나를 자주 바뀌지 않는 라이브러리와 자주 바뀌는 코드로 나눈다.
