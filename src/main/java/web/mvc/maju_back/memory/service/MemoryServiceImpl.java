@@ -103,6 +103,8 @@ public class MemoryServiceImpl implements MemoryService {
     @Transactional
     @Override
     public void deleteMemory(Long memberId, Long memoryId) {
+        //같은 회원의 기억 수정과 삭제가 동시에 실행되지 않도록 회원 행 잠금을 획득
+        findActiveMember(memberId);
         var memoryInfo = findOwnedMemory(memberId, memoryId);
 
         memoryInfo.markDeleted(Instant.now());
@@ -114,7 +116,10 @@ public class MemoryServiceImpl implements MemoryService {
     public MemoryUpdateResponse updateMemory(Long memberId, Long memoryId, MemoryUpdateRequest request) {
         validateDate(request);
 
+        //같은 회원의 기억 수정과 삭제가 동시에 실행되지 않도록 회원 행 잠금을 획득
+        findActiveMember(memberId);
         var memoryInfo = findOwnedMemory(memberId, memoryId);
+
         var exactRows = exactMemoryRepository.findByMemoryInfoId(memoryId);
         var approxRows = approxMemoryRepository.findByMemoryInfoId(memoryId);
 
