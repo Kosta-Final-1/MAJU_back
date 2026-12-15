@@ -1,0 +1,10 @@
+.git
+.gradle
+.idea
+build
+target
+docs
+*.iml
+.env
+.env.*
+**/application.properties
