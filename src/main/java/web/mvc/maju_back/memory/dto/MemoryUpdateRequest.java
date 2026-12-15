@@ -1,9 +1,6 @@
 package web.mvc.maju_back.memory.dto;
 
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 import web.mvc.maju_back.memory.domain.constant.Season;
 import web.mvc.maju_back.memory.domain.constant.YearApprox;
 
@@ -33,7 +30,8 @@ public record MemoryUpdateRequest(
         @Max(value = 31, message = "일은 31 이하여야 합니다.")
         Integer day,
 
-        Set<@Size(max = 255, message = "카테고리는 255자 이하여야 합니다.") String> categories,
+        Set<@NotNull(message = "카테고리 이름은 null일 수 없습니다.")
+        @Size(max = 255, message = "카테고리는 255자 이하여야 합니다.") String> categories,
 
         String content
 ) implements MemoryDate {

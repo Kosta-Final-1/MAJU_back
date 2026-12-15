@@ -6,6 +6,18 @@ info:
 http:
   method: PATCH
   url: "{{baseUrl}}/api/memories/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{accessToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "title": "할머니의 동치미",
+        "yearApprox": "LONG_AGO",
+        "month": 12,
+        "categories": ["감사"]
+      }
   auth: inherit
 
 settings:

@@ -3,6 +3,7 @@ package web.mvc.maju_back.memory.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import web.mvc.maju_back.member.domain.Member;
@@ -165,7 +166,7 @@ public class MemoryServiceImpl implements MemoryService {
     }
 
     //5. 기억 상세 조회 (나에 대한 기억, 페르소나에 대한 기억 공통)
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation=Isolation.REPEATABLE_READ)
     @Override
     public MemoryDetailResponse getMemory(Long memberId, Long memoryId) {
         var memoryInfo = findOwnedMemory(memberId, memoryId);
@@ -196,7 +197,7 @@ public class MemoryServiceImpl implements MemoryService {
     }
 
     //6. 나에 대한 기억 목록 조회
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public List<MemorySummaryResponse> getMyMemories(Long memberId) {
         List<MemorySummaryResponse> result = new ArrayList<>();
@@ -207,7 +208,7 @@ public class MemoryServiceImpl implements MemoryService {
     }
 
     //7. 페르소나에 대한 기억 목록 조회
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public List<MemorySummaryResponse> getPersonaMemories(Long memberId, Long personaId) {
         //내 페르소나가 아니면 에러
