@@ -9,6 +9,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.memory.domain.ApproxMemory;
 import web.mvc.maju_back.memory.domain.ExactMemory;
 import web.mvc.maju_back.memory.domain.MemoryInfo;
@@ -54,6 +55,8 @@ class MemoryManageServiceTest {
     private ApproxMemoryRepository approxMemoryRepository;
     @Mock
     private PersonaRepository personaRepository;
+    @Mock
+    private MemberRepository memberRepository;
     @InjectMocks
     private MemoryServiceImpl memoryService;
 
@@ -62,6 +65,7 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("기억 삭제")
     void deleteMemory() {
+        activeMember();
         MemoryInfo memoryInfo = ownedMemory(1L);
 
         memoryService.deleteMemory(1L, 10L);
@@ -72,6 +76,7 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("다른 회원의 기억은 삭제할 수 없다")
     void deleteOthersMemory() {
+        activeMember();
         MemoryInfo memoryInfo = ownedMemory(1L);
 
         //기억 주인은 1번인데 2번 회원이 삭제
@@ -125,6 +130,7 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("대략적인 날짜를 정확한 날짜로 수정")
     void updateApproxToExact() {
+        activeMember();
         MemoryInfo memoryInfo = ownedMemory(1L);
         List<ApproxMemory> oldRows = List.of(ApproxMemory.create(null, memoryInfo, "USER", "오래전 봄 언젠가"));
         when(approxMemoryRepository.findByMemoryInfoId(10L)).thenReturn(oldRows);
@@ -140,6 +146,7 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("페르소나의 기억은 수정해도 대상이 바뀌지 않는다")
     void updatePersonaMemory() {
+        activeMember();
         MemoryInfo memoryInfo = ownedMemory(1L);
         ExactMemory oldRow = ExactMemory.create(persona(3L), memoryInfo, "PERSONA", LocalDate.of(2024, 1, 1));
         when(exactMemoryRepository.findByMemoryInfoId(10L)).thenReturn(List.of(oldRow));
@@ -162,6 +169,7 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("내 것이 아닌 페르소나에게는 수정해 저장할 수 없다")
     void updateWithOthersPersona() {
+        activeMember();
         ownedMemory(1L);
         when(personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(9L, 1L)).thenReturn(Optional.empty());
 
@@ -217,6 +225,12 @@ class MemoryManageServiceTest {
         MemoryInfo memoryInfo = memory(member, 10L);
         when(memoryInfoRepository.findById(10L)).thenReturn(Optional.of(memoryInfo));
         return memoryInfo;
+    }
+
+    //수정·삭제는 회원 행을 잠그고 시작하므로 활성 회원이 조회되게 준비
+    private void activeMember() {
+        when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(any(), any()))
+                .thenReturn(Optional.of(mock(Member.class)));
     }
 
     private Persona persona(Long personaId) {
