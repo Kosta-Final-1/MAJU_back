@@ -7,4 +7,3 @@ docs
 *.iml
 .env
 .env.*
-**/application.properties
