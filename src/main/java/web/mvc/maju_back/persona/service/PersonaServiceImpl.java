@@ -26,6 +26,7 @@ import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
 import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
+import web.mvc.maju_back.persona.dto.PersonaUpdateRequest;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
@@ -83,6 +84,31 @@ public class PersonaServiceImpl implements PersonaService {
                 .findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(personaId, memberId, PersonaStatus.DRAFT)
                 .orElseThrow(PersonaNotFoundException::new);
         return PersonaDetailResponse.from(persona);
+    }
+
+    /**
+     * 남의 것이나 DRAFT를 고치려고 하면 없는 것과 똑같이 404로 답한다.
+     * 응답을 만들기 전에 먼저 DB에 저장한다. 저장할 때 수정 시각이 한 번 더 기록돼서,
+     * 먼저 응답을 만들면 응답의 수정 시각과 DB의 수정 시각이 조금 달라지기 때문이다.
+     */
+    @Override
+    @Transactional
+    public PersonaDetailResponse updatePersona(Long memberId, Long personaId, PersonaUpdateRequest request) {
+        Persona persona = lockCompletedPersona(memberId, personaId);
+        persona.updateInfo(
+                request.name(), request.userCallName(), request.relationshipDescription(),
+                request.personalityDescription(), request.speechStyle(), request.backgroundRules(),
+                Instant.now());
+        personaRepository.flush();
+        return PersonaDetailResponse.from(persona);
+    }
+
+    /** 행은 남기고 지운 시각만 적는다. 이미 지운 것은 찾지 못해서 두 번 지우면 404가 된다. */
+    @Override
+    @Transactional
+    public void deletePersona(Long memberId, Long personaId) {
+        Persona persona = lockCompletedPersona(memberId, personaId);
+        persona.softDelete(Instant.now());
     }
 
     /** 첫 저장에서 회원과 작성 폼을 연결한 DRAFT를 만들고 이어쓰기에 사용할 ID를 반환합니다. */
@@ -180,6 +206,23 @@ public class PersonaServiceImpl implements PersonaService {
         if (persona.getStatus() != PersonaStatus.DRAFT || !persona.getUpdatedAt().isAfter(expirationCutoff())) {
             throw new PersonaDraftNotFoundException();
         }
+    }
+
+    /**
+     * 수정·삭제할 완성된 페르소나를 잠그고 가져온다. 초안 수정(lockDraft)과 같은 순서로 회원 → 페르소나를 잠근다.
+     * 회원을 먼저 잠그면 탈퇴가 먼저 끝난 회원은 여기서 막힌다(401).
+     * 페르소나를 잠그면 같은 페르소나에 요청이 겹쳐도 뒤 요청이 앞 요청이 끝날 때까지 기다렸다가 최신 값을 읽는다.
+     * 그래서 지운 페르소나가 다시 살아나거나 먼저 고친 값이 덮어써지지 않는다.
+     * 잠그는 조회는 초안도 가져와서, 초안이면 직접 "없음"(404)으로 답한다.
+     */
+    private Persona lockCompletedPersona(Long memberId, Long personaId) {
+        lockActiveMember(memberId);
+        Persona persona = personaRepository.findOwnedForUpdate(personaId, memberId)
+                .orElseThrow(PersonaNotFoundException::new);
+        if (persona.getStatus() == PersonaStatus.DRAFT) {
+            throw new PersonaNotFoundException();
+        }
+        return persona;
     }
 
     /** 현재 시각에서 보관 기간을 빼 조회와 삭제에 공통으로 사용할 만료 경계를 계산합니다. */
