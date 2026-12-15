@@ -8,7 +8,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.memory.domain.ApproxMemory;
 import web.mvc.maju_back.memory.domain.ExactMemory;
@@ -65,7 +67,7 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("기억 삭제")
     void deleteMemory() {
-        activeMember();
+        activeMember(1L);
         MemoryInfo memoryInfo = ownedMemory(1L);
 
         memoryService.deleteMemory(1L, 10L);
@@ -76,7 +78,7 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("다른 회원의 기억은 삭제할 수 없다")
     void deleteOthersMemory() {
-        activeMember();
+        activeMember(2L);
         MemoryInfo memoryInfo = ownedMemory(1L);
 
         //기억 주인은 1번인데 2번 회원이 삭제
@@ -90,6 +92,16 @@ class MemoryManageServiceTest {
         ownedMemory(1L).markDeleted(Instant.now());
 
         assertThrows(MemoryNotFoundException.class, () -> memoryService.getMemory(1L, 10L));
+    }
+
+    @Test
+    @DisplayName("활성 회원이 아니면 삭제할 수 없다")
+    void deleteByInactiveMember() {
+        inactiveMember(1L);
+
+        assertThrows(ResponseStatusException.class, () -> memoryService.deleteMemory(1L, 10L));
+
+        verify(memoryInfoRepository, never()).findById(any()); //기억을 조회하기 전에 막는다
     }
 
     //============= 상세 조회 =============//
@@ -130,7 +142,7 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("대략적인 날짜를 정확한 날짜로 수정")
     void updateApproxToExact() {
-        activeMember();
+        activeMember(1L);
         MemoryInfo memoryInfo = ownedMemory(1L);
         List<ApproxMemory> oldRows = List.of(ApproxMemory.create(null, memoryInfo, "USER", "오래전 봄 언젠가"));
         when(approxMemoryRepository.findByMemoryInfoId(10L)).thenReturn(oldRows);
@@ -146,7 +158,7 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("페르소나의 기억은 수정해도 대상이 바뀌지 않는다")
     void updatePersonaMemory() {
-        activeMember();
+        activeMember(1L);
         MemoryInfo memoryInfo = ownedMemory(1L);
         ExactMemory oldRow = ExactMemory.create(persona(3L), memoryInfo, "PERSONA", LocalDate.of(2024, 1, 1));
         when(exactMemoryRepository.findByMemoryInfoId(10L)).thenReturn(List.of(oldRow));
@@ -169,12 +181,23 @@ class MemoryManageServiceTest {
     @Test
     @DisplayName("내 것이 아닌 페르소나에게는 수정해 저장할 수 없다")
     void updateWithOthersPersona() {
-        activeMember();
+        activeMember(1L);
         ownedMemory(1L);
         when(personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(9L, 1L)).thenReturn(Optional.empty());
 
         assertThrows(PersonaNotFoundException.class,
                 () -> memoryService.updateMemory(1L, 10L, exactRequest(Set.of(9L), 2025, 5, 5)));
+    }
+
+    @Test
+    @DisplayName("활성 회원이 아니면 수정할 수 없다")
+    void updateByInactiveMember() {
+        inactiveMember(1L);
+
+        assertThrows(ResponseStatusException.class,
+                () -> memoryService.updateMemory(1L, 10L, exactRequest(null, 2025, 5, 5)));
+
+        verify(memoryInfoRepository, never()).findById(any());
     }
 
     //============= 목록 조회 =============//
@@ -228,9 +251,15 @@ class MemoryManageServiceTest {
     }
 
     //수정·삭제는 회원 행을 잠그고 시작하므로 활성 회원이 조회되게 준비
-    private void activeMember() {
-        when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(any(), any()))
+    private void activeMember(Long memberId) {
+        when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE))
                 .thenReturn(Optional.of(mock(Member.class)));
+    }
+
+    //탈퇴했거나 비활성인 회원은 조회 결과가 없다
+    private void inactiveMember(Long memberId) {
+        when(memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE))
+                .thenReturn(Optional.empty());
     }
 
     private Persona persona(Long personaId) {
