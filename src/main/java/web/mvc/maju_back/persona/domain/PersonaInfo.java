@@ -76,4 +76,33 @@ public class PersonaInfo {
         speechStyle = details.speechStyle;
         backgroundRules = details.backgroundRules;
     }
+
+    /** 설정 화면은 바꾼 항목만 보내서, 보내지 않은(null) 항목은 원래 값을 그대로 둔다. */
+    void updatePartially(
+            String name,
+            String userCallName,
+            String relationshipDescription,
+            String personalityDescription,
+            String speechStyle,
+            String backgroundRules
+    ) {
+        if (name != null) {
+            this.name = name;
+        }
+        if (userCallName != null) {
+            this.userCallName = userCallName;
+        }
+        if (relationshipDescription != null) {
+            this.relationshipDescription = relationshipDescription;
+        }
+        if (personalityDescription != null) {
+            this.personalityDescription = personalityDescription;
+        }
+        if (speechStyle != null) {
+            this.speechStyle = speechStyle;
+        }
+        if (backgroundRules != null) {
+            this.backgroundRules = backgroundRules;
+        }
+    }
 }

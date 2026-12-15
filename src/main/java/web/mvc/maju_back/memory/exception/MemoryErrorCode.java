@@ -12,6 +12,7 @@ public enum MemoryErrorCode {
     INVALID_MONTH(HttpStatus.BAD_REQUEST, "월은 숫자와 계절 중 하나만 선택해 주세요."),
     INVALID_DATE(HttpStatus.BAD_REQUEST, "존재하지 않는 날짜입니다."),
     PERSONA_NOT_FOUND(HttpStatus.NOT_FOUND, "페르소나를 찾을 수 없습니다."),
+    MEMORY_NOT_FOUND(HttpStatus.NOT_FOUND, "기억을 찾을 수 없습니다."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "유효한 Access Token이 필요합니다.");
 
     private final HttpStatus httpStatus;

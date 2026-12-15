@@ -85,4 +85,25 @@ public class Persona extends BaseTimeEntity {
     public void activate() {
         status = PersonaStatus.ACTIVE;
     }
+
+    /** 이름·말투 같은 값은 다른 테이블에 있어서 고쳐도 수정 시각이 안 바뀐다. 그래서 직접 바꿔야 목록에서 방금 고친 페르소나가 맨 앞에 온다. */
+    public void updateInfo(
+            String name,
+            String userCallName,
+            String relationshipDescription,
+            String personalityDescription,
+            String speechStyle,
+            String backgroundRules,
+            Instant updatedAt
+    ) {
+        personaInfo.updatePartially(
+                name, userCallName, relationshipDescription,
+                personalityDescription, speechStyle, backgroundRules);
+        markUpdated(updatedAt);
+    }
+
+    /** 나중에 기록을 확인할 수 있게 행은 남기고 지운 시각만 적는다. 조회할 때는 지운 시각이 없는 것만 가져온다. */
+    public void softDelete(Instant deletedAt) {
+        this.deletedAt = deletedAt;
+    }
 }
