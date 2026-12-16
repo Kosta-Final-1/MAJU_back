@@ -2,6 +2,7 @@ package web.mvc.maju_back.persona.analysis.domain;
 
 import jakarta.persistence.*;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import web.mvc.maju_back.member.domain.Member;
@@ -11,6 +12,7 @@ import web.mvc.maju_back.persona.domain.Persona;
 @Entity
 @Table
 @Getter
+@NoArgsConstructor
 public class KakaoAnalysisJob {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
