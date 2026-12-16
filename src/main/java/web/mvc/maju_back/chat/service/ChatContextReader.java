@@ -29,12 +29,13 @@ public class ChatContextReader {
     private static final String USER_SENDER_TYPE = "USER";
     private static final String PERSONA_SENDER_TYPE = "PERSONA";
     // 최근 대화에 넣을 발신자. SYSTEM은 제외합니다(2026-12-14 결정).
-    private static final List<String> RECENT_SENDER_TYPES = List.of(USER_SENDER_TYPE, PERSONA_SENDER_TYPE);
+    static final List<String> RECENT_SENDER_TYPES = List.of(USER_SENDER_TYPE, PERSONA_SENDER_TYPE);
     // 시작값입니다. 묶음 크기 20개의 두 배로, 아직 임베딩되지 않은 구간을 덮습니다.
     private static final int RECENT_MESSAGE_LIMIT = 40;
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final ChatSelectedContentResolver chatSelectedContentResolver;
 
     /** 소유와 질문 메시지를 확인하고, 질문 이전의 최근 대화를 읽어 값만 담아 돌려줍니다. */
     @Transactional(readOnly = true)
@@ -62,13 +63,11 @@ public class ChatContextReader {
         return chatRoom;
     }
 
-    /** 질문 이전의 최근 대화를 오래된 순서로 반환합니다. 선택 후보 반영은 select_feedback 엔티티가 생긴 뒤 추가합니다. */
+    /** 질문 이전의 최근 대화를 오래된 순서로 반환합니다. 선택된 피드백 후보가 있으면 내용만 후보로 바꿉니다. */
     private List<ChatContextMessage> findRecentMessages(Long roomId, Long beforeMessageId) {
         List<ChatMessage> newestFirst = chatMessageRepository.findRecentMessages(
                 roomId, beforeMessageId, RECENT_SENDER_TYPES, PageRequest.of(0, RECENT_MESSAGE_LIMIT));
 
-        return newestFirst.reversed().stream()
-                .map(ChatContextMessage::from)
-                .toList();
+        return chatSelectedContentResolver.resolve(newestFirst.reversed());
     }
 }
