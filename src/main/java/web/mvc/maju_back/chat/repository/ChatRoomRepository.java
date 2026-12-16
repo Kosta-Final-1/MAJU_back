@@ -59,6 +59,11 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long> {
             @Param("cursorId") Long cursorId,
             Pageable pageable);
 
-
     List<ChatRoom> findByPersonaMemberId(Long personaMemberId);
+
+    /** A-03 상세 조회. 내 방이고 방·페르소나가 삭제되지 않았으면 찾습니다. 페르소나 상태(INACTIVE 등)는 따지지 않습니다. */
+    Optional<ChatRoom> findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(
+            Long roomId, Long memberId);
+
+
 }

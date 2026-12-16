@@ -6,10 +6,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import web.mvc.maju_back.chat.domain.ChatRoom;
-import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
-import web.mvc.maju_back.chat.dto.ChatRoomCreateResponse;
-import web.mvc.maju_back.chat.dto.ChatRoomListResponse;
-import web.mvc.maju_back.chat.dto.ChatRoomSummaryResponse;
+import web.mvc.maju_back.chat.dto.*;
+import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
 import web.mvc.maju_back.chat.exception.InvalidCursorException;
 import web.mvc.maju_back.chat.exception.PersonaInactiveException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
@@ -73,6 +71,15 @@ private final ChatMessageRepository chatMessageRepository;
                 .toList();
         return new ChatRoomListResponse(items, nextCursor, hasMore);
     }
+    /** A-03 채팅방 상세 조회. 내 방이 아니거나 없거나 삭제됐으면 404. 읽음 정보가 없어 lastReadMessageId는 "0" */
+    @Transactional(readOnly = true)
+    public ChatRoomDetailResponse getRoom(Long memberId, Long roomId) {
+        ChatRoom room = chatRoomRepository
+                .findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
+                .orElseThrow(ChatRoomNotFoundException::new);
+        return ChatRoomDetailResponse.from(room, "0");
+    }
+
     // 커서 만들기: "수정시각_방번호" 형태의 글자 (정렬 기준인 수정시각과 방번호를 담습니다)
     private String encodeCursor(ChatRoom room) {
         return room.getUpdatedAt().toString() + "_" + room.getId();
