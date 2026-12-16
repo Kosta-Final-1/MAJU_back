@@ -53,6 +53,37 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             @Param("senderTypes") Collection<String> senderTypes,
             Pageable pageable);
 
+    /** M-01: 검색된 묶음 범위(start~end)의 정상 전송된 TEXT 메시지를 오래된 순서로 조회합니다. */
+    @Query("""
+              select m from ChatMessage m
+              where m.chatRoom.id = :roomId
+                and m.id between :startMessageId and :endMessageId
+                and m.status = true
+                and m.messageType = 'TEXT'
+                and m.senderType in :senderTypes
+              order by m.id asc
+              """)
+    List<ChatMessage> findMessagesInRange(
+            @Param("roomId") Long roomId,
+            @Param("startMessageId") Long startMessageId,
+            @Param("endMessageId") Long endMessageId,
+            @Param("senderTypes") Collection<String> senderTypes);
+
+    /**
+     * M-01: 원본 메시지마다 현재 선택된 피드백 후보의 내용을 조회합니다.
+     * select_feedback 엔티티가 아직 없어 직접 쓴 SQL로 읽기만 합니다. 한 원본에 선택 행이 여러 개면 가장 최근 것을 씁니다.
+     */
+    @Query(value = """
+              select distinct on (sf.message_id)
+                     sf.message_id as messageId,
+                     sfm.content as content
+              from select_feedback sf
+              join sample_feedback_message sfm on sfm.id = sf.feedback_message_id
+              where sf.message_id in (:messageIds)
+              order by sf.message_id, sf.updated_at desc, sf.id desc
+              """, nativeQuery = true)
+    List<ChatSelectedContentRow> findSelectedContents(@Param("messageIds") Collection<Long> messageIds);
+
     /** A-05 첫 페이지: 방의 메시지를 최신순으로 조회합니다. */
     List<ChatMessage> findByChatRoomIdOrderByIdDesc(Long chatRoomId, Pageable pageable);
 
