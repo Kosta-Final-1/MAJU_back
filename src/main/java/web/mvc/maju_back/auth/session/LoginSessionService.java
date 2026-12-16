@@ -5,9 +5,11 @@ import java.util.UUID;
 
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.auth.exception.InvalidSessionException;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
 
@@ -36,15 +38,29 @@ public class LoginSessionService {
         );
     }
 
+    /** 로그아웃과 같은 행을 잠그고, 잠금을 얻은 뒤 현재 세션의 상태를 확인합니다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireActiveForUpdate(UUID sessionId, Long memberId) {
+        loginSessionRepository.findForUpdate(sessionId, memberId)
+                .filter(session -> session.getRevokedAt() == null && session.getExpiresAt().isAfter(Instant.now()))
+                .orElseThrow(InvalidSessionException::new);
+    }
+
     /** 요청에 사용된 로그인 세션만 종료합니다. */
     @Transactional
     public void revoke(UUID sessionId) {
         loginSessionRepository.revoke(sessionId, Instant.now());
     }
 
-    /** 회원 탈퇴나 비밀번호 변경과 같은 트랜잭션에서 로그인 세션을 모두 폐기합니다. */
+    /** 회원 탈퇴와 같은 트랜잭션에서 로그인 세션을 모두 폐기합니다. */
     @Transactional
     public void revokeAll(Long memberId, Instant revokedAt) {
         loginSessionRepository.revokeAll(memberId, revokedAt);
+    }
+
+    /** 비밀번호 변경 요청에 사용된 세션을 제외한 로그인 세션을 폐기합니다. */
+    @Transactional
+    public void revokeOthers(Long memberId, UUID currentSessionId) {
+        loginSessionRepository.revokeOthers(memberId, currentSessionId, Instant.now());
     }
 }
