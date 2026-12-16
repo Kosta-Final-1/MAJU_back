@@ -33,4 +33,17 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             @Param("beforeMessageId") Long beforeMessageId,
             @Param("senderTypes") Collection<String> senderTypes,
             Pageable pageable);
+
+    /** A-05 첫 페이지: 방의 메시지를 최신순으로 조회합니다. */
+    List<ChatMessage> findByChatRoomIdOrderByIdDesc(Long chatRoomId, Pageable pageable);
+
+    /** A-05 다음 페이지: 기준 번호보다 이전(작은) 메시지를 최신순으로 조회합니다. */
+    List<ChatMessage> findByChatRoomIdAndIdLessThanOrderByIdDesc(Long chatRoomId, Long id, Pageable pageable);
+
+    /** 메시지가 해당 방에 속하는지 확인합니다. */
+    boolean existsByIdAndChatRoomId(Long id, Long chatRoomId);
+
+    /** 같은 방에서 같은 발신자가 같은 요청 번호로 보낸 메시지를 찾습니다. */
+    Optional<ChatMessage> findByChatRoomIdAndSenderTypeAndClientRequestId(Long chatRoomId, String senderType, String clientRequestId);
+
 }

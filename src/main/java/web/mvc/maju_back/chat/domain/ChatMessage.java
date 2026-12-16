@@ -76,4 +76,8 @@ public class ChatMessage {
         this.status = false;
         this.createdAt = Instant.now();
     }
+    /** 전송이 끝나면 성공 상태(true)로 바꿉니다. */
+    public void markSent() {
+        this.status = true;
+    }
 }

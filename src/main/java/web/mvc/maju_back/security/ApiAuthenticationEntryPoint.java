@@ -31,7 +31,7 @@ public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         jsonMapper.writeValue(
                 response.getOutputStream(),
-                ApiError.of("UNAUTHORIZED", "유효한 Access Token이 필요합니다.")
+                ApiError.unauthorized()
         );
     }
 }
