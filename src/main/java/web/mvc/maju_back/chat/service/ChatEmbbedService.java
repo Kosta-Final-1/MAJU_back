@@ -35,12 +35,14 @@ public class ChatEmbbedService {
     private final ChatEmbbedWriter chatEmbbedWriter;
 
     /**
-     * 방의 아직 묶지 않은 완료 대화를 최대 10묶음까지 벡터로 만들어 저장합니다.
+     * 방의 아직 묶지 않은 대화(지워진 중간 묶음 자리 먼저)를 최대 10묶음까지 벡터로 만들어 저장합니다.
      * 임베딩 실패는 EmbeddingFailedException으로 그대로 던지며, 그때는 아무것도 저장하지 않습니다.
      */
     public ChatEmbbedBatchResult embedPendingChunks(Long roomId) {
         ChatChunkSource source = chatChunkReader.readPendingMessages(roomId);
-        List<ChatChunk> chunks = limit(chatChunkBuilder.build(source.messages()));
+        List<ChatChunk> chunks = limit(source.closedRange()
+                ? chatChunkBuilder.buildClosed(source.messages())
+                : chatChunkBuilder.build(source.messages()));
         if (chunks.isEmpty()) {
             return ChatEmbbedBatchResult.skipped(roomId, ChatEmbbedSaveStatus.NOTHING_TO_SAVE);
         }

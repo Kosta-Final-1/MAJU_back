@@ -30,16 +30,32 @@ public class ChatChunkBuilder {
      * 입력은 USER·PERSONA 메시지만, 메시지 ID 오름차순이어야 합니다.
      */
     public List<ChatChunk> build(List<ChatChunkMessage> messagesOldestFirst) {
+        return build(messagesOldestFirst, false);
+    }
+
+    /**
+     * 뒤에 이미 저장된 묶음이 있는 빈 구간용입니다. 더 쌓일 메시지가 없으므로
+     * 20개 단위로 자른 뒤 남는 끝부분도, 응답이 없는 마지막 질문까지 포함해 마지막 묶음으로 만듭니다.
+     */
+    public List<ChatChunk> buildClosed(List<ChatChunkMessage> messagesOldestFirst) {
+        return build(messagesOldestFirst, true);
+    }
+
+    // 턴을 모아 20개 이상이면 자른다. closed면 남은 끝부분도 묶음으로 만든다.
+    private List<ChatChunk> build(List<ChatChunkMessage> messagesOldestFirst, boolean closed) {
         validate(messagesOldestFirst);
 
         List<ChatChunk> chunks = new ArrayList<>();
         List<ChatChunkMessage> current = new ArrayList<>();
-        for (List<ChatChunkMessage> turn : splitIntoCompletedTurns(messagesOldestFirst)) {
+        for (List<ChatChunkMessage> turn : splitIntoTurns(messagesOldestFirst, closed)) {
             current.addAll(turn);
             if (current.size() >= CHUNK_MESSAGE_SIZE) {
                 chunks.add(toChunk(current));
                 current = new ArrayList<>();
             }
+        }
+        if (closed && !current.isEmpty()) {
+            chunks.add(toChunk(current));
         }
         return chunks;
     }
@@ -58,8 +74,8 @@ public class ChatChunkBuilder {
         }
     }
 
-    // USER 메시지마다 새 턴을 시작한다. 마지막 턴은 PERSONA 응답이 붙은 경우에만 완료로 보고 포함한다.
-    private List<List<ChatChunkMessage>> splitIntoCompletedTurns(List<ChatChunkMessage> messages) {
+    // USER 메시지마다 새 턴을 시작한다. 마지막 턴은 PERSONA 응답이 붙었거나 closed인 경우에만 포함한다.
+    private List<List<ChatChunkMessage>> splitIntoTurns(List<ChatChunkMessage> messages, boolean closed) {
         List<List<ChatChunkMessage>> turns = new ArrayList<>();
         List<ChatChunkMessage> current = new ArrayList<>();
         for (ChatChunkMessage message : messages) {
@@ -69,7 +85,7 @@ public class ChatChunkBuilder {
             }
             current.add(message);
         }
-        if (current.stream().anyMatch(this::isPersona)) {
+        if (!current.isEmpty() && (closed || current.stream().anyMatch(this::isPersona))) {
             turns.add(current);
         }
         return turns;
