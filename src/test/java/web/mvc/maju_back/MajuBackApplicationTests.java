@@ -62,18 +62,17 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.persistence.EntityManager;
 import tools.jackson.databind.json.JsonMapper;
+import web.mvc.maju_back.auth.exception.InvalidSessionException;
+import web.mvc.maju_back.auth.session.LoginSessionService;
 import web.mvc.maju_back.image.repository.ImageRepository;
 import web.mvc.maju_back.image.storage.LocalImageStorage;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
-import web.mvc.maju_back.member.dto.MemberPasswordChangeRequest;
 
 import web.mvc.maju_back.member.repository.MemberRepository;
-import web.mvc.maju_back.member.service.MemberService;
 import web.mvc.maju_back.security.JwtTokenService;
 import web.mvc.maju_back.security.MemberUserDetailsService;
 
@@ -109,7 +108,7 @@ class MajuBackApplicationTests {
     private MemberRepository memberRepository;
 
     @Autowired
-    private MemberService memberService;
+    private LoginSessionService loginSessionService;
 
     @Autowired
     private MemberUserDetailsService memberUserDetailsService;
@@ -473,8 +472,10 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.accessToken").isString());
     }
 
-    @Test
-    void passwordChangeRejectsSessionRevokedAfterAuthentication() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void passwordChangeReturnsApiErrorWhenAuthorizationIsLostAfterAuthentication(boolean revokeSession)
+            throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         String email = "password-logout@example.com";
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
@@ -488,14 +489,32 @@ class MajuBackApplicationTests {
         UUID sessionId = UUID.fromString(authenticatedJwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM));
         String originalHash = memberRepository.findById(memberId).orElseThrow().getPasswordHash();
 
-        mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isNoContent());
         entityManager.clear();
 
-        var failure = assertThrows(ResponseStatusException.class, () -> memberService.changePassword(
-                memberId, sessionId, new MemberPasswordChangeRequest("1234", "abc5678")
-        ));
-        assertEquals(401, failure.getStatusCode().value());
+        var mvcWithAuthorizationChange = MockMvcBuilders.webAppContextSetup(webContext)
+                .addFilters(securityFilterChain, (request, response, chain) -> {
+                    if (revokeSession) {
+                        loginSessionService.revoke(sessionId);
+                    } else {
+                        jdbcTemplate.update("UPDATE public.members SET status = ? WHERE id = ?",
+                                MemberStatus.DRAWN.name(), memberId);
+                    }
+                    chain.doFilter(request, response);
+                })
+                .build();
+
+        mvcWithAuthorizationChange.perform(patch("/api/members/me/password")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword":"1234","newPassword":"abc5678"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").value("유효한 Access Token이 필요합니다."))
+                .andExpect(jsonPath("$.date").value(endsWith("+09:00")))
+                .andExpect(result -> assertTrue(result.getResolvedException() instanceof InvalidSessionException));
         assertEquals(originalHash, memberRepository.findById(memberId).orElseThrow().getPasswordHash());
     }
 

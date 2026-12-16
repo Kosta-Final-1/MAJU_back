@@ -4,14 +4,13 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.auth.exception.InvalidSessionException;
 import web.mvc.maju_back.auth.session.LoginSessionService;
 import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.dto.MemberPasswordChangeRequest;
@@ -49,7 +48,7 @@ public class MemberService {
     @Transactional
     public void changePassword(Long memberId, UUID currentSessionId, MemberPasswordChangeRequest request) {
         var member = memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+                .orElseThrow(InvalidSessionException::new);
         if (!passwordEncoder.matches(request.currentPassword(), member.getPasswordHash())) {
             throw new BadCredentialsException("Incorrect current password");
         }

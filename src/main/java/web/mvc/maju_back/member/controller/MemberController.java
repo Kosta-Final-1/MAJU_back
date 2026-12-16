@@ -5,11 +5,9 @@ import java.util.UUID;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,7 +16,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.member.dto.MemberPasswordChangeRequest;
 import web.mvc.maju_back.member.dto.MemberResponse;
 import web.mvc.maju_back.member.dto.MemberUpdateRequest;
@@ -56,12 +53,6 @@ public class MemberController {
         UUID sessionId = UUID.fromString(jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM));
         memberService.changePassword(Long.valueOf(jwt.getSubject()), sessionId, request);
         return ResponseEntity.noContent().build();
-    }
-
-    @ExceptionHandler(BadCredentialsException.class)
-    public ResponseEntity<ApiError> handleIncorrectCurrentPassword() {
-        return ResponseEntity.badRequest()
-                .body(ApiError.of("INVALID_CURRENT_PASSWORD", "현재 비밀번호를 확인해 주세요."));
     }
 
     /** 인증된 토큰의 회원 ID로 본인 계정을 탈퇴합니다. */

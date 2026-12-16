@@ -4,13 +4,12 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.auth.exception.InvalidSessionException;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
 
@@ -44,7 +43,7 @@ public class LoginSessionService {
     public void requireActiveForUpdate(UUID sessionId, Long memberId) {
         loginSessionRepository.findForUpdate(sessionId, memberId)
                 .filter(session -> session.getRevokedAt() == null && session.getExpiresAt().isAfter(Instant.now()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+                .orElseThrow(InvalidSessionException::new);
     }
 
     /** 요청에 사용된 로그인 세션만 종료합니다. */
