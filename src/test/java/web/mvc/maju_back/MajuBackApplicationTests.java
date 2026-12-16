@@ -373,13 +373,25 @@ class MajuBackApplicationTests {
     }
 
     @Test
-    void memberCanUpdateNickname() throws Exception {
+    void memberCanUpdateNicknameAndBirthday() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
                         {"email":"update@example.com","password":"1234","nickname":"Before"}
                         """))
                 .andExpect(status().isCreated());
         String authorization = "Bearer " + loginForSessionTest(mvc, "update@example.com");
+
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.birthday").value(org.hamcrest.Matchers.nullValue()));
+
+        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"birthday":"2000-02-29"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("Before"))
+                .andExpect(jsonPath("$.birthday").value("2000-02-29"));
 
         mvc.perform(patch("/api/members/me").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nickname\":\"After\"}"))
@@ -389,11 +401,13 @@ class MajuBackApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"After\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("After"))
+                .andExpect(jsonPath("$.birthday").value("2000-02-29"))
                 .andExpect(jsonPath("$.timezone").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.updatedAt").value(endsWith("+09:00")));
 
         for (String invalidBody : List.of(
                 "{}", "{\"nickname\":null}", "{\"nickname\":1234}", "{\"nickname\":\"a\"}",
+                "{\"birthday\":null}", "{\"birthday\":\"2999-01-01\"}", "{\"birthday\":\"2001-02-29\"}",
                 "{\"timezone\":\"Asia/Seoul\"}", "{\"nickname\":\"Oops\",\"role\":\"ADMIN\"}",
                 "{\"nickname\":\"Oops\",\"currentPassword\":\"1234\",\"newPassword\":\"abc5678\"}"
         )) {
@@ -403,10 +417,18 @@ class MajuBackApplicationTests {
                     .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         }
 
+        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"nickname":"After","birthday":"2000-03-01"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.birthday").value("2000-03-01"));
+
         entityManager.clear();
         mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nickname").value("After"))
+                .andExpect(jsonPath("$.birthday").value("2000-03-01"))
                 .andExpect(jsonPath("$.email").value("update@example.com"))
                 .andExpect(jsonPath("$.role").value("USER"));
     }
