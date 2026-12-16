@@ -18,10 +18,10 @@ public class SpringAiKakaoAnalysisClient implements KakaoAnalysisClient {
 
    private final ChatClient chatClient;
 
-    @Value("${app.ai.prompt.base-path}kakao-analysis/system.md")
+    @Value("classpath:prompts/kakao-analysis/system.md")
     private Resource systemPrompt;
 
-    @Value("${app.ai.prompt.base-path}kakao-analysis/user.md")
+    @Value("classpath:prompts/kakao-analysis/user.md")
     private Resource userPrompt;
 
     @Override
