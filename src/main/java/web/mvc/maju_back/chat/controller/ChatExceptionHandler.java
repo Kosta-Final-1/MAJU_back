@@ -3,6 +3,7 @@ package web.mvc.maju_back.chat.controller;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -15,7 +16,7 @@ import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 @RestControllerAdvice(basePackages = "web.mvc.maju_back.chat")
 public class ChatExceptionHandler {
 
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class})
     public ResponseEntity<ApiError> handleInvalidRequest() {
         return toErrorResponse(ChatErrorCode.INVALID_REQUEST);
     }

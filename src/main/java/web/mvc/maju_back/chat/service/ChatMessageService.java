@@ -22,6 +22,7 @@ import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -103,12 +104,19 @@ public class ChatMessageService {
      * A-06 입력 검사. 잘못되면 예외를 던집니다.
      */
     private void validateSendRequest(ChatMessageSendRequest request) {
+        if (request == null) {
+            throw new InvalidMessageRequestException("요청 본문이 필요합니다.");
+        }
+
         // 1) clientRequestId는 UUID 모양이어야 합니다.
         if (request.clientRequestId() == null) {
             throw new InvalidMessageRequestException("clientRequestId가 필요합니다.");
         }
         try {
-            UUID.fromString(request.clientRequestId());
+            UUID parsed = UUID.fromString(request.clientRequestId());
+            if (!parsed.toString().equalsIgnoreCase(request.clientRequestId())) {
+                throw new InvalidMessageRequestException("clientRequestId는 UUID 형식이어야 합니다.");
+            }
         } catch (IllegalArgumentException e) {
             throw new InvalidMessageRequestException("clientRequestId는 UUID 형식이어야 합니다.");
         }
@@ -128,6 +136,7 @@ public class ChatMessageService {
         if (request.content().length() > 4000) {
             throw new InvalidMessageRequestException("content는 4000자 이하여야 합니다.");
         }
+
     }
 
     /**
@@ -159,7 +168,7 @@ public class ChatMessageService {
             }
             // 같은 내용이면 이미 처리한 결과를 그대로 돌려줍니다.
             ChatMessage oldReply = chatMessageRepository
-                    .findFirstByChatRoomIdAndSenderTypeAndIdGreaterThanOrderByIdAsc(roomId, "PERSONA", old.getId())
+                    .findByChatRoomIdAndSenderTypeAndClientRequestId(roomId, "PERSONA", replyRequestId(old.getClientRequestId()))
                     .orElse(null);
             return new ChatMessageSendResponse(
                     ChatLastMessageResponse.from(old),
@@ -185,7 +194,7 @@ public class ChatMessageService {
                 .senderType("PERSONA")
                 .messageType("TEXT")
                 .content(replyText)
-                .clientRequestId(UUID.randomUUID().toString())
+                .clientRequestId(replyRequestId(request.clientRequestId()))
                 .build();
         ChatMessage savedReply = chatMessageRepository.save(assistantMessage);
 
@@ -196,6 +205,10 @@ public class ChatMessageService {
         return new ChatMessageSendResponse(
                 ChatLastMessageResponse.from(saved),
                 ChatLastMessageResponse.from(savedReply));
+    }
+    /** 사용자 요청 번호에서 답변 메시지의 요청 번호를 항상 같은 값으로 계산합니다. */
+    private String replyRequestId(String userRequestId) {
+        return UUID.nameUUIDFromBytes(("reply:" + userRequestId).getBytes(StandardCharsets.UTF_8)).toString();
     }
 }
 
