@@ -42,4 +42,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     /** 메시지가 해당 방에 속하는지 확인합니다. */
     boolean existsByIdAndChatRoomId(Long id, Long chatRoomId);
+
+    /** 같은 방에서 같은 발신자가 같은 요청 번호로 보낸 메시지를 찾습니다. */
+    Optional<ChatMessage> findByChatRoomIdAndSenderTypeAndClientRequestId(Long chatRoomId, String senderType, String clientRequestId);
+
+    /** 같은 방에서 기준 번호 다음에 온 첫 페르소나 메시지를 찾습니다. */
+    Optional<ChatMessage> findFirstByChatRoomIdAndSenderTypeAndIdGreaterThanOrderByIdAsc(
+            Long chatRoomId, String senderType, Long id);
 }

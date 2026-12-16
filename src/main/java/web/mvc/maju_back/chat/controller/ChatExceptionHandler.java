@@ -62,4 +62,24 @@ public class ChatExceptionHandler {
         return toErrorResponse(ChatErrorCode.INVALID_MESSAGE_POSITION);
     }
 
+    @ExceptionHandler(UnsupportedMessageTypeException.class)
+    public ResponseEntity<ApiError> handleUnsupportedMessageType() {
+        return toErrorResponse(ChatErrorCode.UNSUPPORTED_MESSAGE_TYPE);
+    }
+
+    @ExceptionHandler(InvalidMessageRequestException.class)
+    public ResponseEntity<ApiError> handleInvalidMessageRequest() {
+        return toErrorResponse(ChatErrorCode.INVALID_REQUEST);
+    }
+
+    @ExceptionHandler(ChatRoomInactiveException.class)
+    public ResponseEntity<ApiError> handleChatRoomInactive() {
+        return toErrorResponse(ChatErrorCode.CHAT_ROOM_INACTIVE);
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<ApiError> handleIdempotencyConflict() {
+        return toErrorResponse(ChatErrorCode.IDEMPOTENCY_CONFLICT);
+    }
+
 }
