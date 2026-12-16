@@ -5,10 +5,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.Mapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import web.mvc.maju_back.chat.dto.ChatMessageListResponse;
+import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
+import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
 import web.mvc.maju_back.chat.service.ChatMessageService;
 
 @RestController
@@ -29,5 +34,17 @@ public class ChatMessageController {
     ) {
         return ResponseEntity.ok(chatMessageService.getMessages(Long.valueOf(jwt.getSubject()), roomId, beforeMessageId, cursor, size));
     }
+    /** A-06 메시지 전송. 회원 ID는 토큰에서 꺼냅니다. */
+    @PostMapping("/api/chat-rooms/{roomId}/messages")
+    public ResponseEntity<ChatMessageSendResponse> sendMessage(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("roomId") Long roomId,
+            @RequestBody ChatMessageSendRequest request
+    ) {
+        ChatMessageSendResponse response =
+                chatMessageService.sendMessage(Long.valueOf(jwt.getSubject()), roomId, request);
+        return ResponseEntity.status(201).body(response);
+    }
+
 }
 

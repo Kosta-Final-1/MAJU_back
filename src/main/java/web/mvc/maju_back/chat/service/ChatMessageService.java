@@ -6,23 +6,35 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import web.mvc.maju_back.chat.domain.ChatMessage;
+import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageListResponse;
+import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
+import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
+import web.mvc.maju_back.chat.exception.ChatRoomInactiveException;
 import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
+import web.mvc.maju_back.chat.exception.IdempotencyConflictException;
 import web.mvc.maju_back.chat.exception.InvalidCursorException;
 import web.mvc.maju_back.chat.exception.InvalidMessagePositionException;
+import web.mvc.maju_back.chat.exception.InvalidMessageRequestException;
+import web.mvc.maju_back.chat.exception.UnsupportedMessageTypeException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
+import web.mvc.maju_back.persona.domain.PersonaStatus;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class ChatMessageService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final ChatReplyGenerator chatReplyGenerator;
 
     /**
      * A-05 대화 내역 조회
@@ -87,6 +99,118 @@ public class ChatMessageService {
 
         return new ChatMessageListResponse(items, nextCursor, hasMore);
     }
+
+    /**
+     * A-06 입력 검사. 잘못되면 예외를 던집니다.
+     */
+    private void validateSendRequest(ChatMessageSendRequest request) {
+        if (request == null) {
+            throw new InvalidMessageRequestException("요청 본문이 필요합니다.");
+        }
+
+        // 1) clientRequestId는 UUID 모양이어야 합니다.
+        if (request.clientRequestId() == null) {
+            throw new InvalidMessageRequestException("clientRequestId가 필요합니다.");
+        }
+        try {
+            UUID parsed = UUID.fromString(request.clientRequestId());
+            if (!parsed.toString().equalsIgnoreCase(request.clientRequestId())) {
+                throw new InvalidMessageRequestException("clientRequestId는 UUID 형식이어야 합니다.");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new InvalidMessageRequestException("clientRequestId는 UUID 형식이어야 합니다.");
+        }
+
+        // 2) messageType은 TEXT만 허용합니다.
+        if (request.messageType() == null) {
+            throw new InvalidMessageRequestException("messageType이 필요합니다.");
+        }
+        if (!"TEXT".equals(request.messageType())) {
+            throw new UnsupportedMessageTypeException("TEXT만 보낼 수 있습니다.");
+        }
+
+        // 3) content는 공백만 있으면 안 되고 4000자를 넘으면 안 됩니다.
+        if (request.content() == null || request.content().isBlank()) {
+            throw new InvalidMessageRequestException("content가 필요합니다.");
+        }
+        if (request.content().length() > 4000) {
+            throw new InvalidMessageRequestException("content는 4000자 이하여야 합니다.");
+        }
+
+    }
+
+    /**
+     * A-06 메시지 전송. 지금은 입력 검사와 사용자 메시지 저장까지만 합니다.
+     */
+    @Transactional
+    public ChatMessageSendResponse sendMessage(Long memberId, Long roomId, ChatMessageSendRequest request) {
+        // 1) 입력 검사
+        validateSendRequest(request);
+
+        // 2) 내 방인지 확인합니다. 없으면 404
+        ChatRoom room = chatRoomRepository
+                .findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
+                .orElseThrow(ChatRoomNotFoundException::new);
+
+        // 3) 방과 페르소나가 활성인지 확인합니다. 아니면 409
+        if (!"ACTIVE".equals(room.getStatus()) || room.getPersona().getStatus() != PersonaStatus.ACTIVE) {
+            throw new ChatRoomInactiveException("사용할 수 없는 채팅방입니다.");
+        }
+
+        // 3-2) 같은 요청 번호로 이미 보낸 메시지가 있는지 확인합니다.
+        Optional<ChatMessage> existing = chatMessageRepository
+                .findByChatRoomIdAndSenderTypeAndClientRequestId(roomId, "USER", request.clientRequestId());
+        if (existing.isPresent()) {
+            ChatMessage old = existing.get();
+            // 내용이 다르면 번호표를 잘못 쓴 것이므로 409
+            if (!request.content().equals(old.getContent())) {
+                throw new IdempotencyConflictException("같은 요청 번호로 다른 내용이 전송되었습니다.");
+            }
+            // 같은 내용이면 이미 처리한 결과를 그대로 돌려줍니다.
+            ChatMessage oldReply = chatMessageRepository
+                    .findByChatRoomIdAndSenderTypeAndClientRequestId(roomId, "PERSONA", replyRequestId(old.getClientRequestId()))
+                    .orElse(null);
+            return new ChatMessageSendResponse(
+                    ChatLastMessageResponse.from(old),
+                    oldReply == null ? null : ChatLastMessageResponse.from(oldReply));
+        }
+
+        // 4) 사용자 메시지를 저장합니다.
+        ChatMessage userMessage = ChatMessage.builder()
+                .chatRoom(room)
+                .senderType("USER")
+                .messageType(request.messageType())
+                .content(request.content())
+                .clientRequestId(request.clientRequestId())
+                .build();
+        ChatMessage saved = chatMessageRepository.save(userMessage);
+
+        // 5) 페르소나의 답변 글을 만듭니다.
+        String replyText = chatReplyGenerator.generate(room, request.content());
+
+        // 6) 페르소나 답변을 저장합니다. 요청 번호는 서버가 따로 만든 UUID를 씁니다.
+        ChatMessage assistantMessage = ChatMessage.builder()
+                .chatRoom(room)
+                .senderType("PERSONA")
+                .messageType("TEXT")
+                .content(replyText)
+                .clientRequestId(replyRequestId(request.clientRequestId()))
+                .build();
+        ChatMessage savedReply = chatMessageRepository.save(assistantMessage);
+
+        // 7) 둘 다 성공했으니 성공 도장을 찍습니다.
+        saved.markSent();
+        savedReply.markSent();
+
+        return new ChatMessageSendResponse(
+                ChatLastMessageResponse.from(saved),
+                ChatLastMessageResponse.from(savedReply));
+    }
+    /** 사용자 요청 번호에서 답변 메시지의 요청 번호를 항상 같은 값으로 계산합니다. */
+    private String replyRequestId(String userRequestId) {
+        return UUID.nameUUIDFromBytes(("reply:" + userRequestId).getBytes(StandardCharsets.UTF_8)).toString();
+    }
 }
+
 
 

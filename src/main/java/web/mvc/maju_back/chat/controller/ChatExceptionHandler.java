@@ -3,6 +3,7 @@ package web.mvc.maju_back.chat.controller;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -15,7 +16,7 @@ import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 @RestControllerAdvice(basePackages = "web.mvc.maju_back.chat")
 public class ChatExceptionHandler {
 
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class})
     public ResponseEntity<ApiError> handleInvalidRequest() {
         return toErrorResponse(ChatErrorCode.INVALID_REQUEST);
     }
@@ -60,6 +61,26 @@ public class ChatExceptionHandler {
     @ExceptionHandler(InvalidMessagePositionException.class)
     public ResponseEntity<ApiError> handleInvalidMessagePosition() {
         return toErrorResponse(ChatErrorCode.INVALID_MESSAGE_POSITION);
+    }
+
+    @ExceptionHandler(UnsupportedMessageTypeException.class)
+    public ResponseEntity<ApiError> handleUnsupportedMessageType() {
+        return toErrorResponse(ChatErrorCode.UNSUPPORTED_MESSAGE_TYPE);
+    }
+
+    @ExceptionHandler(InvalidMessageRequestException.class)
+    public ResponseEntity<ApiError> handleInvalidMessageRequest() {
+        return toErrorResponse(ChatErrorCode.INVALID_REQUEST);
+    }
+
+    @ExceptionHandler(ChatRoomInactiveException.class)
+    public ResponseEntity<ApiError> handleChatRoomInactive() {
+        return toErrorResponse(ChatErrorCode.CHAT_ROOM_INACTIVE);
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<ApiError> handleIdempotencyConflict() {
+        return toErrorResponse(ChatErrorCode.IDEMPOTENCY_CONFLICT);
     }
 
 }
