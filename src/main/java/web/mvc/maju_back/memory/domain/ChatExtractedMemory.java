@@ -9,7 +9,7 @@ import web.mvc.maju_back.persona.domain.Persona;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class ChatMemory {
+public class ChatExtractedMemory {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -29,12 +29,12 @@ public class ChatMemory {
     //@JoinColumn(name = "chat_message_id")
 
     //생성자
-    private ChatMemory(Persona persona, MemoryInfo memoryInfo) {
+    private ChatExtractedMemory(Persona persona, MemoryInfo memoryInfo) {
         this.persona = persona;
         this.memoryInfo = memoryInfo;
     }
 
-    public static ChatMemory create(Persona persona, MemoryInfo memoryInfo) {
-        return new ChatMemory(persona, memoryInfo);
+    public static ChatExtractedMemory create(Persona persona, MemoryInfo memoryInfo) {
+        return new ChatExtractedMemory(persona, memoryInfo);
     }
 }
