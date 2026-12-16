@@ -10,8 +10,6 @@ import org.springframework.web.multipart.MultipartFile;
 import web.mvc.maju_back.persona.analysis.dto.SpeakerListResponse;
 import web.mvc.maju_back.persona.analysis.service.KakaoSpeakerService;
 
-import java.awt.*;
-
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/personas/{personaId}/analysis-jobs")
