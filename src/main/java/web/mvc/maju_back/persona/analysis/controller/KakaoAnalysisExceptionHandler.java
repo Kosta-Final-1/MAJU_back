@@ -39,6 +39,36 @@ public class KakaoAnalysisExceptionHandler{
         return toErrorResponse(KakaoAnalysisErrorCode.NO_MESSAGES);
     }
 
+    //타인 정보 이용에 동의하지 않았을때
+    @ExceptionHandler(ConsentRequiredException.class)
+    public ResponseEntity<ApiError> handleConsentRequired() {
+        return toErrorResponse(KakaoAnalysisErrorCode.CONSENT_REQUIRED);
+    }
+
+    //같은 페르소나에 진행 중인 분석이 있는데 또 요청했을때
+    @ExceptionHandler(AnalysisInProgressException.class)
+    public ResponseEntity<ApiError> handleInProgress() {
+        return toErrorResponse(KakaoAnalysisErrorCode.ANALYSIS_IN_PROGRESS);
+    }
+
+    //화자에 대한 메시지가 아예 없을때
+    @ExceptionHandler(SpeakerNotFoundException.class)
+    public ResponseEntity<ApiError> handleSpeakerNotFound() {
+        return toErrorResponse(KakaoAnalysisErrorCode.SPEAKER_NOT_FOUND);
+    }
+
+    //화자읨 메시지가 10개 미만일때
+    @ExceptionHandler(NotEnoughMessageException.class)
+    public ResponseEntity<ApiError> handleNotEnoughMessages() {
+        return toErrorResponse(KakaoAnalysisErrorCode.NOT_ENOUGH_MESSAGE);
+    }
+
+    //분석 스레드와 대기 큐가 모두 찼을때
+    @ExceptionHandler(AnalysisBusyException.class)
+    public ResponseEntity<ApiError> handleBusy() {
+        return toErrorResponse(KakaoAnalysisErrorCode.ANALYSIS_BUSY);
+    }
+
     //===================헬퍼 메서드=================//
     private ResponseEntity<ApiError> toErrorResponse(KakaoAnalysisErrorCode errorCode) {
         return ResponseEntity.status(errorCode.getHttpStatus())
