@@ -4,8 +4,11 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.member.repository.MemberRepository;
@@ -34,6 +37,14 @@ public class LoginSessionService {
         return loginSessionRepository.existsByIdAndMemberIdAndRevokedAtIsNullAndExpiresAtAfter(
                 sessionId, memberId, Instant.now()
         );
+    }
+
+    /** 로그아웃과 같은 행을 잠그고, 잠금을 얻은 뒤 현재 세션의 상태를 확인합니다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireActiveForUpdate(UUID sessionId, Long memberId) {
+        loginSessionRepository.findForUpdate(sessionId, memberId)
+                .filter(session -> session.getRevokedAt() == null && session.getExpiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
 
     /** 요청에 사용된 로그인 세션만 종료합니다. */

@@ -4,14 +4,17 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.auth.session.LoginSessionService;
 import web.mvc.maju_back.member.domain.MemberStatus;
+import web.mvc.maju_back.member.dto.MemberPasswordChangeRequest;
 import web.mvc.maju_back.member.dto.MemberResponse;
 import web.mvc.maju_back.member.dto.MemberUpdateRequest;
 import web.mvc.maju_back.member.repository.MemberRepository;
@@ -33,23 +36,27 @@ public class MemberService {
 
     /** 수정 내용을 DB에 반영한 뒤 감사 필드까지 포함한 최신 회원 정보를 반환합니다. */
     @Transactional
-    public Optional<MemberResponse> updateMe(Long memberId, UUID currentSessionId, MemberUpdateRequest request) {
+    public Optional<MemberResponse> updateMe(Long memberId, MemberUpdateRequest request) {
         return memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .map(member -> {
-                    if (request.newPassword() != null) {
-                        if (!passwordEncoder.matches(request.currentPassword(), member.getPasswordHash())) {
-                            throw new BadCredentialsException("Incorrect current password");
-                        }
-                        member.updatePasswordHash(passwordEncoder.encode(request.newPassword()));
-                        loginSessionService.revokeOthers(memberId, currentSessionId);
-                    }
-                    if (request.nickname() != null) {
-                        member.updateNickname(request.nickname());
-                    }
+                    member.updateNickname(request.nickname());
                     // 응답에 자동 갱신된 updatedAt을 담기 위해 먼저 반영합니다.
                     memberRepository.flush();
                     return MemberResponse.from(member);
                 });
+    }
+
+    @Transactional
+    public void changePassword(Long memberId, UUID currentSessionId, MemberPasswordChangeRequest request) {
+        var member = memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        if (!passwordEncoder.matches(request.currentPassword(), member.getPasswordHash())) {
+            throw new BadCredentialsException("Incorrect current password");
+        }
+        String newPasswordHash = passwordEncoder.encode(request.newPassword());
+        loginSessionService.requireActiveForUpdate(currentSessionId, memberId);
+        member.updatePasswordHash(newPasswordHash);
+        loginSessionService.revokeOthers(memberId, currentSessionId);
     }
 
     /** 회원을 소프트 삭제하고 해당 계정의 모든 로그인 세션을 종료합니다. */

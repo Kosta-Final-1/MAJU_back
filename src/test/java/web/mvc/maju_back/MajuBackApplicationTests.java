@@ -62,6 +62,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.persistence.EntityManager;
 import tools.jackson.databind.json.JsonMapper;
@@ -69,8 +70,10 @@ import web.mvc.maju_back.image.repository.ImageRepository;
 import web.mvc.maju_back.image.storage.LocalImageStorage;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
+import web.mvc.maju_back.member.dto.MemberPasswordChangeRequest;
 
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.member.service.MemberService;
 import web.mvc.maju_back.security.JwtTokenService;
 import web.mvc.maju_back.security.MemberUserDetailsService;
 
@@ -104,6 +107,9 @@ class MajuBackApplicationTests {
 
     @Autowired
     private MemberRepository memberRepository;
+
+    @Autowired
+    private MemberService memberService;
 
     @Autowired
     private MemberUserDetailsService memberUserDetailsService;
@@ -389,7 +395,8 @@ class MajuBackApplicationTests {
 
         for (String invalidBody : List.of(
                 "{}", "{\"nickname\":null}", "{\"nickname\":1234}", "{\"nickname\":\"a\"}",
-                "{\"timezone\":\"Asia/Seoul\"}", "{\"nickname\":\"Oops\",\"role\":\"ADMIN\"}"
+                "{\"timezone\":\"Asia/Seoul\"}", "{\"nickname\":\"Oops\",\"role\":\"ADMIN\"}",
+                "{\"nickname\":\"Oops\",\"currentPassword\":\"1234\",\"newPassword\":\"abc5678\"}"
         )) {
             mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
                             .contentType(MediaType.APPLICATION_JSON).content(invalidBody))
@@ -427,28 +434,26 @@ class MajuBackApplicationTests {
         String authorization = "Bearer " + loginForSessionTest(mvc, "password@example.com");
         String otherAuthorization = "Bearer " + loginForSessionTest(mvc, "password@example.com");
 
-        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+        mvc.perform(patch("/api/members/me/password").header(HttpHeaders.AUTHORIZATION, authorization)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"newPassword":"abc5678"}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
-        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+        mvc.perform(patch("/api/members/me/password").header(HttpHeaders.AUTHORIZATION, authorization)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"nickname":"Ignored","currentPassword":"wrong","newPassword":"abc5678"}
+                                {"currentPassword":"wrong","newPassword":"abc5678"}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_CURRENT_PASSWORD"));
-        mvc.perform(patch("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization)
+        mvc.perform(patch("/api/members/me/password").header(HttpHeaders.AUTHORIZATION, authorization)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"currentPassword":"1234","newPassword":"abc5678"}
                                 """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.nickname").value("Before"))
-                .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath());
+                .andExpect(status().isNoContent());
 
         mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isOk())
@@ -466,6 +471,32 @@ class MajuBackApplicationTests {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isString());
+    }
+
+    @Test
+    void passwordChangeRejectsSessionRevokedAfterAuthentication() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        String email = "password-logout@example.com";
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"password-logout@example.com","password":"1234","nickname":"Member"}
+                                """))
+                .andExpect(status().isCreated());
+        String token = loginForSessionTest(mvc, email);
+        var authenticatedJwt = jwtDecoder.decode(token);
+        Long memberId = Long.valueOf(authenticatedJwt.getSubject());
+        UUID sessionId = UUID.fromString(authenticatedJwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM));
+        String originalHash = memberRepository.findById(memberId).orElseThrow().getPasswordHash();
+
+        mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNoContent());
+        entityManager.clear();
+
+        var failure = assertThrows(ResponseStatusException.class, () -> memberService.changePassword(
+                memberId, sessionId, new MemberPasswordChangeRequest("1234", "abc5678")
+        ));
+        assertEquals(401, failure.getStatusCode().value());
+        assertEquals(originalHash, memberRepository.findById(memberId).orElseThrow().getPasswordHash());
     }
 
     @Test

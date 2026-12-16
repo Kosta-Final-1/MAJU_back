@@ -1,9 +1,12 @@
 package web.mvc.maju_back.auth.session;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,6 +14,10 @@ import org.springframework.data.repository.query.Param;
 public interface LoginSessionRepository extends JpaRepository<LoginSession, UUID> {
 
     boolean existsByIdAndMemberIdAndRevokedAtIsNullAndExpiresAtAfter(UUID id, Long memberId, Instant now);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT session FROM LoginSession session WHERE session.id = :id AND session.memberId = :memberId")
+    Optional<LoginSession> findForUpdate(@Param("id") UUID id, @Param("memberId") Long memberId);
 
     @Modifying
     @Query("""

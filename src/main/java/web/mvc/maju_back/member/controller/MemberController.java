@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.common.api.ApiError;
+import web.mvc.maju_back.member.dto.MemberPasswordChangeRequest;
 import web.mvc.maju_back.member.dto.MemberResponse;
 import web.mvc.maju_back.member.dto.MemberUpdateRequest;
 import web.mvc.maju_back.member.service.MemberService;
@@ -37,14 +38,24 @@ public class MemberController {
         return profileResponse(memberService.getMe(Long.valueOf(jwt.getSubject())));
     }
 
-    /** 인증된 회원의 닉네임이나 비밀번호를 수정합니다. */
+    /** 인증된 회원의 닉네임을 수정합니다. */
     @PatchMapping("/me")
     public ResponseEntity<MemberResponse> updateMe(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody MemberUpdateRequest request
     ) {
+        return profileResponse(memberService.updateMe(Long.valueOf(jwt.getSubject()), request));
+    }
+
+    /** 비밀번호 변경을 확정하고 현재 세션을 제외한 다른 세션을 폐기합니다. */
+    @PatchMapping("/me/password")
+    public ResponseEntity<Void> changePassword(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody MemberPasswordChangeRequest request
+    ) {
         UUID sessionId = UUID.fromString(jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM));
-        return profileResponse(memberService.updateMe(Long.valueOf(jwt.getSubject()), sessionId, request));
+        memberService.changePassword(Long.valueOf(jwt.getSubject()), sessionId, request);
+        return ResponseEntity.noContent().build();
     }
 
     @ExceptionHandler(BadCredentialsException.class)
