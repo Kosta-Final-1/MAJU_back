@@ -1,0 +1,29 @@
+info:
+  name: 페르소나 생성
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/personas/drafts/12/activate"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "하루",
+        "userCallName": "자기",
+        "relationshipDescription": "연인",
+        "personalityDescription": "다정한,담백한",
+        "speechStyle": "반말,다정하게",
+        "backgroundRules": "기념일을 잘 챙긴다"
+      }
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
