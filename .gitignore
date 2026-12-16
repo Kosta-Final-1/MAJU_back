@@ -12,6 +12,11 @@ build/
 .springBeans
 .sts4-cache
 
+### Python ###
+__pycache__/
+.venv/
+.pytest_cache/
+
 ### IntelliJ IDEA ###
 .idea
 *.iws
