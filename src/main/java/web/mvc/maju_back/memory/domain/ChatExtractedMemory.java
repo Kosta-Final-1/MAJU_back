@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import web.mvc.maju_back.persona.domain.Persona;
 
 @Entity
+@Table(name = "chat_memory")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ChatExtractedMemory {

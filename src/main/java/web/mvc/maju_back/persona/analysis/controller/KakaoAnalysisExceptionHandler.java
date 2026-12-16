@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.persona.analysis.exception.*;
@@ -67,6 +68,12 @@ public class KakaoAnalysisExceptionHandler{
     @ExceptionHandler(AnalysisBusyException.class)
     public ResponseEntity<ApiError> handleBusy() {
         return toErrorResponse(KakaoAnalysisErrorCode.ANALYSIS_BUSY);
+    }
+
+    //파일 크기를 5MB 초과했을때
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiError> handleFileTooLarge() {
+        return toErrorResponse(KakaoAnalysisErrorCode.FILE_TOO_LARGE);
     }
 
     //===================헬퍼 메서드=================//

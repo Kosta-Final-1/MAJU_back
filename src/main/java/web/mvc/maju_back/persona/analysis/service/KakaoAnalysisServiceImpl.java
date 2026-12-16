@@ -113,7 +113,7 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
         }
 
         if (result.isEmpty()){
-            throw new SpeakerNotFoundException(); //화자가 없으면 에러 발생
+            throw new EmptyKakaoFileException(); //파일이 비어있으면 에러 발생
         }
         if (result.size() < MIN_MESSAGES){
             throw new NotEnoughMessageException(); //메시지가 10개 이하이면 애러
