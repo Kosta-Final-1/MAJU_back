@@ -46,7 +46,7 @@ public class ChatExceptionHandler {
 
     // 커서 형식이 올바르지 않으면 400으로 답합니다.
     @ExceptionHandler(InvalidCursorException.class)
-    public ResponseEntity<ApiError>  handleInvalidCursor() {
+    public ResponseEntity<ApiError> handleInvalidCursor() {
         return toErrorResponse(ChatErrorCode.INVALID_CURSOR);
     }
 
@@ -55,4 +55,11 @@ public class ChatExceptionHandler {
         return ResponseEntity.status(errorCode.getHttpStatus())
                 .body(ApiError.of(errorCode.name(), errorCode.getMessage()));
     }
+
+    // 기준 메시지 번호가 잘못됐으면(숫자가 아님, 다른 방의 메시지) 400으로 답합니다.
+    @ExceptionHandler(InvalidMessagePositionException.class)
+    public ResponseEntity<ApiError> handleInvalidMessagePosition() {
+        return toErrorResponse(ChatErrorCode.INVALID_MESSAGE_POSITION);
+    }
+
 }
