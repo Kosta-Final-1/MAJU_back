@@ -6,10 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import web.mvc.maju_back.chat.exception.ChatErrorCode;
-import web.mvc.maju_back.chat.exception.ChatMessageNotFoundException;
-import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
-import web.mvc.maju_back.chat.exception.PersonaInactiveException;
+import web.mvc.maju_back.chat.exception.*;
 import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 
@@ -46,6 +43,13 @@ public class ChatExceptionHandler {
     public ResponseEntity<ApiError>  handlePersonaInactive() {
         return toErrorResponse(ChatErrorCode.PERSONA_INACTIVE);
     }
+
+    // 커서 형식이 올바르지 않으면 400으로 답합니다.
+    @ExceptionHandler(InvalidCursorException.class)
+    public ResponseEntity<ApiError>  handleInvalidCursor() {
+        return toErrorResponse(ChatErrorCode.INVALID_CURSOR);
+    }
+
     // 오류 코드의 HTTP 상태와 enum 이름·메시지로 공통 오류 응답을 만듭니다.
     private ResponseEntity<ApiError> toErrorResponse(ChatErrorCode errorCode) {
         return ResponseEntity.status(errorCode.getHttpStatus())
