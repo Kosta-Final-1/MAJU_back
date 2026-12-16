@@ -1,6 +1,7 @@
 package web.mvc.maju_back.member.controller;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,7 @@ import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.member.dto.MemberResponse;
 import web.mvc.maju_back.member.dto.MemberUpdateRequest;
 import web.mvc.maju_back.member.service.MemberService;
+import web.mvc.maju_back.security.JwtTokenService;
 
 @RestController
 @RequestMapping("/api/members")
@@ -41,7 +43,8 @@ public class MemberController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody MemberUpdateRequest request
     ) {
-        return profileResponse(memberService.updateMe(Long.valueOf(jwt.getSubject()), request));
+        UUID sessionId = UUID.fromString(jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM));
+        return profileResponse(memberService.updateMe(Long.valueOf(jwt.getSubject()), sessionId, request));
     }
 
     @ExceptionHandler(BadCredentialsException.class)

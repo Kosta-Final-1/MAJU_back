@@ -2,6 +2,7 @@ package web.mvc.maju_back.member.service;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,7 +33,7 @@ public class MemberService {
 
     /** 수정 내용을 DB에 반영한 뒤 감사 필드까지 포함한 최신 회원 정보를 반환합니다. */
     @Transactional
-    public Optional<MemberResponse> updateMe(Long memberId, MemberUpdateRequest request) {
+    public Optional<MemberResponse> updateMe(Long memberId, UUID currentSessionId, MemberUpdateRequest request) {
         return memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .map(member -> {
                     if (request.newPassword() != null) {
@@ -40,7 +41,7 @@ public class MemberService {
                             throw new BadCredentialsException("Incorrect current password");
                         }
                         member.updatePasswordHash(passwordEncoder.encode(request.newPassword()));
-                        loginSessionService.revokeAll(memberId, Instant.now());
+                        loginSessionService.revokeOthers(memberId, currentSessionId);
                     }
                     if (request.nickname() != null) {
                         member.updateNickname(request.nickname());

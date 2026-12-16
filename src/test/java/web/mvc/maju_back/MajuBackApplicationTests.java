@@ -417,7 +417,7 @@ class MajuBackApplicationTests {
     }
 
     @Test
-    void memberCanChangePasswordAndMustLogInAgain() throws Exception {
+    void memberCanChangePasswordAndKeepOnlyCurrentSession() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -450,10 +450,11 @@ class MajuBackApplicationTests {
                 .andExpect(jsonPath("$.nickname").value("Before"))
                 .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath());
 
-        for (String oldAuthorization : List.of(authorization, otherAuthorization)) {
-            mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, oldAuthorization))
-                    .andExpect(status().isUnauthorized());
-        }
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("password@example.com"));
+        mvc.perform(get("/api/members/me").header(HttpHeaders.AUTHORIZATION, otherAuthorization))
+                .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"id":"password@example.com","password":"1234"}

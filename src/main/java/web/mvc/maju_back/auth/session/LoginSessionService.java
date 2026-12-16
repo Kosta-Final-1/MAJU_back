@@ -42,9 +42,15 @@ public class LoginSessionService {
         loginSessionRepository.revoke(sessionId, Instant.now());
     }
 
-    /** 회원 탈퇴나 비밀번호 변경과 같은 트랜잭션에서 로그인 세션을 모두 폐기합니다. */
+    /** 회원 탈퇴와 같은 트랜잭션에서 로그인 세션을 모두 폐기합니다. */
     @Transactional
     public void revokeAll(Long memberId, Instant revokedAt) {
         loginSessionRepository.revokeAll(memberId, revokedAt);
+    }
+
+    /** 비밀번호 변경 요청에 사용된 세션을 제외한 로그인 세션을 폐기합니다. */
+    @Transactional
+    public void revokeOthers(Long memberId, UUID currentSessionId) {
+        loginSessionRepository.revokeOthers(memberId, currentSessionId, Instant.now());
     }
 }

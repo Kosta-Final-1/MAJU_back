@@ -16,6 +16,7 @@ import lombok.Getter;
 @Getter
 public class LoginSession {
 
+    // memberId중에 어떤 세션을 유지할 지에 대한 필요한 값.
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
