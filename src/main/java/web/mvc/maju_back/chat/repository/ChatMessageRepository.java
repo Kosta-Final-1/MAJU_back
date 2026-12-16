@@ -34,6 +34,25 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             @Param("senderTypes") Collection<String> senderTypes,
             Pageable pageable);
 
+    /**
+     * M-02: 기준 번호 다음부터 정상 전송된 TEXT 메시지를 오래된 순서로 조회합니다. 개수는 pageable로 제한합니다.
+     * 아직 대화 묶음 벡터로 저장되지 않은 메시지를 읽을 때 씁니다.
+     */
+    @Query("""
+              select m from ChatMessage m
+              where m.chatRoom.id = :roomId
+                and m.id > :afterMessageId
+                and m.status = true
+                and m.messageType = 'TEXT'
+                and m.senderType in :senderTypes
+              order by m.id asc
+              """)
+    List<ChatMessage> findChunkCandidates(
+            @Param("roomId") Long roomId,
+            @Param("afterMessageId") Long afterMessageId,
+            @Param("senderTypes") Collection<String> senderTypes,
+            Pageable pageable);
+
     /** A-05 첫 페이지: 방의 메시지를 최신순으로 조회합니다. */
     List<ChatMessage> findByChatRoomIdOrderByIdDesc(Long chatRoomId, Pageable pageable);
 
