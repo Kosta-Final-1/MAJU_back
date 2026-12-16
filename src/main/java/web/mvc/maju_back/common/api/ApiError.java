@@ -8,4 +8,8 @@ public record ApiError(String code, String message, Instant date) {
     public static ApiError of(String code, String message) {
         return new ApiError(code, message, Instant.now());
     }
+
+    public static ApiError unauthorized() {
+        return of("UNAUTHORIZED", "유효한 Access Token이 필요합니다.");
+    }
 }
