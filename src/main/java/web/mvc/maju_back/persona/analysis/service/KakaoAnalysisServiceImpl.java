@@ -87,7 +87,7 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
     //파일이 비어있지는 않은지, 메시지 수가 너무 적지는 않은지 등을 확인
     private List<KakaoMessage> readMessages(MultipartFile file, String speakerName){
         if (file.isEmpty()){
-            throw new EmptyStackException(); //파일이 비어 있으면 에러
+            throw new EmptyKakaoFileException(); //파일이 비어 있으면 에러
         }
 
         String text;
@@ -113,7 +113,7 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
         }
 
         if (result.isEmpty()){
-            throw new EmptyKakaoFileException(); //파일이 비어있으면 에러 발생
+            throw new SpeakerNotFoundException(); //화자와 관련된 메시지가 없으면 에러
         }
         if (result.size() < MIN_MESSAGES){
             throw new NotEnoughMessageException(); //메시지가 10개 이하이면 애러
