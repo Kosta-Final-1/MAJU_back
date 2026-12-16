@@ -8,11 +8,15 @@ import web.mvc.maju_back.chat.domain.ChatMessage;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
 
     /** 메시지가 해당 방에 속하고 지정한 발신자가 보낸 것인지 확인합니다. */
     boolean existsByIdAndChatRoomIdAndSenderType(Long id, Long chatRoomId, String senderType);
+
+    /** 방에서 정상 전송된(status=true) 메시지 중 번호가 가장 큰 것, 즉 마지막 메시지를 찾습니다. */
+    Optional<ChatMessage> findFirstByChatRoomIdAndStatusTrueOrderByIdDesc(Long chatRoomId);
 
     /** 질문 이전의 정상 전송된 TEXT 메시지를 최신순으로 조회합니다. 개수는 pageable로 제한합니다. */
     @Query("""
