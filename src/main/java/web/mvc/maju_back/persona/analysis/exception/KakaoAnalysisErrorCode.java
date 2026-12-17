@@ -19,6 +19,7 @@ public enum KakaoAnalysisErrorCode {
     SPEAKER_NOT_FOUND(HttpStatus.UNPROCESSABLE_CONTENT, "선택한 화자의 대화를 찾을 수 없습니다."),
     NOT_ENOUGH_MESSAGE(HttpStatus.UNPROCESSABLE_CONTENT, "분석하기에 메시지가 너무 적습니다."),
     ANALYSIS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "분석 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
+    JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 작업을 찾을 수 없습니다."),
 
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
 

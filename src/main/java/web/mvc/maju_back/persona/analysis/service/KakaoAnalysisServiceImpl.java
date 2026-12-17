@@ -4,12 +4,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisJob;
 import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisStatus;
 import web.mvc.maju_back.persona.analysis.dto.AnalysisJobResponse;
+import web.mvc.maju_back.persona.analysis.dto.AnalysisJobResultResponse;
 import web.mvc.maju_back.persona.analysis.exception.*;
 import web.mvc.maju_back.persona.analysis.parser.KakaoMessage;
 import web.mvc.maju_back.persona.analysis.parser.KakaoTalkParser;
@@ -50,9 +53,7 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
         }
 
         //2. 회원 확인하기
-        var member = memberRepository
-                .findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
-                .orElseThrow(() -> new InactiveMemberException());
+        var member = findActiveMember(memberId);
 
         //3. 화자의 메시지 뽑기
         List<KakaoMessage> messages = readMessages(file, speakerName);
@@ -85,7 +86,26 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
         return new AnalysisJobResponse(job.getId(), job.getStatus());
     }
 
+    //분석 결과 조회
+    @Transactional(readOnly = true)
+    @Override
+    public AnalysisJobResultResponse getResult(Long memberId, Long jobId) {
+
+        findActiveMember(memberId);
+
+        var job = kakaoAnalysisJobRepository.findByIdAndMemberId(jobId, memberId)
+                .orElseThrow(AnalysisJobNotFoundException::new);
+
+        return AnalysisJobResultResponse.from(job);
+    }
+
     //========================헬퍼 메서드==========================//
+    //활성 멤버인지 확인하기
+    private Member findActiveMember(Long memberId) {
+        return memberRepository
+                .findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+                .orElseThrow(InactiveMemberException::new);
+    }
 
     //파일이 비어있지는 않은지, 메시지 수가 너무 적지는 않은지 등을 확인
     private List<KakaoMessage> readMessages(MultipartFile file, String speakerName){

@@ -69,7 +69,7 @@ public class KakaoAnalysisExceptionHandler{
         return toErrorResponse(KakaoAnalysisErrorCode.SPEAKER_NOT_FOUND);
     }
 
-    //화자읨 메시지가 10개 미만일때
+    //화자의 메시지가 10개 미만일때
     @ExceptionHandler(NotEnoughMessageException.class)
     public ResponseEntity<ApiError> handleNotEnoughMessages() {
         return toErrorResponse(KakaoAnalysisErrorCode.NOT_ENOUGH_MESSAGE);
@@ -85,6 +85,12 @@ public class KakaoAnalysisExceptionHandler{
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiError> handleFileTooLarge() {
         return toErrorResponse(KakaoAnalysisErrorCode.FILE_TOO_LARGE);
+    }
+
+    //분석 작업이 없거나 내 작업이 아닐때
+    @ExceptionHandler(AnalysisJobNotFoundException.class)
+    public ResponseEntity<ApiError> handleJobNotFound() {
+        return toErrorResponse(KakaoAnalysisErrorCode.JOB_NOT_FOUND);
     }
 
     //===================헬퍼 메서드=================//
