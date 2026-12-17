@@ -283,7 +283,7 @@ public class ChatMessageService {
         }
 
         // 6) 안 읽은 개수 계산 후 응답
-        long unreadCount = chatMessageRepository.countByChatRoomIdAndStatusTrueAndIdGreaterThan(roomId, currentReadId);
+        long unreadCount = chatMessageRepository.countByChatRoomIdAndSenderTypeAndStatusTrueAndIdGreaterThan(roomId, "PERSONA", currentReadId);
         return new ChatReadResponse(String.valueOf(roomId), String.valueOf(currentReadId), unreadCount);
     }
 
