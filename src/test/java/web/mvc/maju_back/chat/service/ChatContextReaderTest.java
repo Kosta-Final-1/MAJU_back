@@ -42,7 +42,8 @@ class ChatContextReaderTest {
 
     private final ChatRoomRepository chatRoomRepository = mock(ChatRoomRepository.class);
     private final ChatMessageRepository chatMessageRepository = mock(ChatMessageRepository.class);
-    private final ChatContextReader reader = new ChatContextReader(chatRoomRepository, chatMessageRepository);
+    private final ChatContextReader reader = new ChatContextReader(
+            chatRoomRepository, chatMessageRepository, new ChatSelectedContentResolver(chatMessageRepository));
 
     /** 방·페르소나 ID를 문자열로 담고, 최신순으로 읽은 대화를 오래된 순서로 뒤집는다. */
     @Test
