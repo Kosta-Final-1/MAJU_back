@@ -1,17 +1,22 @@
 package web.mvc.maju_back.chat.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import web.mvc.maju_back.chat.domain.ChatMessage;
+import web.mvc.maju_back.chat.domain.ChatReadPosition;
 import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageDetailResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageListResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
 import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
+import web.mvc.maju_back.chat.dto.ChatReadRequest;
+import web.mvc.maju_back.chat.dto.ChatReadResponse;
 import web.mvc.maju_back.chat.exception.ChatMessageNotFoundException;
 import web.mvc.maju_back.chat.exception.ChatRoomInactiveException;
 import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
@@ -19,9 +24,11 @@ import web.mvc.maju_back.chat.exception.IdempotencyConflictException;
 import web.mvc.maju_back.chat.exception.InvalidCursorException;
 import web.mvc.maju_back.chat.exception.InvalidMessagePositionException;
 import web.mvc.maju_back.chat.exception.InvalidMessageRequestException;
+import web.mvc.maju_back.chat.exception.InvalidReadPositionException;
 import web.mvc.maju_back.chat.exception.NotAiMessageException;
 import web.mvc.maju_back.chat.exception.UnsupportedMessageTypeException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
+import web.mvc.maju_back.chat.repository.ChatReadPositionRepository;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
 
@@ -38,6 +45,8 @@ public class ChatMessageService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatReplyGenerator chatReplyGenerator;
+    private final ChatReadPositionRepository chatReadPositionRepository;
+    private final EntityManager entityManager;
 
     /**
      * A-05 대화 내역 조회
@@ -209,12 +218,17 @@ public class ChatMessageService {
                 ChatLastMessageResponse.from(saved),
                 ChatLastMessageResponse.from(savedReply));
     }
-    /** 사용자 요청 번호에서 답변 메시지의 요청 번호를 항상 같은 값으로 계산합니다. */
+
+    /**
+     * 사용자 요청 번호에서 답변 메시지의 요청 번호를 항상 같은 값으로 계산합니다.
+     */
     private String replyRequestId(String userRequestId) {
         return UUID.nameUUIDFromBytes(("reply:" + userRequestId).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    /** A-07 AI 답변 메시지 한 개 조회. 후보 기능이 생기기 전까지 candidates는 빈 목록입니다. */
+    /**
+     * A-07 AI 답변 메시지 한 개 조회. 후보 기능이 생기기 전까지 candidates는 빈 목록입니다.
+     */
     @Transactional(readOnly = true)
     public ChatMessageDetailResponse getMessage(Long memberId, Long roomId, Long messageId) {
         // 1) 내 방인지 확인합니다. 없으면 404
@@ -231,6 +245,61 @@ public class ChatMessageService {
         }
 
         return ChatMessageDetailResponse.from(message, List.of());
+    }
+
+    @Transactional
+    public ChatReadResponse markRead(Long memberId, Long roomId, ChatReadRequest request) {
+        // 1) 요청 검사: 숫자이고 1 이상인지
+        long lastReadId = parseReadPosition(request);
+
+        // 2) 내 방 확인 (A-07과 같은 방식)
+        ChatRoom room = chatRoomRepository.findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
+                .orElseThrow(ChatRoomNotFoundException::new);
+
+        // 2-2) 같은 방의 읽음 처리를 한 번에 하나씩만 하도록 방 행을 잠급니다.
+        entityManager.find(ChatRoom.class, roomId, LockModeType.PESSIMISTIC_WRITE);
+
+        // 3) 같은 방의 완료 메시지인지 확인
+        ChatMessage message = chatMessageRepository.findByIdAndChatRoomId(lastReadId, roomId)
+                .orElseThrow(() -> new InvalidReadPositionException("이 채팅방의 메시지가 아닙니다."));
+        if (!message.isStatus()) {
+            throw new InvalidReadPositionException("아직 전송이 완료되지 않은 메시지는 읽음 위치로 지정할 수 없습니다.");
+        }
+
+        // 4) 지금 책갈피 조회
+        List<ChatReadPosition> positions = chatReadPositionRepository.findAllByIdChatRoomId(roomId);
+
+        // 5) 지금 책갈피보다 앞으로 가는 요청이면 옮기지 않고 기존 위치를 유지
+        long currentReadId = positions.stream()
+                .mapToLong(p -> p.getId().getLastMessageId())
+                .max()
+                .orElse(0L);
+
+        if (lastReadId > currentReadId) {
+            chatReadPositionRepository.deleteByIdChatRoomId(roomId);
+            chatReadPositionRepository.flush();
+            chatReadPositionRepository.save(new ChatReadPosition(roomId, lastReadId));
+            currentReadId = lastReadId;
+        }
+
+        // 6) 안 읽은 개수 계산 후 응답
+        long unreadCount = chatMessageRepository.countByChatRoomIdAndStatusTrueAndIdGreaterThan(roomId, currentReadId);
+        return new ChatReadResponse(String.valueOf(roomId), String.valueOf(currentReadId), unreadCount);
+    }
+
+    private long parseReadPosition(ChatReadRequest request) {
+        if (request == null || request.lastReadMessageId() == null) {
+            throw new InvalidReadPositionException("읽음 위치를 입력해 주세요.");
+        }
+        try {
+            long id = Long.parseLong(request.lastReadMessageId());
+            if (id <= 0) {
+                throw new InvalidReadPositionException("읽음 위치는 1 이상의 메시지 번호여야 합니다.");
+            }
+            return id;
+        } catch (NumberFormatException e) {
+            throw new InvalidReadPositionException("읽음 위치는 숫자 형식의 메시지 번호여야 합니다.");
+        }
     }
 }
 
