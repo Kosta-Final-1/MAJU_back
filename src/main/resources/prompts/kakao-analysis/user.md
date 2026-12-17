@@ -1,6 +1,5 @@
 ## 분석 대상
 - 화자: {speaker_name}
-- 메시지 수: {message_count}
 
 ## 기존 선택지
 - 성격: {personality_options}
