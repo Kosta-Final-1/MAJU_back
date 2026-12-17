@@ -12,7 +12,8 @@ public class SensitiveInfoMasker {
     private static final Pattern RRN = Pattern.compile("\\d{6}-?[1-4]\\d{6}");
     private static final Pattern CARD = Pattern.compile("\\d{4}-\\d{4}-\\d{4}-\\d{4}");
     private static final Pattern PHONE = Pattern.compile("01[016789]-?\\d{3,4}-?\\d{4}");
-    private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
+    //앞의 lookbehind는 단어 중간에서 다시 찾기 시작하는 것을 막는다(긴 단어에서 처리 시간이 급증하는 것 방지)
+    private static final Pattern EMAIL = Pattern.compile("(?<![\\w.+-])[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
     private static final Pattern ACCOUNT = Pattern.compile("\\d{2,6}-\\d{2,6}-\\d{2,8}(-\\d{1,4})?");
 
     //긴 패턴이 짧은 패턴에 먼저 잘리지 않도록 순서를 지킨다
