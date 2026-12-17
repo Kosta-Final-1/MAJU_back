@@ -14,7 +14,7 @@ import web.mvc.maju_back.persona.analysis.service.KakaoSpeakerService;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/personas/{personaId}/analysis-jobs")
+@RequestMapping("/api/analysis-jobs")
 public class KakaoAnalysisController {
 
     private final KakaoSpeakerService kakaoSpeakerService;
@@ -24,10 +24,9 @@ public class KakaoAnalysisController {
     @PostMapping(value = "/speakers", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<SpeakerListResponse> listSpeakers(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable("personaId") Long personaId,
             @RequestPart("file") MultipartFile file
     ){
-        return ResponseEntity.ok(kakaoSpeakerService.listSpeakers(Long.valueOf(jwt.getSubject()), personaId, file));
+        return ResponseEntity.ok(kakaoSpeakerService.listSpeakers(Long.valueOf(jwt.getSubject()), file));
     }
 
     //화자(분석 대상 = 페르소나)를 받아서 분석 작업을 만드는 api
