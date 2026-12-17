@@ -33,14 +33,13 @@ public class KakaoAnalysisController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<AnalysisJobResponse> requestAnalysis(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable("personaId") Long personaId,
             @RequestPart("file") MultipartFile file,
             @RequestParam("speakerName") String speakerName,
             @RequestParam("consentAgreed") boolean consentAgreed
 
     ){
         var result = kakaoAnalysisService.requestAnalysis(
-                Long.valueOf(jwt.getSubject()), personaId, file, speakerName, consentAgreed
+                Long.valueOf(jwt.getSubject()),file, speakerName, consentAgreed
         );
         return ResponseEntity.accepted().body(result);
     }

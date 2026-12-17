@@ -5,6 +5,8 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import web.mvc.maju_back.member.domain.MemberStatus;
+import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisJob;
 import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisStatus;
 import web.mvc.maju_back.persona.analysis.dto.AnalysisJobResponse;
@@ -14,13 +16,11 @@ import web.mvc.maju_back.persona.analysis.parser.KakaoTalkParser;
 import web.mvc.maju_back.persona.analysis.parser.KakaoTextDecoder;
 import web.mvc.maju_back.persona.analysis.parser.SensitiveInfoMasker;
 import web.mvc.maju_back.persona.analysis.repository.KakaoAnalysisJobRepository;
-import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
-import web.mvc.maju_back.persona.repository.PersonaRepository;
+import web.mvc.maju_back.persona.exception.InactiveMemberException;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
-import java.util.EmptyStackException;
 import java.util.List;
 
 @RequiredArgsConstructor
@@ -33,7 +33,7 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
     private static final int MIN_MESSAGES = 10; //메시지가 10개보다 적으면 분석을 거절함
     private static final int MAX_MESSAGES = 500; //최근 500개까지만 분석
 
-    private final PersonaRepository personaRepository;
+    private final MemberRepository memberRepository;
     private final KakaoAnalysisJobRepository kakaoAnalysisJobRepository;
     private final KakaoAnalysisJobStateService kakaoAnalysisJobStateService; //분석 작업의 상태를 DB에서 바꾸는 역할을 한다
     private final KakaoAnalysisWorker worker; //작업의 상태를 바꾸고, AI에게 카카오톡 분석을 요청하는 역할으 한다
@@ -41,22 +41,36 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
 
     //트랜잭션을 걸지 않는다 -> save가 먼저 커밋 되어야 작업자가 작업 행을 볼 수 있게하기
     @Override
-    public AnalysisJobResponse requestAnalysis(Long memberId, Long personaId, MultipartFile file, String speakerName,
+    public AnalysisJobResponse requestAnalysis(Long memberId,MultipartFile file, String speakerName,
                                                boolean consentAgreed){
 
-        //1. 페르소나 확인 -> 나의 페르소나인지 확인하기
-        var persona = personaRepository
-                .findByIdAndMemberIdAndDeletedAtIsNull(personaId,memberId)
-                .orElseThrow(() -> new PersonaNotFoundException());
+        //1. 동의 확인하기
+        if (!consentAgreed) {
+            throw new ConsentRequiredException();
+        }
 
-        //2. 요청 확인하기
-        checkRequest(personaId, consentAgreed);
+        //2. 회원 확인하기
+        var member = memberRepository
+                .findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
+                .orElseThrow(() -> new InactiveMemberException());
 
         //3. 화자의 메시지 뽑기
         List<KakaoMessage> messages = readMessages(file, speakerName);
 
+        //2. 메시지가 비어있는지 확인하기
+        if (messages.isEmpty()) {
+            throw new NoMessagesException();
+        }
+
         //4. 작업 저장하기(상태는 PENDING)
-        var job = KakaoAnalysisJob.create(persona.getMember(), persona, speakerName);
+        var job = KakaoAnalysisJob.create(member, speakerName);
+
+        //이미 진행중인 분석이 있으면 에러 발생
+        //List.of(...): 값 여러개를 한번에 목록으로 만드는 문법
+        if (kakaoAnalysisJobRepository.existsByMemberIdAndStatusIn(
+                memberId, List.of(KakaoAnalysisStatus.PENDING, KakaoAnalysisStatus.PROCESSING))) {
+            throw new AnalysisInProgressException();
+        }
         kakaoAnalysisJobRepository.save(job);
 
         //5. 말투 분석 시작하기
@@ -72,17 +86,6 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
     }
 
     //========================헬퍼 메서드==========================//
-    //요청 확인
-    private void checkRequest(Long personaId, boolean consentAgreed){
-        if (!consentAgreed){
-            throw new ConsentRequiredException(); //동의하지 않으면 400에러
-        }
-        //이미 작업 중인 분석인지 확인하기
-        if (kakaoAnalysisJobRepository.existsByPersonaIdAndStatusIn(personaId, List.of(KakaoAnalysisStatus.PENDING,
-                KakaoAnalysisStatus.PROCESSING))){
-            throw new AnalysisInProgressException();
-        }
-    }
 
     //파일이 비어있지는 않은지, 메시지 수가 너무 적지는 않은지 등을 확인
     private List<KakaoMessage> readMessages(MultipartFile file, String speakerName){

@@ -6,6 +6,6 @@ import web.mvc.maju_back.persona.analysis.dto.AnalysisJobResponse;
 public interface KakaoAnalysisService {
 
     //카카오톡 txt 파일에 담긴 말투 분석 요청
-    AnalysisJobResponse requestAnalysis(Long memberId, Long personaId, MultipartFile file,
+    AnalysisJobResponse requestAnalysis(Long memberId, MultipartFile file,
                                         String speakerName, boolean consentAgreed);
 }

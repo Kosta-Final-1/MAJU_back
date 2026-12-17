@@ -8,7 +8,6 @@ import org.hibernate.type.SqlTypes;
 import web.mvc.maju_back.common.domain.BaseTimeEntity;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.persona.analysis.dto.KakaoAnalysisResult;
-import web.mvc.maju_back.persona.domain.Persona;
 
 @Entity
 @Table(name = "kakao_analysis_jobs")
@@ -22,10 +21,6 @@ public class KakaoAnalysisJob extends BaseTimeEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "persona_id", nullable = false)
-    private Persona persona;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -41,17 +36,15 @@ public class KakaoAnalysisJob extends BaseTimeEntity {
     @Column(name = "error_code")
     private String errorCode;
 
-    private KakaoAnalysisJob(Member member, Persona persona, String speakerName) {
+    private KakaoAnalysisJob(Member member, String speakerName) {
         this.member = member;
-        this.persona = persona;
         this.speakerName = speakerName;
         this.status = KakaoAnalysisStatus.PENDING;
     }
 
-    public static KakaoAnalysisJob create(Member member, Persona persona, String speakerName){
+    public static KakaoAnalysisJob create(Member member, String speakerName){
         return new KakaoAnalysisJob(
                 member,
-                persona,
                 speakerName
         );
     }

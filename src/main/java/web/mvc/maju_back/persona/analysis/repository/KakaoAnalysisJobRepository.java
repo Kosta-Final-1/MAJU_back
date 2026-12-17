@@ -8,5 +8,5 @@ import java.util.List;
 
 public interface KakaoAnalysisJobRepository extends JpaRepository<KakaoAnalysisJob, Long> {
 
-    boolean existsByPersonaIdAndStatusIn(Long personaId, List<KakaoAnalysisStatus> statuses);
+    boolean existsByMemberIdAndStatusIn(Long memberId, List<KakaoAnalysisStatus> statuses);
 }
