@@ -23,6 +23,8 @@ import web.mvc.maju_back.persona.exception.InactiveMemberException;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,6 +37,8 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
 
     private static final int MIN_MESSAGES = 10; //메시지가 10개보다 적으면 분석을 거절함
     private static final int MAX_MESSAGES = 500; //최근 500개까지만 분석
+    //이 시간 안에 만든 미완료 작업이 있으면 새 요청을 막는다. 지나면 멈춘 작업으로 보고 허용한다
+    private static final Duration BLOCK_DURATION = Duration.ofMinutes(1);
 
     private final MemberRepository memberRepository;
     private final KakaoAnalysisJobRepository kakaoAnalysisJobRepository;
@@ -68,8 +72,10 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
 
         //이미 진행중인 분석이 있으면 에러 발생
         //List.of(...): 값 여러개를 한번에 목록으로 만드는 문법
-        if (kakaoAnalysisJobRepository.existsByMemberIdAndStatusIn(
-                memberId, List.of(KakaoAnalysisStatus.PENDING, KakaoAnalysisStatus.PROCESSING))) {
+        if (kakaoAnalysisJobRepository.existsByMemberIdAndStatusInAndCreatedAtAfter(
+                memberId,
+                List.of(KakaoAnalysisStatus.PENDING, KakaoAnalysisStatus.PROCESSING),
+                Instant.now().minus(BLOCK_DURATION))) {
             throw new AnalysisInProgressException();
         }
         kakaoAnalysisJobRepository.save(job);
