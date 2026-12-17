@@ -10,12 +10,14 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.persona.analysis.exception.*;
+import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = KakaoAnalysisController.class)
 public class KakaoAnalysisExceptionHandler{
 
+    // ===== 요청 형식이 잘못된 경우 → 400 =====
     @ExceptionHandler({
             MissingServletRequestPartException.class,
             MethodArgumentTypeMismatchException.class,
@@ -25,19 +27,28 @@ public class KakaoAnalysisExceptionHandler{
         return toErrorResponse(KakaoAnalysisErrorCode.INVALID_REQUEST);
     }
 
+    // ===== 페르소나를 찾지 못한 경우 → 404 =====
     @ExceptionHandler(PersonaNotFoundException.class)
     public ResponseEntity<ApiError> handlePersonaNotFound() {
         return toErrorResponse(KakaoAnalysisErrorCode.PERSONA_NOT_FOUND);
     }
 
+    // ===== 파일 인코딩이 잘못된 경우 → 422 =====
     @ExceptionHandler(InvalidFileEncodingException.class)
     public ResponseEntity<ApiError> handleInvalidEncoding() {
         return toErrorResponse(KakaoAnalysisErrorCode.INVALID_FILE_ENCODING);
     }
 
+    // ===== 대화 메시지가 없는 경우 → 422 =====
     @ExceptionHandler(NoMessagesException.class)
     public ResponseEntity<ApiError> handleNoMessages() {
         return toErrorResponse(KakaoAnalysisErrorCode.NO_MESSAGES);
+    }
+
+    //토큰은 유효하지만 탈퇴했거나 비활성인 회원일때
+    @ExceptionHandler(InactiveMemberException.class)
+    public ResponseEntity<ApiError> handleInactiveMember() {
+        return toErrorResponse(KakaoAnalysisErrorCode.UNAUTHORIZED);
     }
 
     //타인 정보 이용에 동의하지 않았을때
