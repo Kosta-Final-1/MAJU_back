@@ -1,0 +1,30 @@
+info:
+  name: 생일과 닉네임 수정
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/members/me"
+  body:
+    type: json
+    data: |-
+      {
+        "nickname": "생일수정",
+        "birthday": "2000-03-01"
+      }
+  auth:
+    type: bearer
+    token: "{{birthdayAccessToken}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.nickname
+      operator: eq
+      value: "생일수정"
+    - expression: res.body.birthday
+      operator: eq
+      value: "2000-03-01"

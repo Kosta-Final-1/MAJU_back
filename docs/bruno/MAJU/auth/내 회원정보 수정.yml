@@ -16,6 +16,15 @@ http:
     type: bearer
     token: "{{accessToken}}"
 
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.nickname
+      operator: eq
+      value: tester1234
+
 settings:
   encodeUrl: true
   timeout: 0

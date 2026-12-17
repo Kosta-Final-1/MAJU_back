@@ -1,0 +1,28 @@
+info:
+  name: 테스트 회원 로그인
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "id": "{{birthdayTestEmail}}",
+        "password": "majuTest1234"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200 && res.body && res.body.accessToken) {
+          bru.setVar("birthdayAccessToken", res.body.accessToken);
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"

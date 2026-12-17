@@ -1,0 +1,7 @@
+info:
+  name: 생일
+  type: folder
+  seq: 2
+
+request:
+  auth: inherit

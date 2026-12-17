@@ -1,0 +1,23 @@
+info:
+  name: 저장된 생일 조회
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/members/me"
+  auth:
+    type: bearer
+    token: "{{birthdayAccessToken}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.nickname
+      operator: eq
+      value: "생일테스트"
+    - expression: res.body.birthday
+      operator: eq
+      value: "2000-03-01"
