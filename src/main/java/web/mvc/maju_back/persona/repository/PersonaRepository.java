@@ -17,6 +17,8 @@ import web.mvc.maju_back.persona.domain.PersonaStatus;
 
 public interface PersonaRepository extends JpaRepository<Persona, Long> {
 
+    long countByMemberIdAndStatusNotAndDeletedAtIsNull(Long memberId, PersonaStatus status);
+
     /** 목록에 이름을 보여 줘야 해서 상세정보도 한 번에 같이 가져온다. 페르소나마다 쿼리가 한 번씩 더 나가는 것을 막는다. */
     @EntityGraph(attributePaths = "personaInfo")
     List<Persona> findByMemberIdAndStatusNotAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
