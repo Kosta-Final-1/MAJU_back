@@ -5,7 +5,6 @@ import java.util.List;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,9 +31,10 @@ public class ChatEmbbedWriter {
     private final EntityManager entityManager;
     private final ChatEmbbedRepository chatEmbbedRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final ChatSelectedContentResolver chatSelectedContentResolver;
 
     /**
-     * 방 행을 잠근 뒤 방 상태, 다른 실행의 선저장 여부, 원문 변경 여부를 확인하고 묶음 벡터를 저장합니다.
+     * 방 행을 잠근 뒤 방 상태, 같은 범위와 겹치는 묶음(다른 실행의 선저장), 원문·선택 후보 변경 여부를 확인하고 묶음 벡터를 저장합니다.
      * chunks와 embeddings는 같은 순서·같은 개수여야 합니다.
      */
     @Transactional
@@ -49,10 +49,12 @@ public class ChatEmbbedWriter {
         if (!isAvailable(chatRoom)) {
             return ChatEmbbedBatchResult.skipped(roomId, ChatEmbbedSaveStatus.ROOM_UNAVAILABLE);
         }
-        if (!isStillNext(source)) {
+        Long fromMessageId = chunks.getFirst().startMessageId();
+        Long toMessageId = chunks.getLast().endMessageId();
+        if (chatEmbbedRepository.countOverlapping(roomId, fromMessageId, toMessageId) > 0) {
             return ChatEmbbedBatchResult.skipped(roomId, ChatEmbbedSaveStatus.ALREADY_SAVED);
         }
-        if (!isSourceUnchanged(source, chunks)) {
+        if (!isSourceUnchanged(source, chunks, fromMessageId, toMessageId)) {
             return ChatEmbbedBatchResult.skipped(roomId, ChatEmbbedSaveStatus.SOURCE_CHANGED);
         }
 
@@ -74,21 +76,11 @@ public class ChatEmbbedWriter {
                 && ACTIVE_ROOM_STATUS.equals(chatRoom.getStatus());
     }
 
-    // 읽은 뒤로 다른 실행이 묶음을 저장하지 않아, 저장된 마지막 번호가 그대로인지 확인한다.
-    private boolean isStillNext(ChatChunkSource source) {
-        Long lastEnd = chatEmbbedRepository.findLastEndMessageId(source.chatRoomId()).orElse(0L);
-        return lastEnd.equals(source.afterMessageId());
-    }
-
-    // 묶음에 들어간 메시지를 다시 읽어, 처음 읽었을 때와 번호·발신자·내용이 모두 같은지 확인한다.
-    private boolean isSourceUnchanged(ChatChunkSource source, List<ChatChunk> chunks) {
+    // 묶음 범위의 메시지를 다시 읽어(선택 후보 반영), 처음 읽었을 때와 번호·발신자·내용이 모두 같은지 확인한다.
+    private boolean isSourceUnchanged(ChatChunkSource source, List<ChatChunk> chunks, Long fromMessageId, Long toMessageId) {
         int coveredCount = chunks.stream().mapToInt(ChatChunk::messageCount).sum();
-        List<ChatChunkMessage> current = chatMessageRepository
-                .findChunkCandidates(source.chatRoomId(), source.afterMessageId(),
-                        ChatChunkReader.CHUNK_SENDER_TYPES, PageRequest.of(0, coveredCount))
-                .stream()
-                .map(ChatChunkMessage::from)
-                .toList();
+        List<ChatChunkMessage> current = chatSelectedContentResolver.resolveForChunks(chatMessageRepository
+                .findMessagesInRange(source.chatRoomId(), fromMessageId, toMessageId, ChatChunkReader.CHUNK_SENDER_TYPES));
         return current.equals(source.messages().subList(0, coveredCount));
     }
 }

@@ -18,7 +18,11 @@ class OllamaClient:
             "input": texts,
             # 한도를 넘는 입력을 조용히 자르지 않고 오류로 받는다.
             "truncate": False,
-            "options": {"num_ctx": self._settings.ollama_context_length},
+            # num_batch도 맞춰야 실제 한도가 문맥 길이가 된다. 기본값(약 2048토큰)이면 그보다 긴 입력을 거부한다(2026-12-17 확인).
+            "options": {
+                "num_ctx": self._settings.ollama_context_length,
+                "num_batch": self._settings.ollama_context_length,
+            },
         }
 
         try:
@@ -32,8 +36,8 @@ class OllamaClient:
         except httpx.HTTPError as e:
             raise EmbeddingException(ErrorCode.EMBEDDING_PROVIDER_ERROR) from e
 
-        # truncate=False일 때 한도 초과는 400으로 온다고 가정한다. 실제 응답 확인 필요.
-        if response.status_code == 400:
+        # truncate=False일 때 한도 초과는 Ollama 버전에 따라 400 또는 413으로 온다(0.40.22는 413, 2026-12-17 확인).
+        if response.status_code in (400, 413):
             raise EmbeddingException(ErrorCode.EMBEDDING_INPUT_TOO_LONG)
         if response.is_error:
             raise EmbeddingException(ErrorCode.EMBEDDING_PROVIDER_ERROR)

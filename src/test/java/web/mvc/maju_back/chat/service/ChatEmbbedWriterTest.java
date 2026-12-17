@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,14 +15,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import web.mvc.maju_back.chat.domain.ChatEmbbed;
@@ -36,6 +33,7 @@ import web.mvc.maju_back.chat.dto.ChatEmbbedBatchResult;
 import web.mvc.maju_back.chat.dto.ChatEmbbedSaveStatus;
 import web.mvc.maju_back.chat.repository.ChatEmbbedRepository;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
+import web.mvc.maju_back.chat.repository.ChatSelectedContentRow;
 
 /** ChatEmbbedWriter의 방 잠금·재확인·저장 규칙과 트랜잭션 위치를 확인하는 테스트 */
 class ChatEmbbedWriterTest {
@@ -45,12 +43,13 @@ class ChatEmbbedWriterTest {
     private final EntityManager entityManager = mock(EntityManager.class);
     private final ChatEmbbedRepository chatEmbbedRepository = mock(ChatEmbbedRepository.class);
     private final ChatMessageRepository chatMessageRepository = mock(ChatMessageRepository.class);
-    private final ChatEmbbedWriter writer = new ChatEmbbedWriter(entityManager, chatEmbbedRepository, chatMessageRepository);
+    private final ChatEmbbedWriter writer = new ChatEmbbedWriter(
+            entityManager, chatEmbbedRepository, chatMessageRepository, new ChatSelectedContentResolver(chatMessageRepository));
 
     private final ChatRoom chatRoom = mock(ChatRoom.class);
     // 41~60번 메시지 20개로 만든 묶음 하나
     private final List<ChatChunkMessage> messages = messages(41, 60);
-    private final ChatChunkSource source = new ChatChunkSource(ROOM_ID, 40L, messages);
+    private final ChatChunkSource source = new ChatChunkSource(ROOM_ID, messages, false);
     private final List<ChatChunk> chunks = List.of(new ChatChunk(41L, 60L, 20, "text"));
     private final List<float[]> embeddings = List.of(vector());
 
@@ -60,10 +59,10 @@ class ChatEmbbedWriterTest {
         when(chatRoom.getStatus()).thenReturn("ACTIVE");
         when(chatRoom.getDeletedAt()).thenReturn(null);
         when(entityManager.find(ChatRoom.class, ROOM_ID, LockModeType.PESSIMISTIC_WRITE)).thenReturn(chatRoom);
-        when(chatEmbbedRepository.findLastEndMessageId(ROOM_ID)).thenReturn(Optional.of(40L));
+        when(chatEmbbedRepository.countOverlapping(ROOM_ID, 41L, 60L)).thenReturn(0L);
         // thenReturn 안에서 mock을 만들면 스텁 설정이 꼬이므로 목록을 먼저 만든다.
         List<ChatMessage> current = entities(messages);
-        when(chatMessageRepository.findChunkCandidates(eq(ROOM_ID), anyLong(), any(), any())).thenReturn(current);
+        when(chatMessageRepository.findMessagesInRange(eq(ROOM_ID), anyLong(), anyLong(), any())).thenReturn(current);
     }
 
     /** 모든 확인을 통과하면 방을 잠그고 묶음 범위와 벡터를 저장한다. */
@@ -81,13 +80,12 @@ class ChatEmbbedWriterTest {
         assertEquals(chatRoom, saved.getValue().getChatRoom());
     }
 
-    /** 원문 재확인은 처음과 같은 기준 번호·발신자·개수로 다시 읽는다. */
+    /** 원문 재확인은 묶음 첫 시작~마지막 끝 범위를 같은 발신자 조건으로 다시 읽는다. */
     @Test
     void rereadsSameRangeForSourceCheck() {
         writer.save(source, chunks, embeddings);
 
-        verify(chatMessageRepository).findChunkCandidates(
-                ROOM_ID, 40L, ChatChunkReader.CHUNK_SENDER_TYPES, PageRequest.of(0, 20));
+        verify(chatMessageRepository).findMessagesInRange(ROOM_ID, 41L, 60L, ChatChunkReader.CHUNK_SENDER_TYPES);
     }
 
     /** 방이 없거나, 삭제됐거나, 비활성이면 저장하지 않는다. */
@@ -104,21 +102,26 @@ class ChatEmbbedWriterTest {
         assertSkipped(ChatEmbbedSaveStatus.ROOM_UNAVAILABLE);
     }
 
-    /** 임베딩하는 사이 다른 실행이 먼저 저장했으면 저장하지 않는다. */
+    /** 임베딩하는 사이 다른 실행이 같은 범위와 겹치는 묶음을 먼저 저장했으면 저장하지 않는다. */
     @Test
     void skipsWhenAnotherRunSavedFirst() {
-        when(chatEmbbedRepository.findLastEndMessageId(ROOM_ID)).thenReturn(Optional.of(60L));
+        when(chatEmbbedRepository.countOverlapping(ROOM_ID, 41L, 60L)).thenReturn(1L);
 
         assertSkipped(ChatEmbbedSaveStatus.ALREADY_SAVED);
     }
 
-    /** 처음 저장할 때는 저장된 묶음이 없는 상태(0)와 비교한다. */
+    /** 선택 후보가 바뀌어 묶음 안 메시지의 내용이 달라졌으면 저장하지 않는다. */
     @Test
-    void savesFirstChunkWhenNothingSavedYet() {
-        ChatChunkSource firstSource = new ChatChunkSource(ROOM_ID, 0L, messages);
-        when(chatEmbbedRepository.findLastEndMessageId(ROOM_ID)).thenReturn(Optional.empty());
+    void skipsWhenSelectedCandidateChanged() {
+        List<ChatMessage> current = entities(messages);
+        when(current.get(1).isCurrent()).thenReturn(true);
+        when(chatMessageRepository.findMessagesInRange(eq(ROOM_ID), anyLong(), anyLong(), any())).thenReturn(current);
+        ChatSelectedContentRow row = mock(ChatSelectedContentRow.class);
+        when(row.getMessageId()).thenReturn(42L);
+        when(row.getContent()).thenReturn("새로 선택한 답");
+        when(chatMessageRepository.findSelectedContents(List.of(42L))).thenReturn(List.of(row));
 
-        assertEquals(ChatEmbbedSaveStatus.SAVED, writer.save(firstSource, chunks, embeddings).status());
+        assertSkipped(ChatEmbbedSaveStatus.SOURCE_CHANGED);
     }
 
     /** 묶음 안의 메시지 내용이 바뀌었으면 저장하지 않는다. */
@@ -127,7 +130,7 @@ class ChatEmbbedWriterTest {
         List<ChatChunkMessage> changed = new ArrayList<>(messages);
         changed.set(5, new ChatChunkMessage(46L, "PERSONA", "수정된 답변"));
         List<ChatMessage> current = entities(changed);
-        when(chatMessageRepository.findChunkCandidates(eq(ROOM_ID), anyLong(), any(), any())).thenReturn(current);
+        when(chatMessageRepository.findMessagesInRange(eq(ROOM_ID), anyLong(), anyLong(), any())).thenReturn(current);
 
         assertSkipped(ChatEmbbedSaveStatus.SOURCE_CHANGED);
     }
@@ -136,7 +139,7 @@ class ChatEmbbedWriterTest {
     @Test
     void skipsWhenMessageRemoved() {
         List<ChatMessage> current = entities(messages.subList(1, messages.size()));
-        when(chatMessageRepository.findChunkCandidates(eq(ROOM_ID), anyLong(), any(), any())).thenReturn(current);
+        when(chatMessageRepository.findMessagesInRange(eq(ROOM_ID), anyLong(), anyLong(), any())).thenReturn(current);
 
         assertSkipped(ChatEmbbedSaveStatus.SOURCE_CHANGED);
     }

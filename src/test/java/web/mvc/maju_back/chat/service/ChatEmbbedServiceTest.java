@@ -102,6 +102,22 @@ class ChatEmbbedServiceTest {
         assertEquals(ChatChunkReader.MAX_CHUNKS_PER_RUN, chunks.getValue().size());
     }
 
+    /** 닫힌 빈 구간이면 20개 미만이어도 묶어서 저장한다. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void embedsClosedGapShorterThanChunkSize() {
+        when(reader.readPendingMessages(ROOM_ID)).thenReturn(new ChatChunkSource(ROOM_ID, conversation(21, 9), true));
+        when(embeddingClient.embedDocuments(any())).thenReturn(List.of(new EmbeddingVector("0", new float[]{0f})));
+        when(writer.save(any(), any(), any())).thenReturn(new ChatEmbbedBatchResult(ROOM_ID, ChatEmbbedSaveStatus.SAVED, 1));
+
+        service.embedPendingChunks(ROOM_ID);
+
+        ArgumentCaptor<List<ChatChunk>> chunks = ArgumentCaptor.forClass(List.class);
+        verify(writer).save(any(), chunks.capture(), any());
+        assertEquals(1, chunks.getValue().size());
+        assertEquals(18, chunks.getValue().getFirst().messageCount());
+    }
+
     /** 임베딩이 실패하면 예외를 그대로 던지고 저장하지 않는다. */
     @Test
     void doesNotSaveWhenEmbeddingFails() {
@@ -142,7 +158,7 @@ class ChatEmbbedServiceTest {
 
     // 읽기 결과를 만든다.
     private ChatChunkSource source(List<ChatChunkMessage> messages) {
-        return new ChatChunkSource(ROOM_ID, 0L, messages);
+        return new ChatChunkSource(ROOM_ID, messages, false);
     }
 
     // 완료된 턴 turns개(메시지 turns×2개)를 firstId부터 만든다.
