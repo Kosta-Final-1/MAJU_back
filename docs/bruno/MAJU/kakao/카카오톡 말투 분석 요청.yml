@@ -5,7 +5,18 @@ info:
 
 http:
   method: POST
-  url: ""
+  url: "{{baseUrl}}/api/personas/1/analysis-jobs/speakers"
+  headers:
+    - name: Authorization
+      value: Bearer {{accessToken}}
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - kakao\talk\짱구대화_gemini.txt
+        contentType: text/plain; charset=utf-8
   auth: inherit
 
 settings:
