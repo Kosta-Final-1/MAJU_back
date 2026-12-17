@@ -1,5 +1,7 @@
 package web.mvc.maju_back.chat.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -44,6 +46,7 @@ public class ChatMessageService {
     private final ChatMessageRepository chatMessageRepository;
     private final ChatReplyGenerator chatReplyGenerator;
     private final ChatReadPositionRepository chatReadPositionRepository;
+    private final EntityManager entityManager;
 
     /**
      * A-05 대화 내역 조회
@@ -252,6 +255,9 @@ public class ChatMessageService {
         // 2) 내 방 확인 (A-07과 같은 방식)
         ChatRoom room = chatRoomRepository.findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
                 .orElseThrow(ChatRoomNotFoundException::new);
+
+        // 2-2) 같은 방의 읽음 처리를 한 번에 하나씩만 하도록 방 행을 잠급니다.
+        entityManager.find(ChatRoom.class, roomId, LockModeType.PESSIMISTIC_WRITE);
 
         // 3) 같은 방의 완료 메시지인지 확인
         ChatMessage message = chatMessageRepository.findByIdAndChatRoomId(lastReadId, roomId)
