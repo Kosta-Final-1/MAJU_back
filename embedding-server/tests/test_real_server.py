@@ -82,6 +82,15 @@ def test_too_long_text_is_rejected_not_truncated():
     assert response.json()["code"] == "EMBEDDING_INPUT_TOO_LONG"
 
 
+def test_text_over_default_batch_size_is_accepted():
+    """Ollama 기본 num_batch(약 2048토큰)를 넘지만 문맥 길이 8192 안인 입력도 받는다. 영문 4000자는 약 2200토큰이다."""
+    text = ("memory of the trip to the sea at sunrise " * 100)[:4000]
+
+    response = client.post(URL, json=body("DOCUMENT", [item("en", text)]))
+
+    assert response.status_code == 200
+
+
 def test_invalid_request_is_rejected_with_400():
     """모르는 필드가 있으면 Ollama를 부르기 전에 400 INVALID_REQUEST로 거부한다."""
     request_body = body("QUERY", [item("q", "안녕")])
