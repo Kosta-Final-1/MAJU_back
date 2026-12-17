@@ -3,6 +3,7 @@ CREATE TABLE public.members (
     email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     nickname VARCHAR(15) NOT NULL,
+    birth_day DATE,
     role VARCHAR(255) NOT NULL DEFAULT 'USER',
     status VARCHAR(255) NOT NULL DEFAULT 'ACTIVE',
     create_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

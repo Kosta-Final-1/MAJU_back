@@ -38,7 +38,12 @@ public class MemberService {
     public Optional<MemberResponse> updateMe(Long memberId, MemberUpdateRequest request) {
         return memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .map(member -> {
-                    member.updateNickname(request.nickname());
+                    if (request.nickname() != null) {
+                        member.updateNickname(request.nickname());
+                    }
+                    if (request.birthday() != null) {
+                        member.updateBirthday(request.birthday());
+                    }
                     // 응답에 자동 갱신된 updatedAt을 담기 위해 먼저 반영합니다.
                     memberRepository.flush();
                     return MemberResponse.from(member);
