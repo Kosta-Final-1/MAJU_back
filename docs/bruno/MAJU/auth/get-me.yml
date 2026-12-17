@@ -1,5 +1,5 @@
 info:
-  name: 내 회원정보 조회
+  name: get-me
   type: http
   seq: 5
 

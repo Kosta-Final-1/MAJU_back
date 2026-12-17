@@ -1,7 +1,7 @@
 info:
-  name: 미래 생일 거부
+  name: update-nickname-only
   type: http
-  seq: 7
+  seq: 8
 
 http:
   method: PATCH
@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "birthday": "2999-01-01"
+        "nickname": "생일테스트"
       }
   auth:
     type: bearer
@@ -20,7 +20,10 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "400"
-    - expression: res.body.code
+      value: "200"
+    - expression: res.body.nickname
       operator: eq
-      value: "INVALID_REQUEST"
+      value: "생일테스트"
+    - expression: res.body.birthday
+      operator: eq
+      value: "2000-03-01"

@@ -1,5 +1,5 @@
 info:
-  name: 테스트 회원 가입
+  name: signup-test-member
   type: http
   seq: 1
 

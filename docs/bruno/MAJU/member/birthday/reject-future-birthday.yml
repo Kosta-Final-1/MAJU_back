@@ -1,7 +1,7 @@
 info:
-  name: 생일과 닉네임 수정
+  name: reject-future-birthday
   type: http
-  seq: 5
+  seq: 7
 
 http:
   method: PATCH
@@ -10,8 +10,7 @@ http:
     type: json
     data: |-
       {
-        "nickname": "생일수정",
-        "birthday": "2000-03-01"
+        "birthday": "2999-01-01"
       }
   auth:
     type: bearer
@@ -21,10 +20,7 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "200"
-    - expression: res.body.nickname
+      value: "400"
+    - expression: res.body.code
       operator: eq
-      value: "생일수정"
-    - expression: res.body.birthday
-      operator: eq
-      value: "2000-03-01"
+      value: "INVALID_REQUEST"

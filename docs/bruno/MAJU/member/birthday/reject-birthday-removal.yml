@@ -1,7 +1,7 @@
 info:
-  name: 닉네임만 수정
+  name: reject-birthday-removal
   type: http
-  seq: 8
+  seq: 6
 
 http:
   method: PATCH
@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "nickname": "생일테스트"
+        "birthday": null
       }
   auth:
     type: bearer
@@ -20,10 +20,7 @@ runtime:
   assertions:
     - expression: res.status
       operator: eq
-      value: "200"
-    - expression: res.body.nickname
+      value: "400"
+    - expression: res.body.code
       operator: eq
-      value: "생일테스트"
-    - expression: res.body.birthday
-      operator: eq
-      value: "2000-03-01"
+      value: "INVALID_REQUEST"

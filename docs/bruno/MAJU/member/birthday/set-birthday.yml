@@ -1,5 +1,5 @@
 info:
-  name: 생일 등록
+  name: set-birthday
   type: http
   seq: 4
 

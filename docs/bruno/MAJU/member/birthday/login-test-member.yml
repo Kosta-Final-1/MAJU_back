@@ -1,5 +1,5 @@
 info:
-  name: 테스트 회원 로그인
+  name: login-test-member
   type: http
   seq: 2
 

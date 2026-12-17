@@ -1,5 +1,5 @@
 info:
-  name: 내 회원정보 수정
+  name: update-me
   type: http
   seq: 6
 
