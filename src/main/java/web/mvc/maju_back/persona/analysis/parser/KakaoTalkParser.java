@@ -14,9 +14,10 @@ public final class KakaoTalkParser {
     private static final Pattern PC_MESSAGE = Pattern.compile(
             "^\\[(.+?)] \\[(?:오전|오후) \\d{1,2}:\\d{2}] (.*)$");
 
-    // 메시지가 아닌 줄: 날짜 줄, PC 날짜 구분선, 입장·퇴장 안내
+    // 메시지가 아닌 줄: PC 날짜 구분선, 입장·퇴장 안내
+    // 구분선은 전체 형식만 인식한다. ".*"를 쓰면 긴 '-' 줄에서 백트래킹으로 느려진다
     private static final Pattern NOT_MESSAGE = Pattern.compile(
-            "^\\d{4}(?:년|\\.) .*|^-{3,} .*-{3,}$|^.+님(이 (들어왔|나갔)습니다|을 초대했습니다)\\.$");
+            "^-{3,} \\d{4}년 \\d{1,2}월 \\d{1,2}일 \\S요일 -{3,}$|^.+님(이 (들어왔|나갔)습니다|을 초대했습니다)\\.$");
     private static final Pattern NON_TEXT = Pattern.compile("사진( \\d+장)?|동영상|이모티콘|삭제된 메시지입니다\\.?");
 
     //파일 내용 전체(문자열)를 받아서 메시지 목록을 돌려주는 메서드

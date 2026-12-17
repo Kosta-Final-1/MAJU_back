@@ -1,0 +1,16 @@
+info:
+  name: 카카오톡 말투 분석 요청
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: ""
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
