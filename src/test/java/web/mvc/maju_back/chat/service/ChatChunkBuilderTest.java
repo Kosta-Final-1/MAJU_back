@@ -92,6 +92,36 @@ class ChatChunkBuilderTest {
         assertTrue(chunk.text().endsWith("PERSONA: 답변 20"));
     }
 
+    /** 닫힌 빈 구간은 20개 미만이어도 한 묶음으로 만든다. */
+    @Test
+    void buildsShortClosedRange() {
+        List<ChatChunk> chunks = builder.buildClosed(conversation(9, 21));
+
+        assertEquals(1, chunks.size());
+        assertEquals(21L, chunks.getFirst().startMessageId());
+        assertEquals(38L, chunks.getFirst().endMessageId());
+    }
+
+    /** 닫힌 빈 구간은 20개 단위로 자른 뒤 남는 끝부분도, 응답 없는 마지막 질문까지 묶는다. */
+    @Test
+    void includesRemainderAndUnansweredQuestionInClosedRange() {
+        List<ChatChunkMessage> messages = new ArrayList<>(conversation(11, 1));
+        messages.add(user(23));
+
+        List<ChatChunk> chunks = builder.buildClosed(messages);
+
+        assertEquals(2, chunks.size());
+        assertEquals(20L, chunks.get(0).endMessageId());
+        assertEquals(21L, chunks.get(1).startMessageId());
+        assertEquals(23L, chunks.get(1).endMessageId());
+    }
+
+    /** 닫힌 빈 구간이 비어 있으면 묶음이 없다. */
+    @Test
+    void buildsNothingFromEmptyClosedRange() {
+        assertTrue(builder.buildClosed(List.of()).isEmpty());
+    }
+
     /** USER·PERSONA가 아닌 메시지가 섞이면 거부한다. */
     @Test
     void rejectsOtherSenderTypes() {

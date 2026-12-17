@@ -19,6 +19,7 @@ public enum ChatErrorCode {
     CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없습니다."),
     CHAT_ROOM_INACTIVE(HttpStatus.CONFLICT, "사용할 수 없는 채팅방입니다."),
     IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "같은 요청 번호로 다른 내용이 전송되었습니다."),
+    NOT_AI_MESSAGE(HttpStatus.CONFLICT, "페르소나 답변 메시지가 아닙니다."),
     UNSUPPORTED_MESSAGE_TYPE(HttpStatus.UNPROCESSABLE_ENTITY, "지원하지 않는 메시지 종류입니다.");
 
     private final HttpStatus httpStatus;

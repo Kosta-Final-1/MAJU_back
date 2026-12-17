@@ -1,5 +1,8 @@
 # MAJU 임베딩 서버(P-01) 실행 설정
 # 서버의 embedding-server 폴더에서 .env에 EMBEDDING_BIND_IP·OLLAMA_BASE_URL을 넣고: docker compose up -d --build
+# 배포 위치: Java 서버와 같은 EC2. Ollama(bge-m3)는 서버 PC에 그대로 두고 사설망(Tailscale)으로 부른다.
+# 폴더 이름이 바뀌어도 같은 컨테이너를 교체하도록 프로젝트 이름을 고정한다.
+name: maju-embedding-server
 services:
   embedding-server:
     build: .
@@ -7,11 +10,11 @@ services:
     container_name: maju-embedding-server
     restart: unless-stopped
     ports:
-      # 사설망 주소에만 연다. 내부 인증이 없으므로 공개 인터넷에 열지 않는다.
-      # 주소는 공개 저장소에 적지 않고 .env(서버) 또는 CI/CD 비밀값으로 넘긴다. 내 컴퓨터에서는 127.0.0.1
+      # 내부 인증이 없으므로 공개 인터넷에 열지 않는다. EC2에서는 127.0.0.1(같은 서버의 Java만 접근), 내 컴퓨터도 127.0.0.1
+      # 주소는 공개 저장소에 적지 않고 .env(서버) 또는 CI/CD 비밀값으로 넘긴다.
       - "${EMBEDDING_BIND_IP:?EMBEDDING_BIND_IP를 설정하세요}:8000:8000"
     environment:
-      # Ollama 주소. 같은 서버의 Ollama면 http://host.docker.internal:11434
+      # Ollama 주소. EC2에서는 서버 PC의 사설망 주소(http://<서버 PC 사설망 IP>:11434), 같은 서버의 Ollama면 http://host.docker.internal:11434
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:?OLLAMA_BASE_URL을 설정하세요}
       OLLAMA_MODEL: bge-m3
       OLLAMA_CONTEXT_LENGTH: "8192"

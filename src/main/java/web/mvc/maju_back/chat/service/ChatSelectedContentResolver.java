@@ -8,12 +8,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import web.mvc.maju_back.chat.domain.ChatMessage;
+import web.mvc.maju_back.chat.dto.ChatChunkMessage;
 import web.mvc.maju_back.chat.dto.ChatContextMessage;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatSelectedContentRow;
 
 /**
- * M-01: 원본 메시지를 문맥용 값으로 바꾸면서, 선택된 피드백 후보가 있으면 content만 후보 내용으로 바꿉니다.
+ * M-01·M-02: 원본 메시지를 문맥·묶음용 값으로 바꾸면서, 선택된 피드백 후보가 있으면 content만 후보 내용으로 바꿉니다.
  * messageId·senderType은 원본을 유지합니다. 호출하는 쪽의 트랜잭션 안에서 씁니다.
  */
 @Component
@@ -35,6 +36,14 @@ public class ChatSelectedContentResolver {
 
         return messages.stream()
                 .map(message -> toContextMessage(message, selected))
+                .toList();
+    }
+
+    /** M-02 묶음용 값으로 바꿉니다. 검색 결과 원문과 같은 내용이 벡터에 들어가도록 선택된 후보 내용을 씁니다. */
+    public List<ChatChunkMessage> resolveForChunks(List<ChatMessage> messages) {
+        return resolve(messages).stream()
+                .map(message -> new ChatChunkMessage(
+                        Long.valueOf(message.messageId()), message.senderType(), message.content()))
                 .toList();
     }
 

@@ -96,4 +96,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     /** 같은 방에서 같은 발신자가 같은 요청 번호로 보낸 메시지를 찾습니다. */
     Optional<ChatMessage> findByChatRoomIdAndSenderTypeAndClientRequestId(Long chatRoomId, String senderType, String clientRequestId);
 
+    /** A-07 한 방 안의 메시지 한 개를 찾습니다. 다른 방의 메시지이거나 없으면 빈 값입니다. */
+    Optional<ChatMessage> findByIdAndChatRoomId(Long id, Long chatRoomId);
 }
