@@ -92,4 +92,10 @@ public class ChatExceptionHandler {
         return toErrorResponse(ChatErrorCode.NOT_AI_MESSAGE);
     }
 
+    @ExceptionHandler(InvalidReadPositionException.class)
+    public ResponseEntity<ApiError> handleInvalidReadPosition() {
+        return toErrorResponse(ChatErrorCode.INVALID_READ_POSITION);
+    }
+
+
 }

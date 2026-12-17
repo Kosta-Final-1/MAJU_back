@@ -98,4 +98,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     /** A-07 한 방 안의 메시지 한 개를 찾습니다. 다른 방의 메시지이거나 없으면 빈 값입니다. */
     Optional<ChatMessage> findByIdAndChatRoomId(Long id, Long chatRoomId);
+
+    long countByChatRoomIdAndStatusTrueAndIdGreaterThan(Long chatRoomId, Long id);
 }

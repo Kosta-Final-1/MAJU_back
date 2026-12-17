@@ -6,6 +6,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.Mapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -15,6 +16,8 @@ import web.mvc.maju_back.chat.dto.ChatMessageDetailResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageListResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
 import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
+import web.mvc.maju_back.chat.dto.ChatReadRequest;
+import web.mvc.maju_back.chat.dto.ChatReadResponse;
 import web.mvc.maju_back.chat.service.ChatMessageService;
 
 @RestController
@@ -35,7 +38,10 @@ public class ChatMessageController {
     ) {
         return ResponseEntity.ok(chatMessageService.getMessages(Long.valueOf(jwt.getSubject()), roomId, beforeMessageId, cursor, size));
     }
-    /** A-06 메시지 전송. 회원 ID는 토큰에서 꺼냅니다. */
+
+    /**
+     * A-06 메시지 전송. 회원 ID는 토큰에서 꺼냅니다.
+     */
     @PostMapping("/api/chat-rooms/{roomId}/messages")
     public ResponseEntity<ChatMessageSendResponse> sendMessage(
             @AuthenticationPrincipal Jwt jwt,
@@ -47,7 +53,9 @@ public class ChatMessageController {
         return ResponseEntity.status(201).body(response);
     }
 
-    /** A-07 AI 답변 메시지 한 개 조회. 회원 ID는 토큰에서 꺼냅니다. */
+    /**
+     * A-07 AI 답변 메시지 한 개 조회. 회원 ID는 토큰에서 꺼냅니다.
+     */
     @GetMapping("/api/chat-rooms/{roomId}/messages/{messageId}")
     public ResponseEntity<ChatMessageDetailResponse> getMessage(
             @AuthenticationPrincipal Jwt jwt,
@@ -57,5 +65,13 @@ public class ChatMessageController {
         return ResponseEntity.ok(chatMessageService.getMessage(Long.valueOf(jwt.getSubject()), roomId, messageId));
     }
 
+    @PatchMapping("/api/chat-rooms/{roomId}/read")
+    public ResponseEntity<ChatReadResponse> markRead(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("roomId") Long roomId,
+            @RequestBody ChatReadRequest request
+    ) {
+        Long memberId = Long.valueOf(jwt.getSubject());
+        return ResponseEntity.ok(chatMessageService.markRead(memberId, roomId, request));
+    }
 }
-
