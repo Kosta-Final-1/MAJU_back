@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import web.mvc.maju_back.chat.dto.ChatMessageDetailResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageListResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
 import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
@@ -44,6 +45,16 @@ public class ChatMessageController {
         ChatMessageSendResponse response =
                 chatMessageService.sendMessage(Long.valueOf(jwt.getSubject()), roomId, request);
         return ResponseEntity.status(201).body(response);
+    }
+
+    /** A-07 AI 답변 메시지 한 개 조회. 회원 ID는 토큰에서 꺼냅니다. */
+    @GetMapping("/api/chat-rooms/{roomId}/messages/{messageId}")
+    public ResponseEntity<ChatMessageDetailResponse> getMessage(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("roomId") Long roomId,
+            @PathVariable("messageId") Long messageId
+    ) {
+        return ResponseEntity.ok(chatMessageService.getMessage(Long.valueOf(jwt.getSubject()), roomId, messageId));
     }
 
 }
