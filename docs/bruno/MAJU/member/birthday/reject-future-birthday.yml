@@ -1,0 +1,26 @@
+info:
+  name: reject-future-birthday
+  type: http
+  seq: 7
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/members/me"
+  body:
+    type: json
+    data: |-
+      {
+        "birthday": "2999-01-01"
+      }
+  auth:
+    type: bearer
+    token: "{{birthdayAccessToken}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.code
+      operator: eq
+      value: "INVALID_REQUEST"

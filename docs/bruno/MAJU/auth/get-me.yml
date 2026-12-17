@@ -1,5 +1,5 @@
 info:
-  name: 내 회원정보 조회
+  name: get-me
   type: http
   seq: 5
 
@@ -9,6 +9,12 @@ http:
   auth:
     type: bearer
     token: "{{accessToken}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
 
 settings:
   encodeUrl: true
