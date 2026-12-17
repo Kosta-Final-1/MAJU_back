@@ -1,0 +1,56 @@
+name: Backend CI
+
+# dev·main으로 가는 PR이 열리거나 커밋이 추가될 때, 그리고 dev에 머지됐을 때 돌린다
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev]
+
+# 코드를 읽기만 하면 되므로 권한을 최소로 줄인다
+permissions:
+  contents: read
+
+# 같은 PR에 커밋을 연달아 올리면 앞의 실행은 결과가 필요 없으니 취소하고 마지막 것만 돌린다
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 작업 이름이다. 나중에 "이 검사를 통과해야 머지" 설정에서 이 이름으로 고른다.
+  test:
+    # GitHub가 빌려주는 우분투 컴퓨터에서 돌린다
+    runs-on: ubuntu-24.04
+    steps:
+      # 1) 내 레포 코드를 그 컴퓨터로 받는다
+      - uses: actions/checkout@v7
+
+      # 2) 자바 21을 설치한다. Dockerfile과 같은 temurin을 쓴다.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # 3) Gradle이 받은 라이브러리를 저장해 두고 다음 실행 때 다시 쓴다
+      - uses: gradle/actions/setup-gradle@v6
+
+      # 4) 깃에 실행 권한 없이 저장된 gradlew를 실행할 수 있게 한다
+      - run: chmod +x gradlew
+
+      # 5) 코딩 가이드와 같은 명령으로 빌드와 테스트를 돌린다. 테스트는 H2로 돌아서 DB 주소나 비밀값이 없어도 된다. 하나라도 실패하면 PR에 x가 뜬다.
+      - run: ./gradlew clean build
+
+  # 이미지가 실제로 만들어지는지만 확인한다. 이미지를 올리는 건 CD에서 한다.
+  # test와 동시에 돌아서 전체 시간이 줄어든다.
+  docker-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # 자바·Gradle 설치는 필요 없다. Dockerfile 안의 빌드 단계가 알아서 jar를 만든다.
+      - name: 백엔드 이미지 빌드
+        run: docker build -t maju-back:ci .
+
+      # 임베딩 서버는 실제 Ollama가 있어야 테스트가 돌아서, 여기서는 이미지가 만들어지는지만 본다
+      - name: 임베딩 서버 이미지 빌드
+        run: docker build -t maju-embedding:ci ./embedding-server
