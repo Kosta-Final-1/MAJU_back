@@ -1,11 +1,11 @@
 info:
   name: 카카오톡 말투 분석 요청
   type: http
-  seq: 1
+  seq: 3
 
 http:
   method: POST
-  url: "{{baseUrl}}/api/personas/1/analysis-jobs/speakers"
+  url: "{{baseUrl}}/api/analysis-jobs"
   headers:
     - name: Authorization
       value: Bearer {{accessToken}}
@@ -17,6 +17,14 @@ http:
         value:
           - kakao\talk\짱구대화_gemini.txt
         contentType: text/plain; charset=utf-8
+      - name: speakerName
+        type: text
+        value: 짱구
+        contentType: TEXT
+      - name: consentAgreed
+        type: text
+        value: "true"
+        contentType: TEXT
   auth: inherit
 
 settings:
