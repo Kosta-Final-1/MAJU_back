@@ -1,6 +1,8 @@
 package web.mvc.maju_back.member.domain;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Objects;
 
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
@@ -47,6 +49,9 @@ public class Member extends BaseTimeEntity {
     @Column(nullable = false, length = 15)
     private String nickname;
 
+    @Column(name = "birth_day")
+    private LocalDate birthday;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private MemberRole role;
@@ -71,6 +76,10 @@ public class Member extends BaseTimeEntity {
 
     public void updateNickname(String nickname) {
         this.nickname = nickname;
+    }
+
+    public void updateBirthday(LocalDate birthday) {
+        this.birthday = Objects.requireNonNull(birthday);
     }
 
     public void updatePasswordHash(String passwordHash) {
