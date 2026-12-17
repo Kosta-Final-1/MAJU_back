@@ -117,6 +117,27 @@ class PersonaReadApiTest {
     }
 
     @Test
+    void countsOnlyOwnNonDraftAndNonDeletedPersonas() throws Exception {
+        String token = loginToken("owner@example.com");
+        getWithToken("/api/personas/count", token)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(0));
+
+        createDraft(token, "초안");
+        long deletedId = createActivePersona(token, "삭제");
+        createActivePersona(token, "레이");
+        createActivePersona(loginToken("other@example.com"), "하루");
+        entityManager.flush();
+        jdbc.update("update personas set deleted_at = current_timestamp where id = ?", deletedId);
+        entityManager.clear();
+
+        getWithToken("/api/personas/count", token)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(1));
+        mvc.perform(get("/api/personas/count")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void returnsAllSettingsOfOwnPersona() throws Exception {
         String token = loginToken("owner@example.com");
         long id = createActivePersona(token, "하루");
