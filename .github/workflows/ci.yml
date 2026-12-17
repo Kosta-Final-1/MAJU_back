@@ -20,7 +20,7 @@ jobs:
   # 작업 이름이다. 나중에 "이 검사를 통과해야 머지" 설정에서 이 이름으로 고른다.
   test:
     # GitHub가 빌려주는 우분투 컴퓨터에서 돌린다
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       # 1) 내 레포 코드를 그 컴퓨터로 받는다
       - uses: actions/checkout@v7
@@ -43,7 +43,7 @@ jobs:
   # 이미지가 실제로 만들어지는지만 확인한다. 이미지를 올리는 건 CD에서 한다.
   # test와 동시에 돌아서 전체 시간이 줄어든다.
   docker-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
