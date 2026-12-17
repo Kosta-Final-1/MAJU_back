@@ -1,0 +1,29 @@
+info:
+  name: update-nickname-only
+  type: http
+  seq: 8
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/members/me"
+  body:
+    type: json
+    data: |-
+      {
+        "nickname": "생일테스트"
+      }
+  auth:
+    type: bearer
+    token: "{{birthdayAccessToken}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.nickname
+      operator: eq
+      value: "생일테스트"
+    - expression: res.body.birthday
+      operator: eq
+      value: "2000-03-01"

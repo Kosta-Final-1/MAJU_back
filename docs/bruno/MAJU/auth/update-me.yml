@@ -1,5 +1,5 @@
 info:
-  name: 내 회원정보 수정
+  name: update-me
   type: http
   seq: 6
 
@@ -15,6 +15,15 @@ http:
   auth:
     type: bearer
     token: "{{accessToken}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.nickname
+      operator: eq
+      value: tester1234
 
 settings:
   encodeUrl: true
