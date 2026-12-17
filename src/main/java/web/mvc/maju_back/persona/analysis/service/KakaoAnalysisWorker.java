@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import web.mvc.maju_back.persona.analysis.ai.KakaoAnalysisClient;
+import web.mvc.maju_back.persona.analysis.dto.KakaoAnalysisResult;
 import web.mvc.maju_back.persona.analysis.parser.KakaoMessage;
 
 import java.util.List;
@@ -19,8 +20,11 @@ public class KakaoAnalysisWorker {
     public void run(Long jobId, String speakerName, List<KakaoMessage> messages){
         try{
             stateService.markProcessing(jobId);
-            //TODO: 여기서 ai 호출
-            stateService.markCompleted(jobId, aiClient.analyze(speakerName,messages));
+            KakaoAnalysisResult result = aiClient.analyze(speakerName, messages);
+            if (result == null) { //AI 응답이 비면 아래 catch에서 FAILED 처리
+                throw new IllegalStateException("AI 분석 결과가 비어 있습니다.");
+            }
+            stateService.markCompleted(jobId, result);
         }catch (Exception e){
             log.error("카카오톡 분석 실패 jobId={}", jobId, e);
             stateService.markFailed(jobId);

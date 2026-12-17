@@ -95,6 +95,14 @@ class KakaoAnalysisApiTest {
     }
 
     @Test
+    void marksJobFailedWhenAiReturnsNothing() throws Exception {
+        when(aiClient.analyze(anyString(), any())).thenReturn(null);
+        String token = loginToken();
+
+        waitForStatus(token, acceptedJobId(token), "FAILED");
+    }
+
+    @Test
     void rejectsSecondRequestWhileAnalyzing() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         when(aiClient.analyze(anyString(), any())).thenAnswer(invocation -> {
