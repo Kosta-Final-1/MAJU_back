@@ -8,15 +8,18 @@ import org.springframework.transaction.annotation.Transactional;
 import web.mvc.maju_back.chat.domain.ChatMessage;
 import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
+import web.mvc.maju_back.chat.dto.ChatMessageDetailResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageListResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
 import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
+import web.mvc.maju_back.chat.exception.ChatMessageNotFoundException;
 import web.mvc.maju_back.chat.exception.ChatRoomInactiveException;
 import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
 import web.mvc.maju_back.chat.exception.IdempotencyConflictException;
 import web.mvc.maju_back.chat.exception.InvalidCursorException;
 import web.mvc.maju_back.chat.exception.InvalidMessagePositionException;
 import web.mvc.maju_back.chat.exception.InvalidMessageRequestException;
+import web.mvc.maju_back.chat.exception.NotAiMessageException;
 import web.mvc.maju_back.chat.exception.UnsupportedMessageTypeException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
@@ -209,6 +212,25 @@ public class ChatMessageService {
     /** 사용자 요청 번호에서 답변 메시지의 요청 번호를 항상 같은 값으로 계산합니다. */
     private String replyRequestId(String userRequestId) {
         return UUID.nameUUIDFromBytes(("reply:" + userRequestId).getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    /** A-07 AI 답변 메시지 한 개 조회. 후보 기능이 생기기 전까지 candidates는 빈 목록입니다. */
+    @Transactional(readOnly = true)
+    public ChatMessageDetailResponse getMessage(Long memberId, Long roomId, Long messageId) {
+        // 1) 내 방인지 확인합니다. 없으면 404
+        chatRoomRepository.findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId).orElseThrow(ChatRoomNotFoundException::new);
+
+        // 2) 그 방의 메시지를 찾습니다. 없거나 다른 방의 메시지면 404
+        ChatMessage message = chatMessageRepository
+                .findByIdAndChatRoomId(messageId, roomId)
+                .orElseThrow(ChatMessageNotFoundException::new);
+
+        // 3) 페르소나가 보낸 답변이 아니면 409
+        if (!"PERSONA".equals(message.getSenderType())) {
+            throw new NotAiMessageException("페르소나 답변 메시지가 아닙니다.");
+        }
+
+        return ChatMessageDetailResponse.from(message, List.of());
     }
 }
 

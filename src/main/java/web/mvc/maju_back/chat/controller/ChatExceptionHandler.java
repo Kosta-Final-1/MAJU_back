@@ -21,13 +21,17 @@ public class ChatExceptionHandler {
         return toErrorResponse(ChatErrorCode.INVALID_REQUEST);
     }
 
-    /** 없는 방과 남의 방, 삭제·비활성 방에 똑같이 404로 답해 방의 존재 여부가 드러나지 않게 합니다. */
+    /**
+     * 없는 방과 남의 방, 삭제·비활성 방에 똑같이 404로 답해 방의 존재 여부가 드러나지 않게 합니다.
+     */
     @ExceptionHandler(ChatRoomNotFoundException.class)
     public ResponseEntity<ApiError> handleChatRoomNotFound() {
         return toErrorResponse(ChatErrorCode.CHAT_ROOM_NOT_FOUND);
     }
 
-    /** 질문 메시지가 해당 방의 USER 메시지가 아니면 404로 답합니다. */
+    /**
+     * 질문 메시지가 해당 방의 USER 메시지가 아니면 404로 답합니다.
+     */
     @ExceptionHandler(ChatMessageNotFoundException.class)
     public ResponseEntity<ApiError> handleChatMessageNotFound() {
         return toErrorResponse(ChatErrorCode.CHAT_MESSAGE_NOT_FOUND);
@@ -36,12 +40,12 @@ public class ChatExceptionHandler {
     // 없는 페르소나, 남의 페르소나, 삭제된 페르소나는 404로 답합니다.
     @ExceptionHandler(PersonaNotFoundException.class)
     public ResponseEntity<ApiError> handlePersonaNotFound() {
-        return toErrorResponse(ChatErrorCode. PERSONA_NOT_FOUND);
+        return toErrorResponse(ChatErrorCode.PERSONA_NOT_FOUND);
     }
 
     // 페르소나가 ACTIVE 상태가 아니면(만드는 중이거나 비활성) 409로 답합니다.
     @ExceptionHandler(PersonaInactiveException.class)
-    public ResponseEntity<ApiError>  handlePersonaInactive() {
+    public ResponseEntity<ApiError> handlePersonaInactive() {
         return toErrorResponse(ChatErrorCode.PERSONA_INACTIVE);
     }
 
@@ -81,6 +85,11 @@ public class ChatExceptionHandler {
     @ExceptionHandler(IdempotencyConflictException.class)
     public ResponseEntity<ApiError> handleIdempotencyConflict() {
         return toErrorResponse(ChatErrorCode.IDEMPOTENCY_CONFLICT);
+    }
+
+    @ExceptionHandler(NotAiMessageException.class)
+    public ResponseEntity<ApiError> handleNotAiMessage() {
+        return toErrorResponse(ChatErrorCode.NOT_AI_MESSAGE);
     }
 
 }
