@@ -7,11 +7,10 @@ public record AnalysisJobResultResponse(
 
         Long jobId,
         KakaoAnalysisStatus status,
-        KakaoAnalysisResult result,   //COMPLETED일 때만 값이 있음
-        String errorCode              //FAILED일 때만 값이 있음
+        KakaoAnalysisResult result    //COMPLETED일 때만 값이 있음
 ) {
     public static AnalysisJobResultResponse from(KakaoAnalysisJob job) {
         return new AnalysisJobResultResponse(
-                job.getId(), job.getStatus(), job.getResultJson(), job.getErrorCode());
+                job.getId(), job.getStatus(), job.getResultJson());
     }
 }

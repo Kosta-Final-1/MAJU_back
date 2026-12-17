@@ -4,7 +4,6 @@ CREATE TABLE public.kakao_analysis_jobs (
     status VARCHAR(255) NOT NULL DEFAULT 'PENDING',
     speaker_name VARCHAR(255) NOT NULL,
     result_json JSONB,
-    error_code VARCHAR(255),
     created_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT ck_kakao_analysis_jobs_status

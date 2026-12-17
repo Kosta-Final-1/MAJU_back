@@ -152,7 +152,7 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
             //분석 스레드에게 worker.run을 실행하라고 요청한다
             analysisExecutor.execute(() -> worker.run(jobId, speakerName, messages));
         }catch (TaskRejectedException e){ //대기 큐가 꽉 차면
-            kakaoAnalysisJobStateService.markFailed(jobId, "카카오톡 분석 실패");
+            kakaoAnalysisJobStateService.markFailed(jobId);
             throw new AnalysisBusyException();
         }
     }

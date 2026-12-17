@@ -24,8 +24,8 @@ public class KakaoAnalysisJobStateService {
     }
 
     @Transactional
-    public void markFailed(Long jobId, String errorCode){
-        find(jobId).fail(errorCode);
+    public void markFailed(Long jobId){
+        find(jobId).fail();
     }
 
     private KakaoAnalysisJob find(Long jobId){

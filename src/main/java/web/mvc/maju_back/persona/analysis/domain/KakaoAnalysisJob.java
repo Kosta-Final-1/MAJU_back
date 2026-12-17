@@ -33,9 +33,6 @@ public class KakaoAnalysisJob extends BaseTimeEntity {
     @Column(name = "result_json")
     private KakaoAnalysisResult resultJson;
 
-    @Column(name = "error_code")
-    private String errorCode;
-
     private KakaoAnalysisJob(Member member, String speakerName) {
         this.member = member;
         this.speakerName = speakerName;
@@ -58,9 +55,8 @@ public class KakaoAnalysisJob extends BaseTimeEntity {
         resultJson = result;
     }
 
-    public void fail(String errorCode){
+    public void fail(){
         status = KakaoAnalysisStatus.FAILED;
-        this.errorCode = errorCode;
     }
 
 }
