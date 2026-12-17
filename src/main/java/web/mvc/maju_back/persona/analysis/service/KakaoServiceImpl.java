@@ -14,7 +14,6 @@ import web.mvc.maju_back.persona.analysis.parser.KakaoTextDecoder;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
-import javax.swing.*;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
