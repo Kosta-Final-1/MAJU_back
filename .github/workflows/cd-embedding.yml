@@ -1,0 +1,87 @@
+name: Embedding Server CD
+
+# 임베딩 서버 코드가 main에 머지됐을 때만 EC2에 다시 배포한다.
+# EC2 폴더를 지웠거나 설정을 바꿨을 때는 Actions 화면의 버튼(workflow_dispatch)으로 바로 다시 돌린다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'embedding-server/**'
+      - '.github/workflows/cd-embedding.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 같은 컨테이너를 두 배포가 동시에 바꾸지 않게 한다. 앞의 배포는 끝날 때까지 기다린다.
+concurrency:
+  group: cd-embedding
+  cancel-in-progress: false
+
+jobs:
+  # 임베딩 서버는 가볍고 자주 안 바뀌어서, EC2에 있는 레포를 최신 커밋으로 맞추고 그 자리에서 빌드한다.
+  # compose.yaml(build: .)을 그대로 쓰기 위해서
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          SHA: ${{ github.sha }}
+          # Ollama가 있는 서버 PC의 사설망 주소다. 공개 저장소라 코드에 적지 않고 Secrets로만 받는다.
+          OLLAMA_BASE_URL: ${{ secrets.EMBEDDING_OLLAMA_BASE_URL }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: SHA,OLLAMA_BASE_URL
+          # EC2에서 이미지를 빌드해서 백엔드보다 넉넉하게 기다린다
+          command_timeout: 15m
+          script: |
+            set -eu
+            REPO_DIR="$HOME/maju/MAJU_back"
+            REPO_URL="https://github.com/Kosta-Final-1/MAJU_back.git"
+
+            # Secret이 비어 있으면 빈 주소로 .env를 만들게 되니, 아무것도 바꾸기 전에 멈춘다
+            if [ -z "${OLLAMA_BASE_URL:-}" ]; then
+              echo "Secrets에 EMBEDDING_OLLAMA_BASE_URL이 없다. 등록한 뒤 다시 실행한다."
+              exit 1
+            fi
+
+            # 폴더를 지웠으면 다시 받는다. 공개 저장소라 인증이 필요 없다.
+            if [ ! -e "$REPO_DIR" ]; then
+              git clone --quiet "$REPO_URL" "$REPO_DIR"
+            fi
+            # mkdir로 만든 빈 폴더처럼 git 폴더가 아니면, 지워도 되는지 사람이 확인해야 해서 멈춘다
+            if [ ! -d "$REPO_DIR/.git" ]; then
+              echo "$REPO_DIR 이 git 폴더가 아니다. 폴더를 지우고 다시 실행하면 새로 받는다."
+              exit 1
+            fi
+
+            # 머지된 커밋으로 강제로 맞춘다. EC2에서 손으로 고친 코드는 지워지고, git이 무시하는 .env는 남는다.
+            cd "$REPO_DIR"
+            git fetch --quiet origin
+            git checkout --quiet --force --detach "$SHA"
+
+            # .env는 배포마다 Secrets로 새로 만든다. 8000 포트는 인증이 없어서 EC2 안(127.0.0.1)에만 연다.
+            cd embedding-server
+            umask 077
+            printf 'EMBEDDING_BIND_IP=127.0.0.1\nOLLAMA_BASE_URL=%s\n' "$OLLAMA_BASE_URL" > .env
+            chmod 600 .env
+
+            docker compose up -d --build
+
+            # compose.yaml의 healthcheck가 healthy가 될 때까지 최대 3분 기다린다
+            for i in $(seq 1 36); do
+              STATUS="$(docker inspect -f '{{.State.Health.Status}}' maju-embedding-server 2>/dev/null || true)"
+              if [ "$STATUS" = "healthy" ]; then
+                echo "배포 성공: $SHA"
+                # 다시 빌드하면 이름 없는 옛 이미지가 남아서 정리한다
+                docker image prune -f >/dev/null || true
+                exit 0
+              fi
+              sleep 5
+            done
+
+            echo "3분 안에 healthy가 되지 않았다. 마지막 로그:"
+            docker logs --tail 50 maju-embedding-server || true
+            exit 1

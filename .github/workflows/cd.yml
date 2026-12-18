@@ -1,0 +1,129 @@
+name: Backend CD
+
+# main에 머지됐을 때 EC2에 자동으로 배포한다.
+# 처음 확인할 때나 다시 배포하고 싶을 때는 Actions 화면에서 버튼(workflow_dispatch)으로도 돌릴 수 있다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 기본은 코드 읽기만 허락한다. 이미지를 올리고 받는 권한은 필요한 job에서만 따로 준다.
+permissions:
+  contents: read
+
+# 배포가 동시에 두 번 돌면 컨테이너를 서로 지우고 만들다 꼬인다.
+# 앞의 배포는 취소하지 않고 끝날 때까지 기다리게 한다.
+concurrency:
+  group: cd-backend
+  cancel-in-progress: false
+
+env:
+  # GHCR 이미지 이름은 소문자만 된다. 조직 이름 Kosta-Final-1을 소문자로 적는다.
+  IMAGE: ghcr.io/kosta-final-1/maju-back
+
+jobs:
+  # 1) 메모리가 2GB인 EC2에서 Gradle 빌드를 하면 버거워서, 빌드는 GitHub 컴퓨터에서 하고 이미지를 GHCR에 올린다.
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Dockerfile의 Gradle 캐시와 아래 gha 캐시를 쓰려면 buildx가 필요하다
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # 따로 비밀값을 만들지 않고, Actions가 실행마다 주는 GITHUB_TOKEN으로 로그인한다
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 커밋 SHA 태그로 배포해서, 서버에 어떤 커밋이 떠 있는지 바로 알 수 있게 한다.
+      # latest는 사람이 손으로 받을 때 편하라고 같이 붙인다.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # 2) SSH로 EC2에 들어가 새 이미지로 컨테이너를 바꾼다
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          IMAGE: ${{ env.IMAGE }}
+          SHA: ${{ github.sha }}
+          # GHCR 패키지가 비공개라 EC2도 로그인해야 받을 수 있다. 이 토큰은 job이 끝나면 쓸 수 없게 된다.
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: IMAGE,SHA,GHCR_USER,GHCR_TOKEN
+          command_timeout: 10m
+          script: |
+            set -eu
+            NEW_IMAGE="$IMAGE:$SHA"
+
+            # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g, 이미지 폴더 연결을 그대로 쓴다.
+            run_backend() {
+              docker run -d --name maju-back --restart unless-stopped \
+                --network maju-embedding-server_default -p 8080:8080 --memory 1g \
+                --env-file "$HOME/maju/backend.env" \
+                -v "$HOME/maju/images:/home/maju/.maju/images" \
+                "$1"
+            }
+
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker pull "$NEW_IMAGE"
+            docker logout ghcr.io
+
+            # 새 버전이 안 뜨면 되돌리려고, 지금 떠 있는 이미지를 적어 둔다
+            PREV_IMAGE="$(docker inspect -f '{{.Config.Image}}' maju-back 2>/dev/null || true)"
+
+            # 로그인 없이 부르면 401이 오는 주소로 서버가 떴는지 본다. t3.small에서는 뜨는 데 시간이 걸려서 최대 2분 기다린다.
+            is_up() {
+              for i in $(seq 1 24); do
+                CODE="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/personas || true)"
+                if [ "$CODE" = "401" ]; then
+                  return 0
+                fi
+                sleep 5
+              done
+              return 1
+            }
+
+            docker rm -f maju-back 2>/dev/null || true
+
+            # 포트 충돌처럼 컨테이너 만들기 자체가 실패해도 바로 멈추지 않고 아래 되돌리기로 가게 if로 감싼다
+            if run_backend "$NEW_IMAGE" && is_up; then
+              echo "배포 성공: $NEW_IMAGE"
+              # 디스크가 차지 않게 백엔드의 옛 이미지만 지운다. 임베딩 서버 같은 다른 이미지는 건드리지 않는다.
+              docker images "$IMAGE" --format '{{.Repository}}:{{.Tag}}' \
+                | grep -v -e ":$SHA\$" -e ':latest$' \
+                | xargs -r docker rmi >/dev/null 2>&1 || true
+              exit 0
+            fi
+
+            echo "새 버전이 2분 안에 뜨지 않았다. 마지막 로그:"
+            docker logs --tail 80 maju-back || true
+
+            docker rm -f maju-back || true
+            if [ -n "$PREV_IMAGE" ]; then
+              echo "이전 이미지로 되돌린다: $PREV_IMAGE"
+              run_backend "$PREV_IMAGE"
+            fi
+            exit 1
