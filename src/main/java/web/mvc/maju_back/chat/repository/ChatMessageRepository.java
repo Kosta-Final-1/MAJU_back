@@ -103,6 +103,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     List<ChatMessage> findByChatRoomIdAndIdLessThanOrderByIdDesc(Long chatRoomId, Long id, Pageable pageable);
 
     /**
+     * A-12 기준 번호보다 뒤(큰 번호) 메시지를 가까운 순서(번호가 작은 것부터)로 조회합니다.
+     */
+    List<ChatMessage> findByChatRoomIdAndIdGreaterThanOrderByIdAsc(Long chatRoomId, Long id, Pageable pageable);
+
+    /**
      * 메시지가 해당 방에 속하는지 확인합니다.
      */
     boolean existsByIdAndChatRoomId(Long id, Long chatRoomId);
