@@ -28,6 +28,7 @@ public class SpringAiPersonaPreviewClient implements PersonaPreviewClient {
     @Override
     public PersonaPreviewResult generate(PersonaDraftResponse draft, KakaoAnalysisResult analysis) {
         //카톡 분석 결과가 없으면 "(분석 결과 없음)"으로 채운다
+        //분석 결과 중에서 '구체적인 말투(analysisSummary)와 자주 쓰는 표현(analysisExpression)만 뽑아서 ai에게 전달한다"
         String analysisSummary = summaryOf(analysis);
         String analysisExpressions = expressionsOf(analysis);
 
