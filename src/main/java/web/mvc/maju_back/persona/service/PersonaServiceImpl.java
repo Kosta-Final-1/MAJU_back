@@ -73,6 +73,12 @@ public class PersonaServiceImpl implements PersonaService {
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public long countPersonas(Long memberId) {
+        return personaRepository.countByMemberIdAndStatusNotAndDeletedAtIsNull(memberId, PersonaStatus.DRAFT);
+    }
+
     /**
      * 내 회원 ID로만 찾기 때문에, 남의 페르소나를 요청하면 없는 것과 똑같이 404가 된다.
      * 초안은 초안 상세 API(/drafts/{personaId})가 맡아서 DRAFT도 404로 답한다.

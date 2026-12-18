@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.persona.dto.PersonaCountResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
 import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
@@ -47,6 +48,11 @@ public class PersonaController {
     @GetMapping
     public ResponseEntity<List<PersonaSummaryResponse>> getPersonas(@AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(personaService.getPersonas(Long.valueOf(jwt.getSubject())));
+    }
+
+    @GetMapping("/count")
+    public PersonaCountResponse countPersonas(@AuthenticationPrincipal Jwt jwt) {
+        return new PersonaCountResponse(personaService.countPersonas(Long.valueOf(jwt.getSubject())));
     }
 
     /** 로그인한 회원의 페르소나 한 개를 돌려준다. 프로필 미리보기와 상세 화면이 함께 쓴다. */

@@ -21,6 +21,8 @@ public interface PersonaService {
     /** 완성된 내 페르소나 목록을 최근에 고친 순서로 돌려준다. 지운 것과 만들고 있는(DRAFT) 것은 뺀다. */
     List<PersonaSummaryResponse> getPersonas(Long memberId);
 
+    long countPersonas(Long memberId);
+
     /** 완성된 내 페르소나 한 개의 설정을 모두 돌려준다. 지운 것, 남의 것, DRAFT면 "없음"으로 답한다. */
     PersonaDetailResponse getPersona(Long memberId, Long personaId);
 
