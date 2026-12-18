@@ -14,6 +14,9 @@ public enum PersonaErrorCode {
     PERSONA_NOT_FOUND(HttpStatus.NOT_FOUND, "페르소나를 찾을 수 없습니다."),
     // 다른 회원 소유, 만료, 상태 변경 등으로 이어 쓸 수 없는 경우에 공통으로 사용합니다.
     PERSONA_DRAFT_NOT_FOUND(HttpStatus.NOT_FOUND, "이어 쓸 수 있는 초안을 찾을 수 없습니다."),
+    JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 작업을 찾을 수 없습니다."),
+    ANALYSIS_NOT_COMPLETED(HttpStatus.CONFLICT, "분석이 아직 완료되지 않았습니다."),
+    PREVIEW_GENERATION_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "예시 채팅을 만들지 못했습니다. 잠시 후 다시 시도해 주세요."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "유효한 Access Token이 필요합니다.");
 
     private final HttpStatus httpStatus;
