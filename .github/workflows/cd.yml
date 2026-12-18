@@ -172,8 +172,12 @@ jobs:
             if docker container inspect maju-back >/dev/null 2>&1; then
               # rm -f는 바로 강제 종료해서 진행 중인 카카오톡 분석이 끊긴다.
               # stop은 먼저 종료 신호를 보내고 60초까지 기다려서, 하던 일을 마무리할 기회를 준다.
-              docker stop -t 60 maju-back >/dev/null
-              docker rename maju-back "$OLD_NAME"
+              # 멈춘 뒤 이름 바꾸기가 실패하면 서버가 꺼진 채 끝나므로, 다시 켜고 멈춘다.
+              if ! docker stop -t 60 maju-back >/dev/null || ! docker rename maju-back "$OLD_NAME"; then
+                echo "기존 컨테이너를 보관하지 못했다. 다시 켜고 배포를 멈춘다."
+                docker start maju-back >/dev/null || true
+                exit 1
+              fi
               HAS_OLD=true
             fi
 
@@ -202,12 +206,17 @@ jobs:
 
             # 멈춰 둔 컨테이너를 다시 켠다. 새로 만들지 않아서 그때의 이미지와 설정이 그대로 쓰인다.
             echo "이전 컨테이너로 되돌린다: $PREV_IMAGE"
-            docker rename "$OLD_NAME" maju-back
+            # 이름을 못 되돌려도 서버는 켜야 해서, 실패하면 보관 이름 그대로 켠다.
+            RESTORE_NAME=maju-back
+            if ! docker rename "$OLD_NAME" maju-back; then
+              echo "이름을 되돌리지 못해 $OLD_NAME 이름 그대로 켠다. 다음 배포 전에 이름을 손으로 맞춘다."
+              RESTORE_NAME="$OLD_NAME"
+            fi
             # 다시 켠 서버도 실제로 응답하는지 봐야, 되돌리기까지 실패해 서버가 내려간 상황을 알 수 있다.
-            if docker start maju-back >/dev/null && is_up; then
+            if docker start "$RESTORE_NAME" >/dev/null && is_up; then
               echo "이전 버전으로 되돌렸다. 새 배포는 실패했으므로 실패로 끝낸다."
             else
               echo "되돌리기도 실패했다. 서버가 내려가 있으니 바로 확인한다. 마지막 로그:"
-              docker logs --tail 80 maju-back || true
+              docker logs --tail 80 "$RESTORE_NAME" || true
             fi
             exit 1
