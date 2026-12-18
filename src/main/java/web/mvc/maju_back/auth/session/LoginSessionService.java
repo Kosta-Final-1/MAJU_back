@@ -17,7 +17,7 @@ import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
 @RequiredArgsConstructor
 public class LoginSessionService {
 
-    private final LoginSessionRepository loginSessionRepository;
+    private final JpaLoginSessionRepository loginSessionRepository;
     private final MemberRepository memberRepository;
 
     /** 회원 행을 잠그고 검증했던 비밀번호가 여전히 최신일 때만 세션을 발급합니다. */
