@@ -69,22 +69,28 @@ public class LoginSessionRepository {
 
     /** 회원에게 속한 현재 세션과 회원별 Set의 해당 요소를 삭제합니다. */
     public void revoke(UUID sessionId, Long memberId) {
-        redisTemplate.execute(
+        Long result = redisTemplate.execute(
                 REVOKE_SCRIPT,
                 List.of(sessionKey(sessionId), memberSessionsKey(memberId)),
                 sessionId.toString(),
                 memberId.toString()
         );
+        if (!Long.valueOf(1L).equals(result)) {
+            throw new IllegalStateException("Failed to revoke login session");
+        }
     }
 
     /** 회원의 모든 로그인 세션과 회원별 Set을 삭제합니다. */
     public void revokeAll(Long memberId) {
-        redisTemplate.execute(
+        Long result = redisTemplate.execute(
                 REVOKE_ALL_SCRIPT,
                 List.of(memberSessionsKey(memberId)),
                 SESSION_PREFIX,
                 memberId.toString()
         );
+        if (result == null || result < 0) {
+            throw new IllegalStateException("Failed to revoke member login sessions");
+        }
     }
 
     /** 현재 세션의 유효성을 검증하고 나머지 세션만 삭제합니다. */
@@ -96,8 +102,11 @@ public class LoginSessionRepository {
                 currentSessionId.toString(),
                 memberId.toString()
         );
-        if (result == null || result < 0) {
+        if (Long.valueOf(-1L).equals(result)) {
             throw new InvalidSessionException();
+        }
+        if (result == null || result < 0) {
+            throw new IllegalStateException("Failed to revoke other login sessions");
         }
     }
 }

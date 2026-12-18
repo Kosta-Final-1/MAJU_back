@@ -13,6 +13,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import web.mvc.maju_back.auth.exception.InvalidSessionException;
@@ -122,6 +123,33 @@ class LoginSessionRepositoryTest {
         assertThat(repository.isActive(firstSession, memberId)).isFalse();
         assertThat(repository.isActive(secondSession, memberId)).isFalse();
         assertThat(redisTemplate.hasKey("auth:member:" + memberId + ":sessions")).isFalse();
+    }
+
+    @Test
+    void invalidMemberIndexPreventsPartialLogout() {
+        saveTwoSessions();
+        String memberKey = "auth:member:" + memberId + ":sessions";
+        redisTemplate.delete(memberKey);
+        redisTemplate.opsForValue().set(memberKey, "invalid-index");
+
+        assertThatThrownBy(() -> repository.revoke(firstSession, memberId))
+                .isInstanceOf(DataAccessException.class);
+
+        assertThat(repository.isActive(firstSession, memberId)).isTrue();
+        assertThat(repository.isActive(secondSession, memberId)).isTrue();
+    }
+
+    @Test
+    void invalidSessionTypePreventsPartialRevokeAll() {
+        saveTwoSessions();
+        redisTemplate.opsForValue().set("auth:session:" + secondSession, "invalid-session");
+
+        assertThatThrownBy(() -> repository.revokeAll(memberId))
+                .isInstanceOf(DataAccessException.class);
+
+        assertThat(repository.isActive(firstSession, memberId)).isTrue();
+        assertThat(redisTemplate.opsForSet().members("auth:member:" + memberId + ":sessions"))
+                .containsExactlyInAnyOrder(firstSession.toString(), secondSession.toString());
     }
 
     private void saveTwoSessions() {
