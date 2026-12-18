@@ -28,6 +28,7 @@ import web.mvc.maju_back.persona.repository.PersonaRepository;
 import java.time.YearMonth;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -263,31 +264,37 @@ public class MemoryServiceImpl implements MemoryService {
 
     //=============헬퍼 메서드===============//
 
-    //기억 하나를 목록용 응답으로 만드는 메서드 (상세 조회와 같은 방식)
+    //기억 하나를 목록용 응답으로 만드는 메서드
     private MemorySummaryResponse toSummary(MemoryInfo memoryInfo) {
+        //memoryInfo는 member를 기준으로 조회한다
         List<ExactMemory> exactRows = memoryInfo.getExactMemories();
         List<ApproxMemory> approxRows = memoryInfo.getApproxMemories();
 
-        //연결된 페르소나 번호 모으기 (페르소나가 null인 행은 '모든' 페르소나라서 넣지 않음)
-        Set<Long> personaIds = new HashSet<>();
+        //Exact memory 또는 Approx memory에 연결된 페르소나 모으기 (하나의 기억은 exact, approx 중 한 곳에만 행이 있다)
+        List<Persona> linked = new ArrayList<>();
         for (ExactMemory row : exactRows) {
-            if (row.getPersona() != null) {
-                personaIds.add(row.getPersona().getId());
-            }
+            linked.add(row.getPersona());
         }
         for (ApproxMemory row : approxRows) {
-            if (row.getPersona() != null) {
-                personaIds.add(row.getPersona().getId());
-            }
+            linked.add(row.getPersona());
         }
 
-        //한 기억은 exact, approx 중 한 곳에만 행이 있다
-        if (!exactRows.isEmpty()) {
-            String date = exactRows.get(0).getMemoryDate().toString();
-            return MemorySummaryResponse.from(memoryInfo, personaIds, date, true);
-        }
-        String date = approxRows.get(0).getMemoryDate();
-        return MemorySummaryResponse.from(memoryInfo, personaIds, date, false);
+        //페르소나가 null인 행은 '모든' 페르소나
+        boolean allPersonas = linked.contains(null);
+
+        List<MemorySummaryResponse.PersonaRef> personas = linked.stream()
+                .filter(persona -> persona != null && persona.getDeletedAt() == null) //삭제된 페르소나는 제외
+                .sorted(Comparator.comparing(Persona::getId))
+                .map(persona -> new MemorySummaryResponse.PersonaRef(
+                        persona.getId(), persona.getPersonaInfo().getName()))
+                .toList();
+
+        boolean exactDate = !exactRows.isEmpty();
+        String date = exactDate
+                ? exactRows.get(0).getMemoryDate().toString()
+                : approxRows.get(0).getMemoryDate();
+
+        return MemorySummaryResponse.from(memoryInfo, allPersonas, personas, date, exactDate);
     }
 
     //본인의 삭제되지 않은 기억 하나를 찾는 메서드

@@ -17,6 +17,7 @@ import web.mvc.maju_back.memory.domain.ExactMemory;
 import web.mvc.maju_back.memory.domain.MemoryInfo;
 import web.mvc.maju_back.memory.domain.constant.Season;
 import web.mvc.maju_back.memory.domain.constant.YearApprox;
+import web.mvc.maju_back.memory.dto.MemorySummaryResponse;
 import web.mvc.maju_back.memory.dto.MemoryUpdateRequest;
 import web.mvc.maju_back.memory.exception.InvalidDateException;
 import web.mvc.maju_back.memory.exception.MemoryNotFoundException;
@@ -24,6 +25,7 @@ import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
 import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
 import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
 import web.mvc.maju_back.persona.domain.Persona;
+import web.mvc.maju_back.persona.domain.PersonaInfo;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
@@ -207,8 +209,8 @@ class MemoryManageServiceTest {
     void getMyMemories() {
         MemoryInfo exact = memory(mock(Member.class), 11L);
         ReflectionTestUtils.setField(exact, "exactMemories", List.of(
-                ExactMemory.create(persona(3L), exact, "USER", LocalDate.of(2026, 3, 1)),
-                ExactMemory.create(persona(5L), exact, "USER", LocalDate.of(2026, 3, 1))));
+                ExactMemory.create(namedPersona(3L, "냥이"), exact, "USER", LocalDate.of(2026, 3, 1)),
+                ExactMemory.create(namedPersona(5L, "멍이"), exact, "USER", LocalDate.of(2026, 3, 1))));
         MemoryInfo approx = memory(mock(Member.class), 10L);
         ReflectionTestUtils.setField(approx, "approxMemories", List.of(
                 ApproxMemory.create(null, approx, "USER", "오래전 봄 언젠가")));
@@ -217,10 +219,14 @@ class MemoryManageServiceTest {
         var response = memoryService.getMyMemories(1L);
 
         assertEquals(2, response.size());
-        assertEquals(Set.of(3L, 5L), response.get(0).personaIds()); //행 2개가 한 줄로 묶임
+        assertEquals(List.of(
+                new MemorySummaryResponse.PersonaRef(3L, "냥이"),
+                new MemorySummaryResponse.PersonaRef(5L, "멍이")), response.get(0).personas()); //행 2개가 한 줄로 묶임
+        assertFalse(response.get(0).allPersonas());
         assertTrue(response.get(0).exactDate());
         assertFalse(response.get(1).exactDate());
-        assertTrue(response.get(1).personaIds().isEmpty());
+        assertTrue(response.get(1).allPersonas());
+        assertTrue(response.get(1).personas().isEmpty());
     }
 
     @Test
@@ -265,6 +271,14 @@ class MemoryManageServiceTest {
     private Persona persona(Long personaId) {
         Persona persona = mock(Persona.class);
         when(persona.getId()).thenReturn(personaId);
+        return persona;
+    }
+
+    private Persona namedPersona(Long personaId, String name) {
+        PersonaInfo info = mock(PersonaInfo.class);
+        when(info.getName()).thenReturn(name);
+        Persona persona = persona(personaId);
+        when(persona.getPersonaInfo()).thenReturn(info);
         return persona;
     }
 
