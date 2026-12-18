@@ -94,11 +94,16 @@ jobs:
             set -eu
             NEW_IMAGE="$IMAGE:$SHA"
 
+            ENV_FILE="$HOME/maju/backend.env"
+            # 마지막으로 성공한 배포가 읽은 설정이다. 되돌릴 때 이전 이미지와 짝이 맞는 설정을 쓰려고 따로 둔다.
+            LAST_GOOD_ENV="$HOME/maju/backend.env.last-good"
+
             # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g, 이미지 폴더 연결을 그대로 쓴다.
+            # 설정 파일은 인자로 받는다. 새 버전은 지금 설정으로, 되돌릴 때는 성공했던 설정으로 띄우기 위해서다.
             run_backend() {
               docker run -d --name maju-back --restart unless-stopped \
                 --network maju-embedding-server_default -p 8080:8080 --memory 1g \
-                --env-file "$HOME/maju/backend.env" \
+                --env-file "$2" \
                 -v "$HOME/maju/images:/home/maju/.maju/images" \
                 "$1"
             }
@@ -125,24 +130,34 @@ jobs:
 
             # 로그인 없이 부르면 401이 오는 주소로 서버가 떴는지 본다. t3.small에서는 뜨는 데 시간이 걸려서 2분까지 기다린다.
             # 요청마다 5초 제한을 둔다. 연결만 받고 응답이 없는 서버에서 curl이 끝없이 기다리지 않게 하려는 것이다.
-            # 반복 횟수가 아니라 시작 시각부터 지난 시간으로 끝내서, 요청이 느려도 기다리는 시간이 늘어나지 않는다.
+            # 요청과 쉬는 시간을 남은 시간보다 길게 잡지 않아서, 마지막 요청이 느려도 2분을 넘기지 않는다.
             is_up() {
               DEADLINE=$(( $(date +%s) + 120 ))
-              while [ "$(date +%s)" -lt "$DEADLINE" ]; do
-                CODE="$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' http://localhost:8080/api/personas || true)"
+              while :; do
+                LEFT=$(( DEADLINE - $(date +%s) ))
+                if [ "$LEFT" -le 0 ]; then
+                  return 1
+                fi
+                WAIT=$(( LEFT < 5 ? LEFT : 5 ))
+                CODE="$(curl -s -o /dev/null --max-time "$WAIT" -w '%{http_code}' http://localhost:8080/api/personas || true)"
                 if [ "$CODE" = "401" ]; then
                   return 0
                 fi
-                sleep 5
+                LEFT=$(( DEADLINE - $(date +%s) ))
+                if [ "$LEFT" -le 0 ]; then
+                  return 1
+                fi
+                sleep $(( LEFT < 5 ? LEFT : 5 ))
               done
-              return 1
             }
 
             docker rm -f maju-back 2>/dev/null || true
 
             # 포트 충돌처럼 컨테이너 만들기 자체가 실패해도 바로 멈추지 않고 아래 되돌리기로 가게 if로 감싼다
-            if run_backend "$NEW_IMAGE" && is_up; then
+            if run_backend "$NEW_IMAGE" "$ENV_FILE" && is_up; then
               echo "배포 성공: $NEW_IMAGE"
+              # 이 이미지가 이 설정으로 잘 떴으니 짝으로 남긴다. 복사에 실패하면 짝이 안 맞는 옛 파일을 쓰지 않게 지운다.
+              install -m 600 "$ENV_FILE" "$LAST_GOOD_ENV" || rm -f "$LAST_GOOD_ENV"
               # 디스크가 차지 않게 백엔드의 옛 이미지만 지운다. 임베딩 서버 같은 다른 이미지는 건드리지 않는다.
               # 손으로 되돌릴 때 쓰도록 rollback 태그는 남긴다. 그래서 EC2에는 새 이미지와 직전 이미지 두 개만 남는다.
               docker images "$IMAGE" --format '{{.Repository}}:{{.Tag}}' \
@@ -156,7 +171,12 @@ jobs:
 
             docker rm -f maju-back || true
             if [ -n "$PREV_IMAGE" ]; then
-              echo "이전 이미지로 되돌린다: $PREV_IMAGE"
-              run_backend "$PREV_IMAGE"
+              # 성공했던 설정이 있으면 그것으로 띄운다. 첫 배포처럼 아직 없으면 지금 설정을 쓸 수밖에 없다.
+              ROLLBACK_ENV="$ENV_FILE"
+              if [ -f "$LAST_GOOD_ENV" ]; then
+                ROLLBACK_ENV="$LAST_GOOD_ENV"
+              fi
+              echo "이전 이미지로 되돌린다: $PREV_IMAGE (설정: $ROLLBACK_ENV)"
+              run_backend "$PREV_IMAGE" "$ROLLBACK_ENV"
             fi
             exit 1
