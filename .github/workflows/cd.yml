@@ -214,7 +214,7 @@ jobs:
             fi
             # 다시 켠 서버도 실제로 응답하는지 봐야, 되돌리기까지 실패해 서버가 내려간 상황을 알 수 있다.
             if docker start "$RESTORE_NAME" >/dev/null && is_up; then
-              echo "이전 버전으로 되돌렸다. 새 배포는 실패했으므로 실패로 끝낸다."
+              echo "이전 버전으로 되돌렸다(실행 중 컨테이너: $RESTORE_NAME). 새 배포는 실패했으므로 실패로 끝낸다."
             else
               echo "되돌리기도 실패했다. 서버가 내려가 있으니 바로 확인한다. 마지막 로그:"
               docker logs --tail 80 "$RESTORE_NAME" || true
