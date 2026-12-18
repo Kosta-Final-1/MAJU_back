@@ -108,6 +108,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     boolean existsByIdAndChatRoomId(Long id, Long chatRoomId);
 
     /**
+     * A-09 기준 번호보다 뒤(큰 번호)에 이어진 메시지가 같은 방에 있는지 확인합니다.
+     */
+    boolean existsByChatRoomIdAndIdGreaterThan(Long chatRoomId, Long id);
+
+    /**
      * 같은 방에서 같은 발신자가 같은 요청 번호로 보낸 메시지를 찾습니다.
      */
     Optional<ChatMessage> findByChatRoomIdAndSenderTypeAndClientRequestId(Long chatRoomId, String senderType, String clientRequestId);
