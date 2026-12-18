@@ -307,7 +307,7 @@ public class MemoryServiceImpl implements MemoryService {
 
     //DRAFT 상태인 페르소나를 가진 member가 맞는지 확인하는 메서드
     private Persona findOwnedPersonaWithDraft(Long memberId, Long personaId){
-        return personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(memberId,personaId)
+        return personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(personaId,memberId)
                 .orElseThrow(() -> new PersonaNotFoundException());
     }
 
