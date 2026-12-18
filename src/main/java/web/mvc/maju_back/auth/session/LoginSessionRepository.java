@@ -2,6 +2,7 @@ package web.mvc.maju_back.auth.session;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.core.io.ClassPathResource;
@@ -58,6 +59,12 @@ public class LoginSessionRepository {
     public boolean isActive(UUID sessionId, Long memberId) {
         Object storedMemberId = redisTemplate.opsForHash().get(sessionKey(sessionId), "memberId");
         return memberId.toString().equals(storedMemberId);
+    }
+
+    /** 세션 ID로 회원 ID를 조회합니다. 만료되거나 폐기된 세션은 존재하지 않습니다. */
+    public Optional<Long> findMemberId(UUID sessionId) {
+        Object storedMemberId = redisTemplate.opsForHash().get(sessionKey(sessionId), "memberId");
+        return Optional.ofNullable(storedMemberId).map(value -> Long.valueOf(value.toString()));
     }
 
     /** 회원에게 속한 현재 세션과 회원별 Set의 해당 요소를 삭제합니다. */

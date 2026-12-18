@@ -81,6 +81,7 @@ import web.mvc.maju_back.security.MemberUserDetailsService;
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.data.redis.database=1",
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 @Transactional
@@ -445,6 +446,28 @@ class MajuBackApplicationTests {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void rolledBackLoginRemovesNewRedisSession() {
+        record IssuedSession(UUID sessionId, Long memberId) {}
+
+        IssuedSession session = transactionTemplate.execute(transaction -> {
+            String email = "rollback-" + UUID.randomUUID() + "@example.com";
+            Member member = memberRepository.saveAndFlush(new Member(email, "hash", "Member"));
+            var principal = memberUserDetailsService.loadUserByUsername(email);
+            Instant issuedAt = Instant.now();
+            UUID sessionId = loginSessionService.open(principal, issuedAt, issuedAt.plusSeconds(60));
+            assertTrue(loginSessionService.isActive(sessionId, member.getId()));
+
+            transaction.setRollbackOnly();
+            return new IssuedSession(sessionId, member.getId());
+        });
+
+        assertNotNull(session);
+        assertFalse(loginSessionService.isActive(session.sessionId(), session.memberId()));
+        assertTrue(memberRepository.findById(session.memberId()).isEmpty());
+    }
+
+    @Test
     void memberCanChangePasswordAndKeepOnlyCurrentSession() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
@@ -554,10 +577,9 @@ class MajuBackApplicationTests {
                         DELETE FROM public.images
                         WHERE owner_id IN (SELECT id FROM public.members WHERE email IN (?, ?))
                         """, ownerEmail, otherEmail);
-                jdbcTemplate.update("""
-                        DELETE FROM public.login_sessions
-                        WHERE member_id IN (SELECT id FROM public.members WHERE email IN (?, ?))
-                        """, ownerEmail, otherEmail);
+                jdbcTemplate.queryForList("SELECT id FROM public.members WHERE email IN (?, ?)",
+                        Long.class, ownerEmail, otherEmail)
+                        .forEach(memberId -> loginSessionService.revokeAll(memberId, Instant.now()));
                 jdbcTemplate.update("DELETE FROM public.members WHERE email IN (?, ?)", ownerEmail, otherEmail);
             });
         }

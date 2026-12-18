@@ -36,6 +36,7 @@ import web.mvc.maju_back.persona.repository.PersonaRepository;
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.data.redis.database=1",
         "spring.ai.openai.api-key=test-key",
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })

@@ -25,7 +25,7 @@ import web.mvc.maju_back.auth.exception.InvalidSessionException;
                 "spring.data.redis.port=${REDIS_PORT:6379}",
                 "spring.data.redis.username=${REDIS_USERNAME:default}",
                 "spring.data.redis.password=${REDIS_PASSWORD}",
-                "spring.data.redis.database=0"
+                "spring.data.redis.database=1"
         }
 )
 @EnabledIfEnvironmentVariable(named = "REDIS_PASSWORD", matches = ".+")
