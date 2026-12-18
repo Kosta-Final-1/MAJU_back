@@ -214,6 +214,9 @@ public class ChatMessageService {
                 .findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
                 .orElseThrow(ChatRoomNotFoundException::new);
 
+        // 2-2) 재처리·삭제와 겹치지 않게 방 행을 잠급니다.
+        entityManager.find(ChatRoom.class, roomId, LockModeType.PESSIMISTIC_WRITE);
+
         // 3) 방과 페르소나가 활성인지 확인합니다. 아니면 409
         if (!"ACTIVE".equals(room.getStatus()) || room.getPersona().getStatus() != PersonaStatus.ACTIVE) {
             throw new ChatRoomInactiveException("사용할 수 없는 채팅방입니다.");
