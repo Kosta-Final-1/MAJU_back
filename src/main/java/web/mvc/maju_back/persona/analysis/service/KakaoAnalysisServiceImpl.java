@@ -48,21 +48,15 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
 
     //트랜잭션을 걸지 않는다 -> save가 먼저 커밋 되어야 작업자가 작업 행을 볼 수 있게하기
     @Override
-    public AnalysisJobResponse requestAnalysis(Long memberId,MultipartFile file, String speakerName,
-                                               boolean consentAgreed){
+    public AnalysisJobResponse requestAnalysis(Long memberId,MultipartFile file, String speakerName){
 
-        //1. 동의 확인하기
-        if (!consentAgreed) {
-            throw new ConsentRequiredException();
-        }
-
-        //2. 회원 확인하기
+        //1. 회원 확인하기
         var member = findActiveMember(memberId);
 
-        //3. 화자의 메시지 뽑기
+        //2. 화자의 메시지 뽑기
         List<KakaoMessage> messages = readMessages(file, speakerName);
 
-        //2. 메시지가 비어있는지 확인하기
+        //3. 메시지가 비어있는지 확인하기
         if (messages.isEmpty()) {
             throw new NoMessagesException();
         }
