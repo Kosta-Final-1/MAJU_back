@@ -9,10 +9,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import web.mvc.maju_back.common.api.ApiError;
+import web.mvc.maju_back.persona.analysis.exception.AnalysisJobNotFoundException;
+import web.mvc.maju_back.persona.exception.AnalysisNotCompletedException;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaErrorCode;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
+import web.mvc.maju_back.persona.exception.PreviewGenerationFailedException;
 
 // 다른 도메인 컨트롤러의 오류 응답에 영향을 주지 않도록 페르소나 컨트롤러로 범위를 제한
 @RestControllerAdvice(assignableTypes = {PersonaCategoryController.class, PersonaController.class})
@@ -56,6 +59,22 @@ public class PersonaExceptionHandler implements Ordered {
     @ExceptionHandler(InactiveMemberException.class)
     public ResponseEntity<ApiError> handleInactiveMember() {
         return toErrorResponse(PersonaErrorCode.UNAUTHORIZED);
+    }
+
+    /** 없는 분석 작업과 남의 분석 작업에 똑같이 404로 답합니다. */
+    @ExceptionHandler(AnalysisJobNotFoundException.class)
+    public ResponseEntity<ApiError> handleAnalysisJobNotFound() {
+        return toErrorResponse(PersonaErrorCode.JOB_NOT_FOUND);
+    }
+
+    @ExceptionHandler(AnalysisNotCompletedException.class)
+    public ResponseEntity<ApiError> handleAnalysisNotCompleted() {
+        return toErrorResponse(PersonaErrorCode.ANALYSIS_NOT_COMPLETED);
+    }
+
+    @ExceptionHandler(PreviewGenerationFailedException.class)
+    public ResponseEntity<ApiError> handlePreviewGenerationFailed() {
+        return toErrorResponse(PersonaErrorCode.PREVIEW_GENERATION_FAILED);
     }
 
     private ResponseEntity<ApiError> toErrorResponse(PersonaErrorCode errorCode) {

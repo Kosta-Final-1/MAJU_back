@@ -23,8 +23,11 @@ import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
 import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
+import web.mvc.maju_back.persona.dto.PersonaPreviewRequest;
+import web.mvc.maju_back.persona.dto.PersonaPreviewResponse;
 import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
 import web.mvc.maju_back.persona.dto.PersonaUpdateRequest;
+import web.mvc.maju_back.persona.service.PersonaPreviewService;
 import web.mvc.maju_back.persona.service.PersonaService;
 
 @RestController
@@ -33,6 +36,7 @@ import web.mvc.maju_back.persona.service.PersonaService;
 public class PersonaController {
 
     private final PersonaService personaService;
+    private final PersonaPreviewService personaPreviewService;
 
     /** 회원 ID는 요청 본문이 아니라 위조할 수 없는 토큰에서 꺼내고, 생성된 페르소나 주소를 Location으로 알려준다. */
     @PostMapping
@@ -107,6 +111,20 @@ public class PersonaController {
             @Valid @RequestBody PersonaCreateRequest request
     ) {
         return personaService.updateDraft(Long.valueOf(jwt.getSubject()), personaId, request);
+    }
+
+    /** 저장하기 전에 말투를 확인할 예시 채팅을 만든다. "다시 생성" 버튼도 같은 요청을 다시 보낸다. */
+    @PostMapping("/drafts/{personaId}/preview")
+    public PersonaPreviewResponse previewDraft(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("personaId") Long personaId,
+            @RequestBody(required = false) PersonaPreviewRequest request //본문 없이 보내도 된다
+    ) {
+        Long analysisJobId = null;
+        if (request != null) {
+            analysisJobId = request.analysisJobId();
+        }
+        return personaPreviewService.preview(Long.valueOf(jwt.getSubject()), personaId, analysisJobId);
     }
 
     /** 최종 생성 요청을 받아 같은 페르소나 ID의 상태를 ACTIVE로 전환합니다. */
