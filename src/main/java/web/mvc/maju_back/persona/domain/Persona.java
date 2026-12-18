@@ -1,7 +1,6 @@
 package web.mvc.maju_back.persona.domain;
 
 import java.time.Instant;
-import java.util.UUID;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.CheckConstraint;
@@ -50,7 +49,7 @@ public class Persona extends BaseTimeEntity {
     private PersonaInfo personaInfo;
 
     @Column(name = "image_id")
-    private UUID imageId;
+    private Long imageId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

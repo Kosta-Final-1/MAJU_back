@@ -21,14 +21,24 @@ public class QImage extends EntityPathBase<Image> {
 
     public final web.mvc.maju_back.common.domain.QBaseTimeEntity _super = new web.mvc.maju_back.common.domain.QBaseTimeEntity(this);
 
+    public final StringPath caption = createString("caption");
+
+    public final StringPath contentType = createString("contentType");
+
     //inherited
     public final DateTimePath<java.time.Instant> createdAt = _super.createdAt;
 
-    public final ComparablePath<java.util.UUID> id = createComparable("id", java.util.UUID.class);
+    public final DateTimePath<java.time.Instant> deletedAt = createDateTime("deletedAt", java.time.Instant.class);
+
+    public final StringPath fileName = createString("fileName");
+
+    public final NumberPath<Integer> fileSize = createNumber("fileSize", Integer.class);
+
+    public final NumberPath<Long> id = createNumber("id", Long.class);
 
     public final NumberPath<Long> ownerId = createNumber("ownerId", Long.class);
 
-    public final StringPath storageKey = createString("storageKey");
+    public final StringPath storagePath = createString("storagePath");
 
     //inherited
     public final DateTimePath<java.time.Instant> updatedAt = _super.updatedAt;
