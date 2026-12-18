@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.List;
 
 public record ChatMessageDetailResponse(String messageId, String chatRoomId, String senderType, String messageType,
-                                        String content, String imageId, boolean sent, boolean feedbackApplied,
+                                        String content, Long imageId, boolean sent, boolean feedbackApplied,
                                         Instant createdAt, List<ChatCandidateResponse> candidates) {
     public static ChatMessageDetailResponse from(ChatMessage message, List<ChatCandidateResponse> candidates) {
         return new ChatMessageDetailResponse(
@@ -15,7 +15,7 @@ public record ChatMessageDetailResponse(String messageId, String chatRoomId, Str
                 message.getSenderType(),
                 message.getMessageType(),
                 message.getContent(),
-                message.getImage() == null ? null : String.valueOf(message.getImage().getId()),
+                message.getImage() == null ? null : message.getImage().getId(),
                 message.isStatus(),
                 message.isCurrent(),
                 message.getCreatedAt(),
