@@ -1,10 +1,13 @@
 package web.mvc.maju_back.chat.service;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.domain.Pageable;
 import web.mvc.maju_back.chat.domain.ChatReadPosition;
 import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatRoomListResponse;
+import web.mvc.maju_back.chat.exception.InvalidCursorException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatReadPositionRepository;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
@@ -15,8 +18,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -93,4 +95,51 @@ class ChatRoomServiceListTest {
         assertEquals("9", response.items().get(0).lastReadMessageId());
         assertEquals(3L, response.items().get(0).unreadCount());
     }
+
+    @Test
+    void extraRoomMeansHasMoreAndNextCursorFromLastSentRoom() {
+        ChatRoom first = room(2L, Instant.parse("2026-12-18T00:00:00Z"));
+        ChatRoom second = room(1L, Instant.parse("2026-12-17T00:00:00Z"));
+        when(chatRoomRepository.findByPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+                eq(7L), any(Pageable.class))).thenReturn(List.of(first, second));
+
+        // size 1인데 2개가 돌아오면 "다음 페이지가 있다"는 뜻
+        ChatRoomListResponse response = service.getRooms(7L, null, 1);
+
+        assertEquals(1, response.items().size());
+        assertEquals(true, response.hasMore());
+        assertEquals("2026-12-18T00:00:00Z_2", response.nextCursor());
+    }
+
+    @Test
+    void exactlySizeRoomsMeansNoNextPage() {
+        ChatRoom only = room(1L, Instant.parse("2026-12-18T00:00:00Z"));
+        when(chatRoomRepository.findByPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+                eq(7L), any(Pageable.class))).thenReturn(List.of(only));
+
+        ChatRoomListResponse response = service.getRooms(7L, null, 1);
+
+        assertEquals(1, response.items().size());
+        assertEquals(false, response.hasMore());
+        assertNull(response.nextCursor());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "2026-12-18T00:00:00Z", "not-a-time_1", "2026-12-18T00:00:00Z_x"})
+    void invalidCursorIsRejected(String cursor) {
+        assertThrows(InvalidCursorException.class, () -> service.getRooms(7L, cursor, 20));
+    }
+
+    @Test
+    void validCursorLoadsNextPageAfterThatRoom() {
+        ChatRoom older = room(1L, Instant.parse("2026-12-17T00:00:00Z"));
+        when(chatRoomRepository.findNextPage(eq(7L), eq(Instant.parse("2026-12-18T00:00:00Z")), eq(2L), any(Pageable.class)))
+                .thenReturn(List.of(older));
+
+        ChatRoomListResponse response = service.getRooms(7L, "2026-12-18T00:00:00Z_2", 20);
+
+        assertEquals(1, response.items().size());
+        assertEquals("1", response.items().get(0).chatRoomId());
+    }
+
 }
