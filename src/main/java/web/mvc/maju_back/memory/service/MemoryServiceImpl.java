@@ -72,7 +72,6 @@ public class MemoryServiceImpl implements MemoryService {
         }
 
         return MyMemoryCreateResponse.from(memoryInfo, personaIds, request.toDateText());
-
     }
 
     //2. 페르소나에 대한 기억일 저장
@@ -83,7 +82,7 @@ public class MemoryServiceImpl implements MemoryService {
         validateDate(request);
 
         var member = findActiveMember(memberId);
-        var persona = findOwnedPersona(memberId, personaId);
+        var persona = findOwnedPersonaWithDraft(memberId, personaId);
 
         //memoryInfo 생성
         var memoryInfo = MemoryInfo.create(
@@ -216,8 +215,8 @@ public class MemoryServiceImpl implements MemoryService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public List<MemorySummaryResponse> getPersonaMemories(Long memberId, Long personaId) {
-        //내 페르소나가 아니면 에러
-        findOwnedPersona(memberId, personaId);
+        //내 페르소나가 아니면 에러(DRAFT 상태인 페르소나도 조회한다)
+        findOwnedPersonaWithDraft(memberId, personaId);
 
         List<MemorySummaryResponse> result = new ArrayList<>();
         for (MemoryInfo memoryInfo : memoryInfoRepository.findPersonaMemories(personaId)) {
@@ -304,6 +303,12 @@ public class MemoryServiceImpl implements MemoryService {
     private Member findActiveMember(Long memberId) {
         return memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
+    //DRAFT 상태인 페르소나를 가진 member가 맞는지 확인하는 메서드
+    private Persona findOwnedPersonaWithDraft(Long memberId, Long personaId){
+        return personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(memberId,personaId)
+                .orElseThrow(() -> new PersonaNotFoundException());
     }
 
     //해당 페르소나를 가진 member가 맞는지 확인하는 메서드
