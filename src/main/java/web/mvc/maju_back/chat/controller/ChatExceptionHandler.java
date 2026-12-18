@@ -97,5 +97,9 @@ public class ChatExceptionHandler {
         return toErrorResponse(ChatErrorCode.INVALID_READ_POSITION);
     }
 
+    @ExceptionHandler(InvalidQueryException.class)
+    public ResponseEntity<ApiError> handleInvalidQuery() {
+        return toErrorResponse(ChatErrorCode.INVALID_QUERY);
+    }
 
 }

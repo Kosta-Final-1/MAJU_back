@@ -21,6 +21,7 @@ public enum ChatErrorCode {
     IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "같은 요청 번호로 다른 내용이 전송되었습니다."),
     NOT_AI_MESSAGE(HttpStatus.CONFLICT, "페르소나 답변 메시지가 아닙니다."),
     INVALID_READ_POSITION(HttpStatus.BAD_REQUEST, "읽음 위치가 올바르지 않습니다."),
+    INVALID_QUERY(HttpStatus.BAD_REQUEST, "검색어가 올바르지 않습니다."),
     UNSUPPORTED_MESSAGE_TYPE(HttpStatus.UNPROCESSABLE_ENTITY, "지원하지 않는 메시지 종류입니다.");
 
     private final HttpStatus httpStatus;

@@ -13,6 +13,8 @@ import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageDetailResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageListResponse;
+import web.mvc.maju_back.chat.dto.ChatMessageSearchItem;
+import web.mvc.maju_back.chat.dto.ChatMessageSearchResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
 import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
 import web.mvc.maju_back.chat.dto.ChatReadRequest;
@@ -24,6 +26,7 @@ import web.mvc.maju_back.chat.exception.IdempotencyConflictException;
 import web.mvc.maju_back.chat.exception.InvalidCursorException;
 import web.mvc.maju_back.chat.exception.InvalidMessagePositionException;
 import web.mvc.maju_back.chat.exception.InvalidMessageRequestException;
+import web.mvc.maju_back.chat.exception.InvalidQueryException;
 import web.mvc.maju_back.chat.exception.InvalidReadPositionException;
 import web.mvc.maju_back.chat.exception.NotAiMessageException;
 import web.mvc.maju_back.chat.exception.UnsupportedMessageTypeException;
@@ -110,6 +113,52 @@ public class ChatMessageService {
         Collections.reverse(items);
 
         return new ChatMessageListResponse(items, nextCursor, hasMore);
+    }
+
+    /** A-11 대화 키워드 검색 */
+    @Transactional(readOnly = true)
+    public ChatMessageSearchResponse searchMessages(Long memberId, Long roomId, String keyword, String cursor, int size) {
+        // 1) 검색어 검사
+        if (keyword == null || keyword.isBlank() || keyword.length() > 100) {
+            throw new InvalidQueryException("검색어는 1~100자여야 합니다.");
+        }
+
+        // 2) 내 방 확인 (A-05 58번째 줄을 그대로 복사)
+        chatRoomRepository.findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
+                .orElseThrow(ChatRoomNotFoundException::new);
+
+        // 3) size를 1~100으로 맞춥니다. (A-05의 66번째 줄을 그대로 복사)
+        int pageSize = Math.max(1, Math.min(size, 100));
+
+// 4) 커서(마지막으로 본 메시지 번호)가 있으면 확인합니다.
+        Long boundaryId = null;
+        if (cursor != null) {
+            try {
+                boundaryId = Long.parseLong(cursor);
+            } catch (NumberFormatException e) {
+                throw new InvalidCursorException();
+            }
+            if (!chatMessageRepository.existsByIdAndChatRoomId(boundaryId, roomId)) {
+                throw new InvalidCursorException();
+            }
+        }
+        // 5) 검색: 기준 번호가 없으면 첫 페이지, 있으면 그 번호보다 오래된 메시지부터 (size+1개)
+        Pageable pageable = PageRequest.of(0, pageSize + 1);
+        List<String> senderTypes = List.of("USER", "PERSONA");
+        List<ChatMessage> found;
+        if (boundaryId == null) {
+            found = chatMessageRepository.findByChatRoomIdAndStatusTrueAndMessageTypeAndSenderTypeInAndContentContainingIgnoreCaseOrderByIdDesc(roomId, "TEXT", senderTypes, keyword, pageable);
+        } else {
+            found = chatMessageRepository.findByChatRoomIdAndIdLessThanAndStatusTrueAndMessageTypeAndSenderTypeInAndContentContainingIgnoreCaseOrderByIdDesc(roomId, boundaryId, "TEXT", senderTypes, keyword, pageable);
+        }
+
+// 6) 더 있는지 확인하고 요청한 개수만 남깁니다.
+        boolean hasMore = found.size() > pageSize;
+        List<ChatMessage> page = hasMore ? found.subList(0, pageSize) : found;
+        String nextCursor = hasMore ? String.valueOf(page.get(page.size() - 1).getId()) : null;
+
+        List<ChatMessageSearchItem> items = page.stream().map(ChatMessageSearchItem::from).toList();
+        return new ChatMessageSearchResponse(items, nextCursor, hasMore);
     }
 
     /**
@@ -301,6 +350,8 @@ public class ChatMessageService {
             throw new InvalidReadPositionException("읽음 위치는 숫자 형식의 메시지 번호여야 합니다.");
         }
     }
+
+
 }
 
 

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import web.mvc.maju_back.chat.dto.ChatMessageDetailResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageListResponse;
+import web.mvc.maju_back.chat.dto.ChatMessageSearchResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
 import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
 import web.mvc.maju_back.chat.dto.ChatReadRequest;
@@ -73,5 +74,16 @@ public class ChatMessageController {
     ) {
         Long memberId = Long.valueOf(jwt.getSubject());
         return ResponseEntity.ok(chatMessageService.markRead(memberId, roomId, request));
+    }
+    /** A-11 대화 키워드 검색. 회원 ID는 토큰에서 꺼냅니다. */
+    @GetMapping("/api/chat-rooms/{roomId}/messages/search")
+    public ResponseEntity<ChatMessageSearchResponse> searchMessages(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("roomId") Long roomId,
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "cursor", required = false) String cursor,
+            @RequestParam(value = "size", defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(chatMessageService.searchMessages(Long.valueOf(jwt.getSubject()), roomId, keyword, cursor, size));
     }
 }

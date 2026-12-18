@@ -118,4 +118,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     Optional<ChatMessage> findByIdAndChatRoomId(Long id, Long chatRoomId);
 
     long countByChatRoomIdAndSenderTypeAndStatusTrueAndIdGreaterThan(Long chatRoomId, String senderType, Long id);
+
+    List<ChatMessage> findByChatRoomIdAndStatusTrueAndMessageTypeAndSenderTypeInAndContentContainingIgnoreCaseOrderByIdDesc(
+            Long chatRoomId, String messageType, Collection<String> senderTypes, String keyword, Pageable pageable);
+
+    List<ChatMessage> findByChatRoomIdAndIdLessThanAndStatusTrueAndMessageTypeAndSenderTypeInAndContentContainingIgnoreCaseOrderByIdDesc(
+            Long chatRoomId, Long beforeId, String messageType, Collection<String> senderTypes, String keyword, Pageable pageable);
 }
