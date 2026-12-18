@@ -61,6 +61,16 @@ jobs:
       contents: read
       packages: read
     steps:
+      # 지문이 비어 있으면 ssh-action이 서버 확인을 건너뛰어서, 가짜 서버에도 토큰을 보낼 수 있다. 그래서 없으면 접속 전에 멈춘다.
+      - name: EC2 호스트 지문 확인
+        env:
+          FINGERPRINT: ${{ vars.EC2_HOST_FINGERPRINT }}
+        run: |
+          if [ -z "$FINGERPRINT" ]; then
+            echo "저장소 Variables에 EC2_HOST_FINGERPRINT가 없다. 등록한 뒤 다시 실행한다."
+            exit 1
+          fi
+
       - uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           IMAGE: ${{ env.IMAGE }}
@@ -72,6 +82,8 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          # 접속한 서버가 진짜 EC2인지 호스트 키 지문으로 확인한다. 지문은 비밀값이 아니라 Variables에 둔다.
+          fingerprint: ${{ vars.EC2_HOST_FINGERPRINT }}
           envs: IMAGE,SHA,GHCR_USER,GHCR_TOKEN
           command_timeout: 10m
           script: |
@@ -91,13 +103,17 @@ jobs:
             docker pull "$NEW_IMAGE"
             docker logout ghcr.io
 
-            # 새 버전이 안 뜨면 되돌리려고, 지금 떠 있는 이미지를 적어 둔다
-            PREV_IMAGE="$(docker inspect -f '{{.Config.Image}}' maju-back 2>/dev/null || true)"
+            # 새 버전이 안 뜨면 되돌리려고, 지금 떠 있는 이미지의 ID를 적어 둔다.
+            # 태그(이름)는 같은 커밋을 다시 배포하면 방금 받은 새 이미지를 가리키게 되지만, ID는 바뀌지 않는다.
+            PREV_IMAGE="$(docker inspect -f '{{.Image}}' maju-back 2>/dev/null || true)"
 
-            # 로그인 없이 부르면 401이 오는 주소로 서버가 떴는지 본다. t3.small에서는 뜨는 데 시간이 걸려서 최대 2분 기다린다.
+            # 로그인 없이 부르면 401이 오는 주소로 서버가 떴는지 본다. t3.small에서는 뜨는 데 시간이 걸려서 2분까지 기다린다.
+            # 요청마다 5초 제한을 둔다. 연결만 받고 응답이 없는 서버에서 curl이 끝없이 기다리지 않게 하려는 것이다.
+            # 반복 횟수가 아니라 시작 시각부터 지난 시간으로 끝내서, 요청이 느려도 기다리는 시간이 늘어나지 않는다.
             is_up() {
-              for i in $(seq 1 24); do
-                CODE="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/personas || true)"
+              DEADLINE=$(( $(date +%s) + 120 ))
+              while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+                CODE="$(curl -s -o /dev/null --max-time 5 -w '%{http_code}' http://localhost:8080/api/personas || true)"
                 if [ "$CODE" = "401" ]; then
                   return 0
                 fi
