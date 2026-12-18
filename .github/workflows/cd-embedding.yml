@@ -23,6 +23,8 @@ jobs:
   # compose.yaml(build: .)을 그대로 쓰기 위해서
   deploy:
     runs-on: ubuntu-24.04
+    # EC2 접속 Secrets는 production 환경에만 둔다. 환경 설정에서 main만 허락해서, 다른 브랜치로는 키를 받을 수 없다.
+    environment: production
     steps:
       # 지문이 비어 있으면 ssh-action이 서버 확인을 건너뛰어서, 가짜 서버에도 Ollama 주소를 보낼 수 있다. 그래서 없으면 접속 전에 멈춘다.
       - name: EC2 호스트 지문 확인
