@@ -80,6 +80,9 @@ jobs:
             printf 'EMBEDDING_BIND_IP=127.0.0.1\nOLLAMA_BASE_URL=%s\n' "$OLLAMA_BASE_URL" > .env
             chmod 600 .env
 
+            # 배포가 끝나면 지울 옛 이미지의 ID를 적어 둔다. 서버 전체를 prune하면 백엔드가 되돌릴 때 쓸 이미지까지 지울 수 있어서다.
+            OLD_ID="$(docker inspect -f '{{.Image}}' maju-embedding-server 2>/dev/null || true)"
+
             docker compose up -d --build
 
             # compose.yaml의 healthcheck가 healthy가 될 때까지 최대 3분 기다린다
@@ -87,8 +90,11 @@ jobs:
               STATUS="$(docker inspect -f '{{.State.Health.Status}}' maju-embedding-server 2>/dev/null || true)"
               if [ "$STATUS" = "healthy" ]; then
                 echo "배포 성공: $SHA"
-                # 다시 빌드하면 이름 없는 옛 이미지가 남아서 정리한다
-                docker image prune -f >/dev/null || true
+                # 다시 빌드하면 옛 이미지가 남아서, 임베딩 서버의 옛 이미지만 골라 지운다
+                NEW_ID="$(docker inspect -f '{{.Image}}' maju-embedding-server)"
+                if [ -n "$OLD_ID" ] && [ "$OLD_ID" != "$NEW_ID" ]; then
+                  docker rmi "$OLD_ID" >/dev/null 2>&1 || true
+                fi
                 exit 0
               fi
               sleep 5
