@@ -83,6 +83,15 @@ jobs:
             # 배포가 끝나면 지울 옛 이미지의 ID를 적어 둔다. 서버 전체를 prune하면 백엔드가 되돌릴 때 쓸 이미지까지 지울 수 있어서다.
             OLD_ID="$(docker inspect -f '{{.Image}}' maju-embedding-server 2>/dev/null || true)"
 
+            # 다시 빌드하면 옛 이미지가 남아서, 임베딩 서버의 옛 이미지만 골라 지운다.
+            # 지금 컨테이너가 쓰는 이미지와 같으면(코드가 그대로라 같은 이미지가 나온 경우) 지우지 않는다.
+            remove_old_image() {
+              CUR_ID="$(docker inspect -f '{{.Image}}' maju-embedding-server 2>/dev/null || true)"
+              if [ -n "$OLD_ID" ] && [ "$OLD_ID" != "$CUR_ID" ]; then
+                docker rmi "$OLD_ID" >/dev/null 2>&1 || true
+              fi
+            }
+
             docker compose up -d --build
 
             # compose.yaml의 healthcheck가 healthy가 될 때까지 최대 3분 기다린다
@@ -90,11 +99,7 @@ jobs:
               STATUS="$(docker inspect -f '{{.State.Health.Status}}' maju-embedding-server 2>/dev/null || true)"
               if [ "$STATUS" = "healthy" ]; then
                 echo "배포 성공: $SHA"
-                # 다시 빌드하면 옛 이미지가 남아서, 임베딩 서버의 옛 이미지만 골라 지운다
-                NEW_ID="$(docker inspect -f '{{.Image}}' maju-embedding-server)"
-                if [ -n "$OLD_ID" ] && [ "$OLD_ID" != "$NEW_ID" ]; then
-                  docker rmi "$OLD_ID" >/dev/null 2>&1 || true
-                fi
+                remove_old_image
                 exit 0
               fi
               sleep 5
@@ -102,4 +107,7 @@ jobs:
 
             echo "3분 안에 healthy가 되지 않았다. 마지막 로그:"
             docker logs --tail 50 maju-embedding-server || true
+            # 임베딩 서버는 되돌리지 않아서 실패해도 옛 이미지를 쓸 일이 없다.
+            # 여기서 안 지우면 다음 배포는 실패한 이미지만 기억해서, 이 옛 이미지는 영영 남는다.
+            remove_old_image
             exit 1

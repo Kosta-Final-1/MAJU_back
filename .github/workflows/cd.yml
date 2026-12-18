@@ -107,9 +107,16 @@ jobs:
             # 태그(이름)는 같은 커밋을 다시 배포하면 방금 받은 새 이미지를 가리키게 되지만, ID는 바뀌지 않는다.
             PREV_IMAGE="$(docker inspect -f '{{.Image}}' maju-back 2>/dev/null || true)"
             # 컨테이너를 지우면 옛 이미지가 이름 없는 이미지가 될 수 있다. 그러면 다른 배포의 prune이 지워서 되돌릴 수 없다.
-            # 그래서 태그를 붙여 지켜 둔다. 배포가 성공하면 아래 정리 단계에서 이 태그도 같이 지워진다.
+            # 그래서 태그를 붙여 지켜 둔다. 배포가 성공해도 이 태그는 남긴다.
+            # 401 검사를 통과했어도 로그인 뒤 기능이 깨졌을 수 있어서, 그때 손으로 바로 되돌리려는 것이다.
+            # 태그를 옮기면 그 전 rollback 이미지는 이름 없이 남는다. 이번 배포가 실패해도 되돌릴 곳은 지금 이미지라서
+            # 그 전 rollback 이미지는 더 쓸 일이 없다. 그래서 태그를 옮긴 바로 뒤에 지운다. 배포가 중간에 멈춰도 남지 않는다.
+            OLD_ROLLBACK="$(docker image inspect -f '{{.Id}}' "$IMAGE:rollback" 2>/dev/null || true)"
             if [ -n "$PREV_IMAGE" ]; then
               docker tag "$PREV_IMAGE" "$IMAGE:rollback"
+              if [ -n "$OLD_ROLLBACK" ] && [ "$OLD_ROLLBACK" != "$PREV_IMAGE" ]; then
+                docker rmi "$OLD_ROLLBACK" >/dev/null 2>&1 || true
+              fi
             fi
 
             # 로그인 없이 부르면 401이 오는 주소로 서버가 떴는지 본다. t3.small에서는 뜨는 데 시간이 걸려서 2분까지 기다린다.
@@ -133,8 +140,9 @@ jobs:
             if run_backend "$NEW_IMAGE" && is_up; then
               echo "배포 성공: $NEW_IMAGE"
               # 디스크가 차지 않게 백엔드의 옛 이미지만 지운다. 임베딩 서버 같은 다른 이미지는 건드리지 않는다.
+              # 손으로 되돌릴 때 쓰도록 rollback 태그는 남긴다. 그래서 EC2에는 새 이미지와 직전 이미지 두 개만 남는다.
               docker images "$IMAGE" --format '{{.Repository}}:{{.Tag}}' \
-                | grep -v -e ":$SHA\$" -e ':latest$' \
+                | grep -v -e ":$SHA\$" -e ':latest$' -e ':rollback$' \
                 | xargs -r docker rmi >/dev/null 2>&1 || true
               exit 0
             fi
