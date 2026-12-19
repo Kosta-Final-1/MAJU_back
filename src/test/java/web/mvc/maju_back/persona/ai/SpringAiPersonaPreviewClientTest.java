@@ -30,7 +30,7 @@ class SpringAiPersonaPreviewClientTest {
     @Test
     void fillsPromptWithDraftAndAnalysis() {
         PersonaPreviewResult result = client().generate(draft("다정한"),
-                new KakaoAnalysisResult(List.of(), List.of(), "~라구윧으로 끝낸다.", List.of("히훗", "라구윧")));
+                new KakaoAnalysisResult(List.of(), List.of(), "~라구윧으로 끝낸다.", List.of("히훗", "라구윧")), "더 짧게 말해");
 
         assertEquals(List.of("안녕"), result.messages());
         String prompt = sentPrompt.get();
@@ -39,14 +39,30 @@ class SpringAiPersonaPreviewClientTest {
         assertTrue(prompt.contains("~라구윧으로 끝낸다."));
         assertTrue(prompt.contains("히훗, 라구윧"));
         assertTrue(prompt.contains("배경 설정: (설정 없음)"));
+        assertTrue(prompt.contains("더 짧게 말해"));
+    }
+
+    /** AI가 설정을 먼저 정하고 채팅을 쓰려면, 응답 형식에서 messages가 맨 뒤여야 한다. */
+    @Test
+    void asksForSettingsBeforeMessages() {
+        client().generate(draft("다정한"), null, null);
+
+        String prompt = sentPrompt.get();
+        int messages = prompt.lastIndexOf("\"messages\"");
+        for (String setting : List.of("personalityKeywords", "speechStyleKeywords", "userCallName",
+                "backgroundToAdd")) {
+            int position = prompt.lastIndexOf("\"" + setting + "\"");
+            assertTrue(position >= 0 && position < messages, setting);
+        }
     }
 
     @Test
     void marksMissingValues() {
-        client().generate(draft(null), null);
+        client().generate(draft(null), null, null);
 
         assertTrue(sentPrompt.get().contains("성격: (설정 없음)"));
         assertTrue(sentPrompt.get().contains("요약: (분석 결과 없음)"));
+        assertTrue(sentPrompt.get().contains("(피드백 없음)"));
     }
 
     private SpringAiPersonaPreviewClient client() {
