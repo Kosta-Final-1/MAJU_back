@@ -21,6 +21,16 @@ jobs:
   test:
     # GitHub가 빌려주는 우분투 컴퓨터에서 돌린다
     runs-on: ubuntu-24.04
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       # 1) 내 레포 코드를 그 컴퓨터로 받는다
       - uses: actions/checkout@v7
@@ -37,10 +47,18 @@ jobs:
       # 4) 깃에 실행 권한 없이 저장된 gradlew를 실행할 수 있게 한다
       - run: chmod +x gradlew
 
-      # 5) 코딩 가이드와 같은 명령으로 빌드와 테스트를 돌린다. 테스트는 H2로 돌아서 DB 주소나 비밀값이 없어도 된다. 하나라도 실패하면 PR에 x가 뜬다.
+      # 테스트 전용 Redis에 인증을 설정한다.
+      - name: Redis 테스트 인증 설정
+        run: docker exec ${{ job.services.redis.id }} redis-cli CONFIG SET requirepass maju-ci-redis
+
+      # 5) H2와 테스트 전용 Redis로 빌드 및 테스트를 실행한다.
       - run: ./gradlew clean build
         env:
           SPRING_AI_OPENAI_API_KEY: test-dummy-key
+          REDIS_USERNAME: default
+          REDIS_PASSWORD: maju-ci-redis
+          SPRING_DATA_REDIS_USERNAME: default
+          SPRING_DATA_REDIS_PASSWORD: maju-ci-redis
 
   # 이미지가 실제로 만들어지는지만 확인한다. 이미지를 올리는 건 CD에서 한다.
   # test와 동시에 돌아서 전체 시간이 줄어든다.

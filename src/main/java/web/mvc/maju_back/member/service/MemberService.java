@@ -60,6 +60,8 @@ public class MemberService {
         String newPasswordHash = passwordEncoder.encode(request.newPassword());
         loginSessionService.requireActiveForUpdate(currentSessionId, memberId);
         member.updatePasswordHash(newPasswordHash);
+        // Redis 세션 폐기 전에 SQL UPDATE를 실행해 DB 오류를 먼저 확인합니다.
+        memberRepository.flush();
         loginSessionService.revokeOthers(memberId, currentSessionId);
     }
 
@@ -70,6 +72,8 @@ public class MemberService {
                 .ifPresent(member -> {
                     Instant withdrawnAt = Instant.now();
                     member.withdraw(withdrawnAt);
+                    // 회원 탈퇴 SQL을 먼저 실행한 뒤 Redis 세션을 폐기합니다.
+                    memberRepository.flush();
                     loginSessionService.revokeAll(memberId, withdrawnAt);
                 });
     }

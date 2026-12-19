@@ -26,6 +26,14 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
             """, nativeQuery = true)
     Optional<String> findCurrentPasswordHashForUpdate(@Param("memberId") Long memberId);
 
+    /** 회원 상태와 관계없이 세션 폐기 작업에 필요한 회원 행 잠금을 얻습니다. */
+    @Query(value = """
+            SELECT id FROM public.members
+            WHERE id = :memberId
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<Long> findIdForUpdate(@Param("memberId") Long memberId);
+
     Optional<Member> findByIdAndStatusAndDeletedAtIsNull(Long id, MemberStatus status);
 
     /** 프로필 수정, 세션 발급, 탈퇴를 같은 회원 행 잠금으로 직렬화합니다. */
