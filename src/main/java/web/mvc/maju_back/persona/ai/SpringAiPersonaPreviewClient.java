@@ -1,6 +1,7 @@
 package web.mvc.maju_back.persona.ai;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.ai.chat.client.AdvisorParams;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -16,6 +17,7 @@ public class SpringAiPersonaPreviewClient implements PersonaPreviewClient {
 
     private static final String NO_SETTING = "(설정 없음)";
     private static final String NO_ANALYSIS = "(분석 결과 없음)";
+    private static final String NO_FEEDBACK = "(피드백 없음)";
 
     private final ChatClient chatClient;
 
@@ -26,7 +28,7 @@ public class SpringAiPersonaPreviewClient implements PersonaPreviewClient {
     private Resource userPrompt;
 
     @Override
-    public PersonaPreviewResult generate(PersonaDraftResponse draft, KakaoAnalysisResult analysis) {
+    public PersonaPreviewResult generate(PersonaDraftResponse draft, KakaoAnalysisResult analysis, String feedback) {
         //카톡 분석 결과가 없으면 "(분석 결과 없음)"으로 채운다
         //분석 결과 중에서 '구체적인 말투(analysisSummary)와 자주 쓰는 표현(analysisExpression)만 뽑아서 ai에게 전달한다"
         String analysisSummary = summaryOf(analysis);
@@ -42,7 +44,9 @@ public class SpringAiPersonaPreviewClient implements PersonaPreviewClient {
                         .param("speech_style", valueOrDefault(draft.speechStyle(), NO_SETTING))
                         .param("background", valueOrDefault(draft.backgroundRules(), NO_SETTING))
                         .param("analysis_speech_style", analysisSummary)
-                        .param("analysis_expressions", analysisExpressions))
+                        .param("analysis_expressions", analysisExpressions)
+                        .param("feedback", valueOrDefault(feedback, NO_FEEDBACK)))
+                .advisors(AdvisorParams.ENABLE_NATIVE_STRUCTURED_OUTPUT) //응답 형식을 모델에 강제한다
                 .call()
                 .entity(PersonaPreviewResult.class); //응답을 PersonaPreviewResult 객체로 받는다
     }

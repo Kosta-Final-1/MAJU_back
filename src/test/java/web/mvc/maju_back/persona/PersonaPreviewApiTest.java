@@ -2,6 +2,7 @@ package web.mvc.maju_back.persona;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -62,8 +63,9 @@ class PersonaPreviewApiTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
-        when(previewClient.generate(any(), any()))
-                .thenReturn(new PersonaPreviewResult(List.of("지우야 밥은 먹었어?", "난 방금 먹었어 ㅎㅎ")));
+        when(previewClient.generate(any(), any(), any()))
+                .thenReturn(new PersonaPreviewResult(List.of("다정한", "부드러운"), List.of("반말"), "딸", "",
+                        List.of("지우야 밥은 먹었어?", "난 방금 먹었어 ㅎㅎ")));
     }
 
     @Test
@@ -133,12 +135,38 @@ class PersonaPreviewApiTest {
 
     @Test
     void returnsServiceUnavailableWhenAiFails() throws Exception {
-        when(previewClient.generate(any(), any())).thenThrow(new IllegalStateException("AI 오류"));
+        when(previewClient.generate(any(), any(), any())).thenThrow(new IllegalStateException("AI 오류"));
         String token = loginToken();
 
         preview(token, createDraft(token), null)
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("PREVIEW_GENERATION_FAILED"));
+    }
+
+    @Test
+    void savesKeywordsWhenFeedbackGiven() throws Exception {
+        String token = loginToken();
+        long personaId = createDraft(token);
+
+        preview(token, personaId, "{\"feedback\":\"부드럽게 말하고 딸이라고 불러\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personalityKeywords[1]").value("부드러운"));
+
+        mvc.perform(get("/api/personas/drafts/" + personaId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personalityDescription").value("다정한,부드러운"))
+                .andExpect(jsonPath("$.userCallName").value("딸"))
+                .andExpect(jsonPath("$.speechStyle").value("반말"));
+    }
+
+    @Test
+    void rejectsTooLongFeedback() throws Exception {
+        String token = loginToken();
+
+        preview(token, createDraft(token), "{\"feedback\":\"" + "가".repeat(1001) + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     @Test
