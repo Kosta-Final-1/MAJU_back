@@ -152,6 +152,20 @@ class PersonaPreviewServiceTest {
     }
 
     @Test
+    void doesNotAddBackgroundLineThatAlreadyExists() {
+        PersonaDraftResponse draft = givenDraft("다정한", "반말", "기념일을 잘 챙긴다");
+        when(client.generate(any(), any(), any())).thenReturn(new PersonaPreviewResult(
+                List.of(), List.of(), "", "기념일을 잘 챙긴다.", List.of("안녕")));
+        PersonaCreateRequest expected = new PersonaCreateRequest(
+                "코코", "지우", "친구", "다정한", "반말", "기념일을 잘 챙긴다");
+        when(personaService.updateDraft(1L, 2L, expected)).thenReturn(draft);
+
+        service.preview(1L, 2L, null, "존댓말로 해줘");
+
+        verify(personaService).updateDraft(1L, 2L, expected);
+    }
+
+    @Test
     void keepsCallNameNotWrittenInFeedback() {
         PersonaDraftResponse draft = givenDraft("다정한", "반말");
         when(client.generate(any(), any(), any())).thenReturn(new PersonaPreviewResult(

@@ -124,6 +124,10 @@ public class PersonaPreviewService {
         if (original == null || original.isBlank()) {
             return line.strip();
         }
+        //이미 있는 문장이면 덧붙이지 않는다 (끝의 마침표는 무시)
+        if (original.contains(line.strip().replaceAll("[.]+$", ""))) {
+            return original;
+        }
         return original + "\n" + line.strip();
     }
 

@@ -1,6 +1,7 @@
 package web.mvc.maju_back.persona.ai;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.ai.chat.client.AdvisorParams;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -45,6 +46,7 @@ public class SpringAiPersonaPreviewClient implements PersonaPreviewClient {
                         .param("analysis_speech_style", analysisSummary)
                         .param("analysis_expressions", analysisExpressions)
                         .param("feedback", valueOrDefault(feedback, NO_FEEDBACK)))
+                .advisors(AdvisorParams.ENABLE_NATIVE_STRUCTURED_OUTPUT) //응답 형식을 모델에 강제한다
                 .call()
                 .entity(PersonaPreviewResult.class); //응답을 PersonaPreviewResult 객체로 받는다
     }
