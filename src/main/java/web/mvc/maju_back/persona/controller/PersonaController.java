@@ -113,18 +113,20 @@ public class PersonaController {
         return personaService.updateDraft(Long.valueOf(jwt.getSubject()), personaId, request);
     }
 
-    /** 저장하기 전에 말투를 확인할 예시 채팅을 만든다. "다시 생성" 버튼도 같은 요청을 다시 보낸다. */
+    /** 저장하기 전에 말투를 확인할 예시 채팅을 만든다. "다시 생성" 버튼도 같은 요청을 다시 보내고, 피드백이 있으면 함께 보낸다. */
     @PostMapping("/drafts/{personaId}/preview")
     public PersonaPreviewResponse previewDraft(
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable("personaId") Long personaId,
-            @RequestBody(required = false) PersonaPreviewRequest request //본문 없이 보내도 된다
+            @Valid @RequestBody(required = false) PersonaPreviewRequest request //본문 없이 보내도 된다
     ) {
         Long analysisJobId = null;
+        String feedback = null;
         if (request != null) {
             analysisJobId = request.analysisJobId();
+            feedback = request.feedback();
         }
-        return personaPreviewService.preview(Long.valueOf(jwt.getSubject()), personaId, analysisJobId);
+        return personaPreviewService.preview(Long.valueOf(jwt.getSubject()), personaId, analysisJobId, feedback);
     }
 
     /** 최종 생성 요청을 받아 같은 페르소나 ID의 상태를 ACTIVE로 전환합니다. */

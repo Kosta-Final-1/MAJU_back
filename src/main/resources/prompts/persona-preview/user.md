@@ -10,4 +10,7 @@
 - 요약: {analysis_speech_style}
 - 자주 쓰는 표현: {analysis_expressions}
 
-위 인물이 되어 {user_call_name}에게 보낼 메시지를 써라.
+## 예시 메시지를 본 사용자의 피드백
+{feedback}
+
+위 인물이 되어 사용자에게 보낼 메시지를 써라.
