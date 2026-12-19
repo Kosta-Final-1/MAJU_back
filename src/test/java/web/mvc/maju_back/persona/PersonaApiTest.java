@@ -202,6 +202,56 @@ class PersonaApiTest {
                 Integer.class, currentId, activeId));
     }
 
+    /** 활성화 전에 저장한 페르소나 기억은 조회되고, 초안이 만료되면 기억까지 함께 삭제됩니다. */
+    @Test
+    void savesMemoryForDraftAndCleanupDeletesIt() throws Exception {
+        String token = loginToken();
+        long draftId = createDraft(token);
+        // 정확한 날짜와 대략적인 날짜는 서로 다른 테이블에 저장되므로 둘 다 확인한다
+        for (String body : List.of(
+                """
+                {"title":"첫 만남","year":2020,"month":3,"day":1,"categories":["추억"]}""",
+                """
+                {"title":"여름 산책","year":2021,"season":"SUMMER"}""")) {
+            mvc.perform(post("/api/memories/personas/{id}", draftId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isCreated());
+        }
+        entityManager.flush();
+        entityManager.clear();
+        mvc.perform(get("/api/memories/personas/{id}", draftId).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+
+        jdbc.update("update personas set updated_at = ? where id = ?", OffsetDateTime.now().minusDays(8), draftId);
+        entityManager.clear();
+        cleanupScheduler.deleteExpiredDrafts();
+        entityManager.flush();
+
+        for (String table : List.of("personas", "exact_memory", "approx_memory", "memory_info", "memory_categories")) {
+            assertEquals(0, jdbc.queryForObject("select count(*) from " + table, Integer.class), table);
+        }
+    }
+
+    /** 만료됐지만 아직 정리되지 않은 초안에는 기억을 저장할 수 없습니다. */
+    @Test
+    void rejectsMemoryForExpiredDraft() throws Exception {
+        String token = loginToken();
+        long draftId = createDraft(token);
+        jdbc.update("update personas set updated_at = ? where id = ?", OffsetDateTime.now().minusDays(8), draftId);
+        entityManager.clear();
+
+        mvc.perform(post("/api/memories/personas/{id}", draftId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"첫 만남","year":2020,"month":3,"day":1}"""))
+                .andExpect(status().isNotFound());
+
+        assertEquals(0, jdbc.queryForObject("select count(*) from memory_info", Integer.class));
+    }
+
     @Test
     void rejectsPersonaRequestWithoutToken() throws Exception {
         mvc.perform(post("/api/personas")

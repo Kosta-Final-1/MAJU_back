@@ -1,6 +1,7 @@
 package web.mvc.maju_back.memory.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -25,9 +26,11 @@ import web.mvc.maju_back.persona.domain.PersonaStatus;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
+import java.time.Duration;
 import java.time.YearMonth;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -40,6 +43,10 @@ public class MemoryServiceImpl implements MemoryService {
     private final MemoryInfoRepository memoryInfoRepository;
     private final MemberRepository memberRepository;
     private final PersonaRepository personaRepository;
+
+    //DRAFT 정리 작업과 같은 보관 기간을 사용한다
+    @Value("${app.persona.draft.retention:7d}")
+    private Duration draftRetention; //Duration: 기간을 담는 타입
 
     //1. 나에 대한 기억일 저장
     @Transactional
@@ -72,7 +79,6 @@ public class MemoryServiceImpl implements MemoryService {
         }
 
         return MyMemoryCreateResponse.from(memoryInfo, personaIds, request.toDateText());
-
     }
 
     //2. 페르소나에 대한 기억일 저장
@@ -83,7 +89,7 @@ public class MemoryServiceImpl implements MemoryService {
         validateDate(request);
 
         var member = findActiveMember(memberId);
-        var persona = findOwnedPersona(memberId, personaId);
+        var persona = findWritablePersona(memberId, personaId);
 
         //memoryInfo 생성
         var memoryInfo = MemoryInfo.create(
@@ -216,8 +222,8 @@ public class MemoryServiceImpl implements MemoryService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public List<MemorySummaryResponse> getPersonaMemories(Long memberId, Long personaId) {
-        //내 페르소나가 아니면 에러
-        findOwnedPersona(memberId, personaId);
+        //내 페르소나가 아니면 에러(DRAFT 상태인 페르소나도 조회한다)
+        findOwnedPersonaWithDraft(memberId, personaId);
 
         List<MemorySummaryResponse> result = new ArrayList<>();
         for (MemoryInfo memoryInfo : memoryInfoRepository.findPersonaMemories(personaId)) {
@@ -264,31 +270,40 @@ public class MemoryServiceImpl implements MemoryService {
 
     //=============헬퍼 메서드===============//
 
-    //기억 하나를 목록용 응답으로 만드는 메서드 (상세 조회와 같은 방식)
+    //기억 하나를 목록용 응답으로 만드는 메서드
     private MemorySummaryResponse toSummary(MemoryInfo memoryInfo) {
+        //memoryInfo는 member를 기준으로 조회한다
         List<ExactMemory> exactRows = memoryInfo.getExactMemories();
         List<ApproxMemory> approxRows = memoryInfo.getApproxMemories();
 
-        //연결된 페르소나 번호 모으기 (페르소나가 null인 행은 '모든' 페르소나라서 넣지 않음)
-        Set<Long> personaIds = new HashSet<>();
+        //Exact memory 또는 Approx memory에 연결된 페르소나 모으기 (하나의 기억은 exact, approx 중 한 곳에만 행이 있다)
+        List<Persona> linked = new ArrayList<>();
         for (ExactMemory row : exactRows) {
-            if (row.getPersona() != null) {
-                personaIds.add(row.getPersona().getId());
-            }
+            linked.add(row.getPersona());
         }
         for (ApproxMemory row : approxRows) {
-            if (row.getPersona() != null) {
-                personaIds.add(row.getPersona().getId());
-            }
+            linked.add(row.getPersona());
         }
 
-        //한 기억은 exact, approx 중 한 곳에만 행이 있다
-        if (!exactRows.isEmpty()) {
-            String date = exactRows.get(0).getMemoryDate().toString();
-            return MemorySummaryResponse.from(memoryInfo, personaIds, date, true);
-        }
-        String date = approxRows.get(0).getMemoryDate();
-        return MemorySummaryResponse.from(memoryInfo, personaIds, date, false);
+        //한 행은 기억 하나 이고, 이 기억 하나에 null이 하나라도 포함되어 있으면 true로 처리한다
+        boolean allPersonas = linked.contains(null);
+
+        List<MemorySummaryResponse.PersonaSummary> personas = linked.stream()
+                //페르소나가 null이 아니고 + 삭제 되지 않은 것만 필터링
+                .filter(persona -> persona != null && persona.getDeletedAt() == null)
+                //id가 작은 순서대로 정렬
+                .sorted(Comparator.comparing(Persona::getId))
+                //Persona 엔티티를 PersonaSummary 형태로 바꿔서 리스트화
+                .map(persona -> new MemorySummaryResponse.PersonaSummary(
+                        persona.getId(), persona.getPersonaInfo().getName()))
+                .toList();
+
+        boolean exactDate = !exactRows.isEmpty(); //정확한 날짜로 저장된 기억인지 확인하기
+        String date = exactDate
+                ? exactRows.get(0).getMemoryDate().toString() //정확한 날짜이면 LocalDate 타입을 꺼내서 toString
+                : approxRows.get(0).getMemoryDate(); //아니면 그냥 꺼냄
+
+        return MemorySummaryResponse.from(memoryInfo, allPersonas, personas, date, exactDate);
     }
 
     //본인의 삭제되지 않은 기억 하나를 찾는 메서드
@@ -304,6 +319,22 @@ public class MemoryServiceImpl implements MemoryService {
     private Member findActiveMember(Long memberId) {
         return memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
+    //DRAFT 상태인 페르소나를 가진 member가 맞는지 확인하는 메서드
+    private Persona findOwnedPersonaWithDraft(Long memberId, Long personaId){
+        return personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(personaId,memberId)
+                .orElseThrow(() -> new PersonaNotFoundException());
+    }
+
+    //기억을 저장할 페르소나: 정리 작업과 겹치지 않게 행을 잠그고, 만료된 DRAFT는 거부
+    private Persona findWritablePersona(Long memberId, Long personaId) {
+        return personaRepository.findOwnedForUpdate(personaId, memberId)
+                //완성된 페르소나이거나 아직 만료되지 않은 DRAFT 상태이면 통과시키고,만료된 DRAFT이면 예외 던지기
+                .filter(persona -> persona.getStatus() != PersonaStatus.DRAFT
+                        //보관기간 7일이 지나지 않았는지 지금 시간 기준으로 확인
+                        || persona.getUpdatedAt().isAfter(Instant.now().minus(draftRetention)))
+                .orElseThrow(() -> new PersonaNotFoundException());
     }
 
     //해당 페르소나를 가진 member가 맞는지 확인하는 메서드

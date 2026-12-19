@@ -51,12 +51,6 @@ public class KakaoAnalysisExceptionHandler{
         return toErrorResponse(KakaoAnalysisErrorCode.UNAUTHORIZED);
     }
 
-    //타인 정보 이용에 동의하지 않았을때
-    @ExceptionHandler(ConsentRequiredException.class)
-    public ResponseEntity<ApiError> handleConsentRequired() {
-        return toErrorResponse(KakaoAnalysisErrorCode.CONSENT_REQUIRED);
-    }
-
     //같은 페르소나에 진행 중인 분석이 있는데 또 요청했을때
     @ExceptionHandler(AnalysisInProgressException.class)
     public ResponseEntity<ApiError> handleInProgress() {

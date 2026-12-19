@@ -18,6 +18,9 @@ import org.springframework.data.domain.Sort;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
+import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
+import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaCategory;
 import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
@@ -35,7 +38,9 @@ class PersonaServiceTest {
     private final PersonaCategoryRepository personaCategoryRepository = mock(PersonaCategoryRepository.class);
 
     private final PersonaService personaService =
-            new PersonaServiceImpl(memberRepository, personaRepository, personaCategoryRepository);
+            new PersonaServiceImpl(memberRepository, personaRepository, personaCategoryRepository,
+                    mock(MemoryInfoRepository.class), mock(ExactMemoryRepository.class),
+                    mock(ApproxMemoryRepository.class));
 
     @Test
     void createsDraftPersonaWithSubmittedDescriptionStrings() {

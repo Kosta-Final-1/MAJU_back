@@ -14,6 +14,10 @@ import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.memory.domain.MemoryInfo;
+import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
+import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
+import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaCategory;
 import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
@@ -42,6 +46,9 @@ public class PersonaServiceImpl implements PersonaService {
     private final MemberRepository memberRepository;
     private final PersonaRepository personaRepository;
     private final PersonaCategoryRepository personaCategoryRepository;
+    private final MemoryInfoRepository memoryInfoRepository;
+    private final ExactMemoryRepository exactMemoryRepository;
+    private final ApproxMemoryRepository approxMemoryRepository;
 
     /** 조회와 정리에서 같은 보관 기간을 쓰도록 설정을 공유합니다. */
     @Value("${app.persona.draft.retention:7d}")
@@ -178,6 +185,10 @@ public class PersonaServiceImpl implements PersonaService {
                 .filter(persona -> persona.getStatus() == PersonaStatus.DRAFT
                         && persona.getDeletedAt() == null && !persona.getUpdatedAt().isAfter(cutoff))
                 .toList();
+
+        //페르소나를 삭제하기 전, 페르소나와 연결된 기억을 삭제합니다
+        deletePersonaMemories(draftsToDelete);
+
         personaRepository.deleteAll(draftsToDelete);
         return expired.size();
     }
@@ -246,5 +257,25 @@ public class PersonaServiceImpl implements PersonaService {
                 request.speechStyle(),
                 request.backgroundRules()
         );
+    }
+
+    //기억의 날짜 행이 페르소나를 참조하므로, draft인 persona를 지우기 전에 그 페르소나에 대한 기억을 먼저 지웁니다
+    private void deletePersonaMemories(List<Persona> personas) {
+        if (personas.isEmpty()) {
+            return;
+        }
+
+        List<MemoryInfo> memories = memoryInfoRepository.findAllPersonaMemories(
+                personas.stream()
+                        .map(p-> p.getId())
+                        .toList()
+        );
+
+        for (MemoryInfo memory : memories) {
+            exactMemoryRepository.deleteAll(memory.getExactMemories());
+            approxMemoryRepository.deleteAll(memory.getApproxMemories());
+        }
+
+        memoryInfoRepository.deleteAll(memories);
     }
 }

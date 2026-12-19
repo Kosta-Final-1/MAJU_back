@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Test;
 
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
+import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
+import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaInfo;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
@@ -26,7 +29,8 @@ class PersonaReadServiceTest {
     private final PersonaRepository personaRepository = mock(PersonaRepository.class);
 
     private final PersonaService personaService = new PersonaServiceImpl(
-            mock(MemberRepository.class), personaRepository, mock(PersonaCategoryRepository.class));
+            mock(MemberRepository.class), personaRepository, mock(PersonaCategoryRepository.class),
+            mock(MemoryInfoRepository.class), mock(ExactMemoryRepository.class), mock(ApproxMemoryRepository.class));
 
     @Test
     void returnsSummariesInRepositoryOrder() {

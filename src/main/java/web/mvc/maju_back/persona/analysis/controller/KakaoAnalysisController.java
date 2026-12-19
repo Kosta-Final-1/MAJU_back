@@ -35,12 +35,11 @@ public class KakaoAnalysisController {
     public ResponseEntity<AnalysisJobResponse> requestAnalysis(
             @AuthenticationPrincipal Jwt jwt,
             @RequestPart("file") MultipartFile file,
-            @RequestParam("speakerName") String speakerName,
-            @RequestParam("consentAgreed") boolean consentAgreed
+            @RequestParam("speakerName") String speakerName
 
     ){
         var result = kakaoAnalysisService.requestAnalysis(
-                Long.valueOf(jwt.getSubject()),file, speakerName, consentAgreed
+                Long.valueOf(jwt.getSubject()),file, speakerName
         );
         return ResponseEntity.accepted().body(result);
     }
