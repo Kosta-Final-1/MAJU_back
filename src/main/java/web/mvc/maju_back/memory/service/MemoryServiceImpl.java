@@ -279,20 +279,23 @@ public class MemoryServiceImpl implements MemoryService {
             linked.add(row.getPersona());
         }
 
-        //페르소나가 null인 행은 '모든' 페르소나
+        //한 행은 기억 하나 이고, 이 기억 하나에 null이 하나라도 포함되어 있으면 true로 처리한다
         boolean allPersonas = linked.contains(null);
 
-        List<MemorySummaryResponse.PersonaRef> personas = linked.stream()
-                .filter(persona -> persona != null && persona.getDeletedAt() == null) //삭제된 페르소나는 제외
+        List<MemorySummaryResponse.PersonaSummary> personas = linked.stream()
+                //페르소나가 null이 아니고 + 삭제 되지 않은 것만 필터링
+                .filter(persona -> persona != null && persona.getDeletedAt() == null)
+                //id가 작은 순서대로 정렬
                 .sorted(Comparator.comparing(Persona::getId))
-                .map(persona -> new MemorySummaryResponse.PersonaRef(
+                //Persona 엔티티를 PersonaSummary 형태로 바꿔서 리스트화
+                .map(persona -> new MemorySummaryResponse.PersonaSummary(
                         persona.getId(), persona.getPersonaInfo().getName()))
                 .toList();
 
-        boolean exactDate = !exactRows.isEmpty();
+        boolean exactDate = !exactRows.isEmpty(); //정확한 날짜로 저장된 기억인지 확인하기
         String date = exactDate
-                ? exactRows.get(0).getMemoryDate().toString()
-                : approxRows.get(0).getMemoryDate();
+                ? exactRows.get(0).getMemoryDate().toString() //정확한 날짜이면 LocalDate 타입을 꺼내서 toString
+                : approxRows.get(0).getMemoryDate(); //아니면 그냥 꺼냄
 
         return MemorySummaryResponse.from(memoryInfo, allPersonas, personas, date, exactDate);
     }
