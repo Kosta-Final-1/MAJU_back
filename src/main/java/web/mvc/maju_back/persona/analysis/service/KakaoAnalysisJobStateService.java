@@ -4,8 +4,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisJob;
+import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisStatus;
 import web.mvc.maju_back.persona.analysis.dto.KakaoAnalysisResult;
 import web.mvc.maju_back.persona.analysis.repository.KakaoAnalysisJobRepository;
+
+import java.time.Instant;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +30,18 @@ public class KakaoAnalysisJobStateService {
     @Transactional
     public void markFailed(Long jobId){
         find(jobId).fail();
+    }
+
+    @Transactional
+    public int markUnfinishedAsFailed(Instant before){
+        var jobs = kakaoAnalysisJobRepository.findAllByStatusInAndCreatedAtBefore(
+
+                List.of(KakaoAnalysisStatus.PENDING, KakaoAnalysisStatus.PROCESSING), before
+        );
+
+        jobs.forEach(k -> k.fail());
+
+        return jobs.size();
     }
 
     private KakaoAnalysisJob find(Long jobId){
