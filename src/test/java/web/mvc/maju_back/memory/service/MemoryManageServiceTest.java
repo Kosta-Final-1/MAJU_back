@@ -220,8 +220,8 @@ class MemoryManageServiceTest {
 
         assertEquals(2, response.size());
         assertEquals(List.of(
-                new MemorySummaryResponse.PersonaRef(3L, "냥이"),
-                new MemorySummaryResponse.PersonaRef(5L, "멍이")), response.get(0).personas()); //행 2개가 한 줄로 묶임
+                new MemorySummaryResponse.PersonaSummary(3L, "냥이"),
+                new MemorySummaryResponse.PersonaSummary(5L, "멍이")), response.get(0).personas()); //행 2개가 한 줄로 묶임
         assertFalse(response.get(0).allPersonas());
         assertTrue(response.get(0).exactDate());
         assertFalse(response.get(1).exactDate());
