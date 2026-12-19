@@ -234,6 +234,24 @@ class PersonaApiTest {
         }
     }
 
+    /** 만료됐지만 아직 정리되지 않은 초안에는 기억을 저장할 수 없습니다. */
+    @Test
+    void rejectsMemoryForExpiredDraft() throws Exception {
+        String token = loginToken();
+        long draftId = createDraft(token);
+        jdbc.update("update personas set updated_at = ? where id = ?", OffsetDateTime.now().minusDays(8), draftId);
+        entityManager.clear();
+
+        mvc.perform(post("/api/memories/personas/{id}", draftId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"첫 만남","year":2020,"month":3,"day":1}"""))
+                .andExpect(status().isNotFound());
+
+        assertEquals(0, jdbc.queryForObject("select count(*) from memory_info", Integer.class));
+    }
+
     @Test
     void rejectsPersonaRequestWithoutToken() throws Exception {
         mvc.perform(post("/api/personas")

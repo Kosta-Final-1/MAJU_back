@@ -1,6 +1,7 @@
 package web.mvc.maju_back.memory.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -25,6 +26,7 @@ import web.mvc.maju_back.persona.domain.PersonaStatus;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
+import java.time.Duration;
 import java.time.YearMonth;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -41,6 +43,10 @@ public class MemoryServiceImpl implements MemoryService {
     private final MemoryInfoRepository memoryInfoRepository;
     private final MemberRepository memberRepository;
     private final PersonaRepository personaRepository;
+
+    //DRAFT 정리 작업과 같은 보관 기간을 사용한다
+    @Value("${app.persona.draft.retention:7d}")
+    private Duration draftRetention; //Duration: 기간을 담는 타입
 
     //1. 나에 대한 기억일 저장
     @Transactional
@@ -83,7 +89,7 @@ public class MemoryServiceImpl implements MemoryService {
         validateDate(request);
 
         var member = findActiveMember(memberId);
-        var persona = findOwnedPersonaWithDraft(memberId, personaId);
+        var persona = findWritablePersona(memberId, personaId);
 
         //memoryInfo 생성
         var memoryInfo = MemoryInfo.create(
@@ -318,6 +324,16 @@ public class MemoryServiceImpl implements MemoryService {
     //DRAFT 상태인 페르소나를 가진 member가 맞는지 확인하는 메서드
     private Persona findOwnedPersonaWithDraft(Long memberId, Long personaId){
         return personaRepository.findByIdAndMemberIdAndDeletedAtIsNull(personaId,memberId)
+                .orElseThrow(() -> new PersonaNotFoundException());
+    }
+
+    //기억을 저장할 페르소나: 정리 작업과 겹치지 않게 행을 잠그고, 만료된 DRAFT는 거부
+    private Persona findWritablePersona(Long memberId, Long personaId) {
+        return personaRepository.findOwnedForUpdate(personaId, memberId)
+                //완성된 페르소나이거나 아직 만료되지 않은 DRAFT 상태이면 통과시키고,만료된 DRAFT이면 예외 던지기
+                .filter(persona -> persona.getStatus() != PersonaStatus.DRAFT
+                        //보관기간 7일이 지나지 않았는지 지금 시간 기준으로 확인
+                        || persona.getUpdatedAt().isAfter(Instant.now().minus(draftRetention)))
                 .orElseThrow(() -> new PersonaNotFoundException());
     }
 
