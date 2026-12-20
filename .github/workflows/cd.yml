@@ -152,8 +152,14 @@ jobs:
             OLD_STATE="$(printf '%s\n' "$CONTAINERS" | awk -v n="$OLD_NAME" '$1 == n { print $2 }')"
             CUR_STATE="$(printf '%s\n' "$CONTAINERS" | awk '$1 == "maju-back" { print $2 }')"
             if [ -n "$OLD_STATE" ]; then
-              if [ "$CUR_STATE" != "running" ]; then
-                echo "지난 배포가 중간에 끊겨 서버가 꺼져 있다. 보관해 둔 $OLD_NAME 을 다시 켠다."
+              # 운영 컨테이너가 없거나 확실히 꺼진 상태(exited·created·dead)일 때만 복구한다.
+              # running·paused·restarting은 Docker가 아직 살아 있는 컨테이너로 보는 상태라 지우지 않고 아래에서 멈춘다.
+              case "$CUR_STATE" in
+                ""|exited|created|dead) RECOVER=true ;;
+                *) RECOVER=false ;;
+              esac
+              if [ "$RECOVER" = true ]; then
+                echo "지난 배포가 중간에 끊겨 서버가 꺼져 있다(상태: ${CUR_STATE:-없음}). 보관해 둔 $OLD_NAME 을 다시 켠다."
                 # 만들다 만 새 컨테이너가 이름을 차지하고 있을 수 있어서 먼저 지운다
                 docker rm -f maju-back >/dev/null 2>&1 || true
                 if docker rename "$OLD_NAME" maju-back && docker start maju-back >/dev/null; then
@@ -163,7 +169,7 @@ jobs:
                 fi
                 exit 1
               fi
-              echo "$OLD_NAME 컨테이너가 남아 있다. 확인한 뒤 지우고 다시 실행한다."
+              echo "$OLD_NAME 컨테이너가 남아 있다(maju-back 상태: $CUR_STATE). 확인한 뒤 지우고 다시 실행한다."
               exit 1
             fi
 
