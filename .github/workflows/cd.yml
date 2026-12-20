@@ -31,13 +31,32 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 예전 실행을 다시 돌리면 latest 태그가 옛 이미지로 옮겨 간다. main의 최신 커밋일 때만 빌드한다.
+      - name: 최신 main 커밋인지 확인
+        id: latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          LATEST="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          if [ "$LATEST" = "$SHA" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::이 실행의 커밋($SHA)보다 새 커밋($LATEST)이 main에 있어 빌드하지 않는다."
+          fi
+
+      - if: steps.latest.outputs.ok == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Dockerfile의 Gradle 캐시와 아래 gha 캐시를 쓰려면 buildx가 필요하다
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: steps.latest.outputs.ok == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # 따로 비밀값을 만들지 않고, Actions가 실행마다 주는 GITHUB_TOKEN으로 로그인한다
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - if: steps.latest.outputs.ok == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -45,7 +64,8 @@ jobs:
 
       # 커밋 SHA 태그로 배포해서, 서버에 어떤 커밋이 떠 있는지 바로 알 수 있게 한다.
       # latest는 사람이 손으로 받을 때 편하라고 같이 붙인다.
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - if: steps.latest.outputs.ok == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
@@ -65,8 +85,27 @@ jobs:
       contents: read
       packages: read
     steps:
+      # 실패한 예전 실행을 다시 돌리면, 그 사이 올라간 새 버전을 옛 이미지로 덮고도 401이라 성공으로 끝난다.
+      # 재실행은 이 job만 다시 돌 수 있어서 build의 확인과 따로 여기서도 본다.
+      # 최신이 아니면 서버를 건드리지 않고 건너뛴다. 최신 main을 다시 배포하려면 Actions에서 수동 실행(main)을 쓴다.
+      - name: 최신 main 커밋인지 확인
+        id: latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          LATEST="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          if [ "$LATEST" = "$SHA" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::이 실행의 커밋($SHA)보다 새 커밋($LATEST)이 main에 있어 옛 버전으로 되돌리지 않도록 배포하지 않는다."
+          fi
+
       # 지문이 비어 있으면 ssh-action이 서버 확인을 건너뛰어서, 가짜 서버에도 토큰을 보낼 수 있다. 그래서 없으면 접속 전에 멈춘다.
       - name: EC2 호스트 지문 확인
+        if: steps.latest.outputs.ok == 'true'
         env:
           FINGERPRINT: ${{ vars.EC2_HOST_FINGERPRINT }}
         run: |
@@ -75,7 +114,8 @@ jobs:
             exit 1
           fi
 
-      - uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+      - if: steps.latest.outputs.ok == 'true'
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           IMAGE: ${{ env.IMAGE }}
           SHA: ${{ github.sha }}
@@ -99,6 +139,25 @@ jobs:
             # 새 버전이 뜰 때까지 지금 컨테이너를 지우지 않고 이 이름으로 멈춰 둔다.
             # 실패하면 이 컨테이너를 다시 켜면 되어서, 이미지와 그때 쓰던 설정이 그대로 돌아온다.
             OLD_NAME="maju-back-old"
+
+            # 지난 배포가 중간에 끊기면 멈춰 둔 컨테이너가 남는다. 어느 쪽이 정상인지 사람이 봐야 해서 이번 배포는 멈춘다.
+            # 다만 그 사이 서버가 꺼져 있으면, 사람이 오기 전까지 계속 꺼져 있지 않게 보관한 컨테이너부터 다시 켠다.
+            # 아래 Redis 같은 확인에 막혀 복구를 못 하는 일이 없게 가장 먼저 본다.
+            if docker container inspect "$OLD_NAME" >/dev/null 2>&1; then
+              if [ "$(docker inspect -f '{{.State.Running}}' maju-back 2>/dev/null || true)" != "true" ]; then
+                echo "지난 배포가 중간에 끊겨 서버가 꺼져 있다. 보관해 둔 $OLD_NAME 을 다시 켠다."
+                # 만들다 만 새 컨테이너가 이름을 차지하고 있을 수 있어서 먼저 지운다
+                docker rm -f maju-back >/dev/null 2>&1 || true
+                if docker rename "$OLD_NAME" maju-back && docker start maju-back >/dev/null; then
+                  echo "이전 컨테이너를 다시 켰다. 이번 배포는 하지 않는다. 확인한 뒤 다시 실행한다."
+                else
+                  echo "이전 컨테이너를 다시 켜지 못했다. 서버가 내려가 있으니 바로 확인한다."
+                fi
+                exit 1
+              fi
+              echo "$OLD_NAME 컨테이너가 남아 있다. 확인한 뒤 지우고 다시 실행한다."
+              exit 1
+            fi
 
             # 지금 서버를 건드리기 전에 새 컨테이너를 띄울 수 있는지부터 본다.
             # 여기서 막히면 지금 서버는 그대로 떠 있다.
@@ -136,11 +195,6 @@ jobs:
               exit 1
             fi
             unset REDISCLI_AUTH
-            # 지난 배포가 중간에 끊기면 멈춰 둔 컨테이너가 남는다. 어느 쪽이 정상인지 사람이 봐야 해서 멈춘다.
-            if docker container inspect "$OLD_NAME" >/dev/null 2>&1; then
-              echo "$OLD_NAME 컨테이너가 남아 있다. 확인한 뒤 지우고 다시 실행한다."
-              exit 1
-            fi
 
             # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g, 이미지 폴더 연결을 그대로 쓴다.
             run_backend() {
