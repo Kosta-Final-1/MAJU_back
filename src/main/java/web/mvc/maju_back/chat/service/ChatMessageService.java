@@ -28,6 +28,7 @@ import web.mvc.maju_back.chat.exception.InvalidMessagePositionException;
 import web.mvc.maju_back.chat.exception.InvalidMessageRequestException;
 import web.mvc.maju_back.chat.exception.InvalidQueryException;
 import web.mvc.maju_back.chat.exception.InvalidReadPositionException;
+import web.mvc.maju_back.chat.exception.MessageDeleteNotAllowedException;
 import web.mvc.maju_back.chat.exception.NotAiMessageException;
 import web.mvc.maju_back.chat.exception.UnsupportedMessageTypeException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
@@ -213,6 +214,9 @@ public class ChatMessageService {
                 .findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
                 .orElseThrow(ChatRoomNotFoundException::new);
 
+        // 2-2) 재처리·삭제와 겹치지 않게 방 행을 잠급니다.
+        entityManager.find(ChatRoom.class, roomId, LockModeType.PESSIMISTIC_WRITE);
+
         // 3) 방과 페르소나가 활성인지 확인합니다. 아니면 409
         if (!"ACTIVE".equals(room.getStatus()) || room.getPersona().getStatus() != PersonaStatus.ACTIVE) {
             throw new ChatRoomInactiveException("사용할 수 없는 채팅방입니다.");
@@ -294,6 +298,36 @@ public class ChatMessageService {
         }
 
         return ChatMessageDetailResponse.from(message, List.of());
+    }
+
+    /**
+     * A-09 실패 메시지 삭제. 방의 마지막 메시지이면서 실패(status=false)인 행만 실제로 지웁니다.
+     * 후보·선택·기억 참조 검사는 해당 기능이 생기면 보강합니다.
+     */
+    @Transactional
+    public void deleteMessage(Long memberId, Long roomId, Long messageId) {
+        // 1) 내 방인지 확인합니다. 없으면 404
+        chatRoomRepository.findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
+                .orElseThrow(ChatRoomNotFoundException::new);
+
+        // 2) 삭제와 새 메시지가 겹치지 않게 방 행을 잠급니다.
+        entityManager.find(ChatRoom.class, roomId, LockModeType.PESSIMISTIC_WRITE);
+
+        // 3) 그 방의 메시지를 찾습니다. 없거나 다른 방의 메시지면 404
+        ChatMessage message = chatMessageRepository.findByIdAndChatRoomId(messageId, roomId)
+                .orElseThrow(ChatMessageNotFoundException::new);
+
+        // 4) 성공한 메시지는 지울 수 없습니다. 409
+        if (message.isStatus()) {
+            throw new MessageDeleteNotAllowedException("실패한 메시지만 삭제할 수 있습니다.");
+        }
+
+        // 5) 뒤에 이어진 메시지가 있으면 지울 수 없습니다. 409
+        if (chatMessageRepository.existsByChatRoomIdAndIdGreaterThan(roomId, messageId)) {
+            throw new MessageDeleteNotAllowedException("뒤에 이어진 메시지가 있어 삭제할 수 없습니다.");
+        }
+
+        chatMessageRepository.delete(message);
     }
 
     @Transactional

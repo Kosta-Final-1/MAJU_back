@@ -113,7 +113,7 @@ class KakaoAnalysisApiTest {
         String token = loginToken();
         long jobId = acceptedJobId(token);
 
-        requestAnalysis(token, 10, true)
+        requestAnalysis(token, 10)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ANALYSIS_IN_PROGRESS"));
 
@@ -122,15 +122,8 @@ class KakaoAnalysisApiTest {
     }
 
     @Test
-    void rejectsRequestWithoutConsent() throws Exception {
-        requestAnalysis(loginToken(), 10, false)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"));
-    }
-
-    @Test
     void rejectsTooFewMessages() throws Exception {
-        requestAnalysis(loginToken(), 9, true)
+        requestAnalysis(loginToken(), 9)
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("NOT_ENOUGH_MESSAGE"));
     }
@@ -162,16 +155,15 @@ class KakaoAnalysisApiTest {
         return new MockMultipartFile("file", "chat.txt", "text/plain", text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
-    private ResultActions requestAnalysis(String token, int count, boolean consent) throws Exception {
+    private ResultActions requestAnalysis(String token, int count) throws Exception {
         return mvc.perform(multipart("/api/analysis-jobs")
                 .file(chat(count))
                 .param("speakerName", "짱구")
-                .param("consentAgreed", String.valueOf(consent))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
     }
 
     private long acceptedJobId(String token) throws Exception {
-        String response = requestAnalysis(token, 10, true)
+        String response = requestAnalysis(token, 10)
                 .andExpect(status().isAccepted())
                 .andReturn().getResponse().getContentAsString();
         return JsonMapper.builder().build().readTree(response).path("jobId").asLong();

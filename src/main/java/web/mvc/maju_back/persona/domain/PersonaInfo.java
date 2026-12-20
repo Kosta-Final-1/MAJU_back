@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.BatchSize;
 
 @Entity
 @Table(
@@ -23,6 +24,7 @@ import lombok.Getter;
         }
 )
 @Getter
+@BatchSize(size = 100) //기억 목록에서 여러 페르소나 이름을 한 번에 가져온다
 public class PersonaInfo {
 
     @Id

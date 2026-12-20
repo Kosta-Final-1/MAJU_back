@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
+import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
+import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaInfo;
 import web.mvc.maju_back.persona.dto.PersonaDetailResponse;
@@ -34,7 +37,8 @@ class PersonaUpdateDeleteServiceTest {
     private final PersonaRepository personaRepository = mock(PersonaRepository.class);
 
     private final PersonaService personaService = new PersonaServiceImpl(
-            memberRepository, personaRepository, mock(PersonaCategoryRepository.class));
+            memberRepository, personaRepository, mock(PersonaCategoryRepository.class),
+            mock(MemoryInfoRepository.class), mock(ExactMemoryRepository.class), mock(ApproxMemoryRepository.class));
 
     /** 대부분의 테스트는 탈퇴하지 않은 회원이 요청한 상황이라, 회원 잠금은 기본으로 성공하게 해 둔다. */
     @BeforeEach

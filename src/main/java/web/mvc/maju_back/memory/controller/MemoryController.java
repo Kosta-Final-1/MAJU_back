@@ -78,7 +78,7 @@ public class MemoryController {
     }
 
     //기억 수정 (나에 대한 기억, 페르소나에 대한 기억 공통)
-    @PatchMapping("/{memoryId}")
+    @PutMapping("/{memoryId}")
     public ResponseEntity<MemoryUpdateResponse> updateMemory(
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long memoryId,

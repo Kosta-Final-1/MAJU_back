@@ -92,6 +92,16 @@ public class ChatExceptionHandler {
         return toErrorResponse(ChatErrorCode.NOT_AI_MESSAGE);
     }
 
+    @ExceptionHandler(MessageDeleteNotAllowedException.class)
+    public ResponseEntity<ApiError> handleMessageDeleteNotAllowed() {
+        return toErrorResponse(ChatErrorCode.MESSAGE_DELETE_NOT_ALLOWED);
+    }
+
+    @ExceptionHandler(MessageNotRetryableException.class)
+    public ResponseEntity<ApiError> handleMessageNotRetryable() {
+        return toErrorResponse(ChatErrorCode.MESSAGE_NOT_RETRYABLE);
+    }
+
     @ExceptionHandler(InvalidReadPositionException.class)
     public ResponseEntity<ApiError> handleInvalidReadPosition() {
         return toErrorResponse(ChatErrorCode.INVALID_READ_POSITION);

@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.Mapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -52,6 +53,19 @@ public class ChatMessageController {
         ChatMessageSendResponse response =
                 chatMessageService.sendMessage(Long.valueOf(jwt.getSubject()), roomId, request);
         return ResponseEntity.status(201).body(response);
+    }
+
+    /**
+     * A-09 실패 메시지 삭제. 성공하면 204(본문 없음). 회원 ID는 토큰에서 꺼냅니다.
+     */
+    @DeleteMapping("/api/chat-rooms/{roomId}/messages/{messageId}")
+    public ResponseEntity<Void> deleteMessage(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("roomId") Long roomId,
+            @PathVariable("messageId") Long messageId
+    ) {
+        chatMessageService.deleteMessage(Long.valueOf(jwt.getSubject()), roomId, messageId);
+        return ResponseEntity.noContent().build();
     }
 
     /**

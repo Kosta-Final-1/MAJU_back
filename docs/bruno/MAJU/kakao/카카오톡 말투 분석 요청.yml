@@ -21,10 +21,6 @@ http:
         type: text
         value: 짱구
         contentType: TEXT
-      - name: consentAgreed
-        type: text
-        value: "true"
-        contentType: TEXT
   auth: inherit
 
 settings:

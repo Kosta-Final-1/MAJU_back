@@ -18,6 +18,7 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
+import org.hibernate.annotations.BatchSize;
 import web.mvc.maju_back.common.domain.BaseTimeEntity;
 import web.mvc.maju_back.member.domain.Member;
 
@@ -33,6 +34,7 @@ import web.mvc.maju_back.member.domain.Member;
                 constraint = "status IN ('DRAFT', 'ACTIVE', 'INACTIVE')")
 )
 @Getter
+@BatchSize(size = 100) //기억 목록에서 여러 페르소나를 한 번에 가져온다
 public class Persona extends BaseTimeEntity {
 
     @Id

@@ -4,7 +4,7 @@ info:
   seq: 6
 
 http:
-  method: PATCH
+  method: PUT
   url: "{{baseUrl}}/api/memories/1"
   headers:
     - name: Authorization

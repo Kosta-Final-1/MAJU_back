@@ -5,7 +5,7 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/api/personas/drafts/6/preview"
+  url: "{{baseUrl}}/api/personas/drafts/7/preview"
   headers:
     - name: Authorization
       value: Bearer {{accessToken}}
@@ -13,7 +13,8 @@ http:
     type: json
     data: |-
       { 
-        "analysisJobId": 10
+        "analysisJobId": 11,
+        "feedback": "존댓말로 해줘"
       }
   auth: inherit
 

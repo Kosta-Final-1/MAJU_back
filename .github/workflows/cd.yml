@@ -1,0 +1,222 @@
+name: Backend CD
+
+# main에 머지됐을 때 EC2에 자동으로 배포한다.
+# 처음 확인할 때나 다시 배포하고 싶을 때는 Actions 화면에서 버튼(workflow_dispatch)으로도 돌릴 수 있다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 기본은 코드 읽기만 허락한다. 이미지를 올리고 받는 권한은 필요한 job에서만 따로 준다.
+permissions:
+  contents: read
+
+# 배포가 동시에 두 번 돌면 컨테이너를 서로 지우고 만들다 꼬인다.
+# 앞의 배포는 취소하지 않고 끝날 때까지 기다리게 한다.
+concurrency:
+  group: cd-backend
+  cancel-in-progress: false
+
+env:
+  # GHCR 이미지 이름은 소문자만 된다. 조직 이름 Kosta-Final-1을 소문자로 적는다.
+  IMAGE: ghcr.io/kosta-final-1/maju-back
+
+jobs:
+  # 1) 메모리가 2GB인 EC2에서 Gradle 빌드를 하면 버거워서, 빌드는 GitHub 컴퓨터에서 하고 이미지를 GHCR에 올린다.
+  build:
+    # 수동 실행은 브랜치를 고를 수 있어서, main이 아닌 코드가 GHCR의 latest로 올라가지 않게 막는다
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Dockerfile의 Gradle 캐시와 아래 gha 캐시를 쓰려면 buildx가 필요하다
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # 따로 비밀값을 만들지 않고, Actions가 실행마다 주는 GITHUB_TOKEN으로 로그인한다
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 커밋 SHA 태그로 배포해서, 서버에 어떤 커밋이 떠 있는지 바로 알 수 있게 한다.
+      # latest는 사람이 손으로 받을 때 편하라고 같이 붙인다.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # 2) SSH로 EC2에 들어가 새 이미지로 컨테이너를 바꾼다
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    # EC2 접속 Secrets는 production 환경에만 둔다. 환경 설정에서 main만 허락해서, 다른 브랜치로는 키를 받을 수 없다.
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # 지문이 비어 있으면 ssh-action이 서버 확인을 건너뛰어서, 가짜 서버에도 토큰을 보낼 수 있다. 그래서 없으면 접속 전에 멈춘다.
+      - name: EC2 호스트 지문 확인
+        env:
+          FINGERPRINT: ${{ vars.EC2_HOST_FINGERPRINT }}
+        run: |
+          if [ -z "$FINGERPRINT" ]; then
+            echo "저장소 Variables에 EC2_HOST_FINGERPRINT가 없다. 등록한 뒤 다시 실행한다."
+            exit 1
+          fi
+
+      - uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          IMAGE: ${{ env.IMAGE }}
+          SHA: ${{ github.sha }}
+          # GHCR 패키지가 비공개라 EC2도 로그인해야 받을 수 있다. 이 토큰은 job이 끝나면 쓸 수 없게 된다.
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          # 접속한 서버가 진짜 EC2인지 호스트 키 지문으로 확인한다. 지문은 비밀값이 아니라 Variables에 둔다.
+          fingerprint: ${{ vars.EC2_HOST_FINGERPRINT }}
+          envs: IMAGE,SHA,GHCR_USER,GHCR_TOKEN
+          command_timeout: 10m
+          script: |
+            set -eu
+            NEW_IMAGE="$IMAGE:$SHA"
+
+            ENV_FILE="$HOME/maju/backend.env"
+            NETWORK="maju-embedding-server_default"
+            # 새 버전이 뜰 때까지 지금 컨테이너를 지우지 않고 이 이름으로 멈춰 둔다.
+            # 실패하면 이 컨테이너를 다시 켜면 되어서, 이미지와 그때 쓰던 설정이 그대로 돌아온다.
+            OLD_NAME="maju-back-old"
+
+            # 지금 서버를 건드리기 전에 새 컨테이너를 띄울 수 있는지부터 본다.
+            # 여기서 막히면 지금 서버는 그대로 떠 있다.
+            if [ ! -r "$ENV_FILE" ] || [ ! -s "$ENV_FILE" ]; then
+              echo "$ENV_FILE 이 없거나 비어 있다. 지금 서버는 그대로 둔다."
+              exit 1
+            fi
+            if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
+              echo "Docker 네트워크 $NETWORK 이 없다. 임베딩 서버를 먼저 띄운다. 지금 서버는 그대로 둔다."
+              exit 1
+            fi
+            # 지난 배포가 중간에 끊기면 멈춰 둔 컨테이너가 남는다. 어느 쪽이 정상인지 사람이 봐야 해서 멈춘다.
+            if docker container inspect "$OLD_NAME" >/dev/null 2>&1; then
+              echo "$OLD_NAME 컨테이너가 남아 있다. 확인한 뒤 지우고 다시 실행한다."
+              exit 1
+            fi
+
+            # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g, 이미지 폴더 연결을 그대로 쓴다.
+            run_backend() {
+              docker run -d --name maju-back --restart unless-stopped \
+                --network "$NETWORK" -p 8080:8080 --memory 1g \
+                --env-file "$ENV_FILE" \
+                -v "$HOME/maju/images:/home/maju/.maju/images" \
+                "$1"
+            }
+
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker pull "$NEW_IMAGE"
+            docker logout ghcr.io
+
+            # 새 버전이 안 뜨면 되돌리려고, 지금 떠 있는 이미지의 ID를 적어 둔다.
+            # 태그(이름)는 같은 커밋을 다시 배포하면 방금 받은 새 이미지를 가리키게 되지만, ID는 바뀌지 않는다.
+            PREV_IMAGE="$(docker inspect -f '{{.Image}}' maju-back 2>/dev/null || true)"
+            # 컨테이너를 지우면 옛 이미지가 이름 없는 이미지가 될 수 있다. 그러면 다른 배포의 prune이 지워서 되돌릴 수 없다.
+            # 그래서 태그를 붙여 지켜 둔다. 배포가 성공해도 이 태그는 남긴다.
+            # 401 검사를 통과했어도 로그인 뒤 기능이 깨졌을 수 있어서, 그때 손으로 바로 되돌리려는 것이다.
+            # 태그를 옮기면 그 전 rollback 이미지는 이름 없이 남는다. 이번 배포가 실패해도 되돌릴 곳은 지금 이미지라서
+            # 그 전 rollback 이미지는 더 쓸 일이 없다. 그래서 태그를 옮긴 바로 뒤에 지운다. 배포가 중간에 멈춰도 남지 않는다.
+            OLD_ROLLBACK="$(docker image inspect -f '{{.Id}}' "$IMAGE:rollback" 2>/dev/null || true)"
+            if [ -n "$PREV_IMAGE" ]; then
+              docker tag "$PREV_IMAGE" "$IMAGE:rollback"
+              if [ -n "$OLD_ROLLBACK" ] && [ "$OLD_ROLLBACK" != "$PREV_IMAGE" ]; then
+                docker rmi "$OLD_ROLLBACK" >/dev/null 2>&1 || true
+              fi
+            fi
+
+            # 로그인 없이 부르면 401이 오는 주소로 서버가 떴는지 본다. t3.small에서는 뜨는 데 시간이 걸려서 2분까지 기다린다.
+            # 요청마다 5초 제한을 둔다. 연결만 받고 응답이 없는 서버에서 curl이 끝없이 기다리지 않게 하려는 것이다.
+            # 요청과 쉬는 시간을 남은 시간보다 길게 잡지 않아서, 마지막 요청이 느려도 2분을 넘기지 않는다.
+            is_up() {
+              DEADLINE=$(( $(date +%s) + 120 ))
+              while :; do
+                LEFT=$(( DEADLINE - $(date +%s) ))
+                if [ "$LEFT" -le 0 ]; then
+                  return 1
+                fi
+                WAIT=$(( LEFT < 5 ? LEFT : 5 ))
+                CODE="$(curl -s -o /dev/null --max-time "$WAIT" -w '%{http_code}' http://localhost:8080/api/personas || true)"
+                if [ "$CODE" = "401" ]; then
+                  return 0
+                fi
+                LEFT=$(( DEADLINE - $(date +%s) ))
+                if [ "$LEFT" -le 0 ]; then
+                  return 1
+                fi
+                sleep $(( LEFT < 5 ? LEFT : 5 ))
+              done
+            }
+
+            HAS_OLD=false
+            if docker container inspect maju-back >/dev/null 2>&1; then
+              # rm -f는 바로 강제 종료해서 진행 중인 카카오톡 분석이 끊긴다.
+              # stop은 먼저 종료 신호를 보내고 60초까지 기다려서, 하던 일을 마무리할 기회를 준다.
+              # 멈춘 뒤 이름 바꾸기가 실패하면 서버가 꺼진 채 끝나므로, 다시 켜고 멈춘다.
+              if ! docker stop -t 60 maju-back >/dev/null || ! docker rename maju-back "$OLD_NAME"; then
+                echo "기존 컨테이너를 보관하지 못했다. 다시 켜고 배포를 멈춘다."
+                docker start maju-back >/dev/null || true
+                exit 1
+              fi
+              HAS_OLD=true
+            fi
+
+            # 포트 충돌처럼 컨테이너 만들기 자체가 실패해도 바로 멈추지 않고 아래 되돌리기로 가게 if로 감싼다
+            if run_backend "$NEW_IMAGE" && is_up; then
+              echo "배포 성공: $NEW_IMAGE"
+              if [ "$HAS_OLD" = true ]; then
+                docker rm "$OLD_NAME" >/dev/null
+              fi
+              # 디스크가 차지 않게 백엔드의 옛 이미지만 지운다. 임베딩 서버 같은 다른 이미지는 건드리지 않는다.
+              # 손으로 되돌릴 때 쓰도록 rollback 태그는 남긴다. 그래서 EC2에는 새 이미지와 직전 이미지 두 개만 남는다.
+              docker images "$IMAGE" --format '{{.Repository}}:{{.Tag}}' \
+                | grep -v -e ":$SHA\$" -e ':latest$' -e ':rollback$' \
+                | xargs -r docker rmi >/dev/null 2>&1 || true
+              exit 0
+            fi
+
+            echo "새 버전이 2분 안에 뜨지 않았다. 마지막 로그:"
+            docker logs --tail 80 maju-back || true
+
+            docker rm -f maju-back || true
+            if [ "$HAS_OLD" != true ]; then
+              echo "되돌릴 이전 컨테이너가 없다. 서버가 내려가 있으니 바로 확인한다."
+              exit 1
+            fi
+
+            # 멈춰 둔 컨테이너를 다시 켠다. 새로 만들지 않아서 그때의 이미지와 설정이 그대로 쓰인다.
+            echo "이전 컨테이너로 되돌린다: $PREV_IMAGE"
+            # 이름을 못 되돌려도 서버는 켜야 해서, 실패하면 보관 이름 그대로 켠다.
+            RESTORE_NAME=maju-back
+            if ! docker rename "$OLD_NAME" maju-back; then
+              echo "이름을 되돌리지 못해 $OLD_NAME 이름 그대로 켠다. 다음 배포 전에 이름을 손으로 맞춘다."
+              RESTORE_NAME="$OLD_NAME"
+            fi
+            # 다시 켠 서버도 실제로 응답하는지 봐야, 되돌리기까지 실패해 서버가 내려간 상황을 알 수 있다.
+            if docker start "$RESTORE_NAME" >/dev/null && is_up; then
+              echo "이전 버전으로 되돌렸다(실행 중 컨테이너: $RESTORE_NAME). 새 배포는 실패했으므로 실패로 끝낸다."
+            else
+              echo "되돌리기도 실패했다. 서버가 내려가 있으니 바로 확인한다. 마지막 로그:"
+              docker logs --tail 80 "$RESTORE_NAME" || true
+            fi
+            exit 1

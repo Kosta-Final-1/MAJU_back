@@ -17,6 +17,11 @@ public class AnalysisExecutorConfig {
         executor.setMaxPoolSize(2);
         executor.setQueueCapacity(20);
 
+        //종료할때 실행 중이거나 대기중인 작업은 끊지 않음
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        //최대 50초 기다림(Docker의 강제종료 60초보다 짧게)
+        executor.setAwaitTerminationSeconds(50);
+
         return executor;
     }
 }

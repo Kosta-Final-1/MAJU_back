@@ -102,10 +102,23 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
      */
     List<ChatMessage> findByChatRoomIdAndIdLessThanOrderByIdDesc(Long chatRoomId, Long id, Pageable pageable);
 
+    /** 재처리용: 이 답변 바로 앞에 있는 사용자 메시지 한 개를 찾습니다. */
+    Optional<ChatMessage> findFirstByChatRoomIdAndIdLessThanAndSenderTypeOrderByIdDesc(Long chatRoomId, Long id, String senderType);
+
+    /**
+     * A-12 기준 번호보다 뒤(큰 번호) 메시지를 가까운 순서(번호가 작은 것부터)로 조회합니다.
+     */
+    List<ChatMessage> findByChatRoomIdAndIdGreaterThanOrderByIdAsc(Long chatRoomId, Long id, Pageable pageable);
+
     /**
      * 메시지가 해당 방에 속하는지 확인합니다.
      */
     boolean existsByIdAndChatRoomId(Long id, Long chatRoomId);
+
+    /**
+     * A-09 기준 번호보다 뒤(큰 번호)에 이어진 메시지가 같은 방에 있는지 확인합니다.
+     */
+    boolean existsByChatRoomIdAndIdGreaterThan(Long chatRoomId, Long id);
 
     /**
      * 같은 방에서 같은 발신자가 같은 요청 번호로 보낸 메시지를 찾습니다.
