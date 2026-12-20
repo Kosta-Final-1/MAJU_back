@@ -25,19 +25,19 @@ public class ImageService {
 
     /** 이미지를 저장하고 다른 도메인에서 참조할 이미지 ID를 발급합니다. */
     @Transactional
-    public ImageResponse create(Long ownerId, MultipartFile file) {
+    public ImageResponse create(Long memberId, MultipartFile file) {
         byte[] png = ImageContent.toPng(file);
-        String key = storeFile(png, null);
-        return ImageResponse.from(imageRepository.saveAndFlush(new Image(ownerId, key, png.length)));
+        String key = storeFile(memberId, png, null);
+        return ImageResponse.from(imageRepository.saveAndFlush(new Image(key, png.length)));
     }
 
     /** 소유자의 이미지 ID를 유지하면서 저장 파일을 교체합니다. */
     @Transactional
-    public ImageResponse replace(Long id, Long ownerId, MultipartFile file) {
+    public ImageResponse replace(Long id, Long memberId, MultipartFile file) {
         byte[] png = ImageContent.toPng(file);
-        Image image = findOwnedImage(id, ownerId);
+        Image image = findOwnedImage(id, memberId);
         String oldKey = image.getStoragePath();
-        String newKey = storeFile(png, oldKey);
+        String newKey = storeFile(memberId, png, oldKey);
         image.replaceFile(newKey, png.length);
         imageRepository.flush();
         return ImageResponse.from(image);
@@ -45,20 +45,21 @@ public class ImageService {
 
     /** 교체에 사용하는 행 잠금을 획득해 이미지 키와 파일을 함께 읽습니다. */
     @Transactional
-    public byte[] read(Long id, Long ownerId) {
-        Image image = findOwnedImage(id, ownerId);
+    public byte[] read(Long id, Long memberId) {
+        Image image = findOwnedImage(id, memberId);
         return storage.read(image.getStoragePath()).orElseThrow(ImageNotFoundException::new);
     }
 
     /** 소유권을 확인하고 파일 교체와 조회에 공통으로 사용하는 행 잠금을 획득합니다. */
-    private Image findOwnedImage(Long id, Long ownerId) {
-        return imageRepository.findByIdAndOwnerIdAndDeletedAtIsNull(id, ownerId)
+    private Image findOwnedImage(Long id, Long memberId) {
+        return imageRepository.findByIdAndStoragePathStartingWithAndDeletedAtIsNull(
+                        id, ImageStorage.memberPrefix(memberId))
                 .orElseThrow(ImageNotFoundException::new);
     }
 
     /** 새 파일을 저장하고 트랜잭션 결과에 따른 파일 정리를 예약합니다. */
-    private String storeFile(byte[] png, String oldKey) {
-        String newKey = storage.store(png);
+    private String storeFile(long memberId, byte[] png, String oldKey) {
+        String newKey = storage.store(memberId, png);
         registerCleanup(oldKey, newKey);
         return newKey;
     }

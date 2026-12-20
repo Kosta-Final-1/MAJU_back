@@ -25,8 +25,8 @@ public class LocalImageStorage implements ImageStorage {
 
     /** UUID로 파일 이름을 만들고, 기록에 실패하면 해당 작업이 생성한 불완전한 파일을 정리합니다. */
     @Override
-    public String store(byte[] png) {
-        String key = UUID.randomUUID() + ".png";
+    public String store(long memberId, byte[] png) {
+        String key = ImageStorage.memberPrefix(memberId) + UUID.randomUUID() + ".png";
         Path file = pathFor(key);
         try {
             Files.createDirectories(directory);
@@ -71,7 +71,7 @@ public class LocalImageStorage implements ImageStorage {
 
     /** UUID 기반 PNG 키만 허용하고 저장 디렉터리 아래의 파일 경로를 반환합니다. */
     private Path pathFor(String key) {
-        if (!key.matches("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\.png")) {
+        if (!key.matches("[0-9]+-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\.png")) {
             throw new IllegalArgumentException("Invalid profile image key");
         }
         return directory.resolve(key);

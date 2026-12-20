@@ -22,9 +22,6 @@ public class Image extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "owner_id", nullable = false, updatable = false)
-    private Long ownerId;
-
     @Column(name = "storage_path", nullable = false)
     private String storagePath;
 
@@ -45,8 +42,7 @@ public class Image extends BaseTimeEntity {
     protected Image() {
     }
 
-    public Image(Long ownerId, String storagePath, int fileSize) {
-        this.ownerId = ownerId;
+    public Image(String storagePath, int fileSize) {
         replaceFile(storagePath, fileSize);
     }
 

@@ -71,8 +71,10 @@ class SignupConcurrencyTest {
         String email = "signup-withdrawn-race-" + UUID.randomUUID() + "@example.com";
         try {
             Long withdrawnId = jdbcTemplate.queryForObject("""
-                    INSERT INTO public.members (email, password_hash, nickname, role, status, delete_at)
-                    VALUES (?, 'unused-hash', 'Withdrawn', 'USER', 'DRAWN', CURRENT_TIMESTAMP)
+                    INSERT INTO public.members
+                        (email, password_hash, nickname, role, status, create_at, update_at, delete_at)
+                    VALUES (?, 'unused-hash', 'Withdrawn', 'USER', 'DRAWN',
+                            CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                     RETURNING id
                     """, Long.class, email);
             assertFalse(memberRepository.existsByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE));

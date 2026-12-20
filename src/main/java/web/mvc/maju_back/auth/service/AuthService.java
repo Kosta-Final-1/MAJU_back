@@ -1,11 +1,14 @@
 package web.mvc.maju_back.auth.service;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.security.oauth2.jwt.JwtEncodingException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
@@ -14,6 +17,7 @@ import web.mvc.maju_back.auth.dto.LoginResponse;
 import web.mvc.maju_back.auth.dto.SignupRequest;
 import web.mvc.maju_back.auth.dto.SignupResponse;
 import web.mvc.maju_back.auth.exception.DuplicateEmailException;
+import web.mvc.maju_back.auth.exception.LoginFailedException;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
@@ -41,7 +45,11 @@ public class AuthService {
                 UsernamePasswordAuthenticationToken.unauthenticated(request.id(), request.password())
         );
         MemberPrincipal member = (MemberPrincipal) authentication.getPrincipal();
-        return jwtTokenService.issueAccessToken(member);
+        try {
+            return jwtTokenService.issueAccessToken(member);
+        } catch (DataAccessException | TransactionException | JwtEncodingException | IllegalStateException failure) {
+            throw new LoginFailedException(failure);
+        }
     }
 
     /** 가입 정보를 확인하고 비밀번호를 해싱해 새 회원을 저장합니다. */

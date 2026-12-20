@@ -53,6 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import web.mvc.maju_back.auth.session.LoginSessionService;
 import web.mvc.maju_back.image.repository.ImageRepository;
+import web.mvc.maju_back.image.storage.ImageStorage;
 import web.mvc.maju_back.image.storage.LocalImageStorage;
 
 @SpringBootTest(properties = {
@@ -115,13 +116,13 @@ class ImageIntegrationTest {
             verifyImageLifecycle(ownerEmail, otherEmail);
         } finally {
             transactionTemplate.executeWithoutResult(transaction -> {
-                jdbcTemplate.update("""
-                        DELETE FROM public.images
-                        WHERE owner_id IN (SELECT id FROM public.members WHERE email IN (?, ?))
-                        """, ownerEmail, otherEmail);
                 jdbcTemplate.queryForList("SELECT id FROM public.members WHERE email IN (?, ?)",
                         Long.class, ownerEmail, otherEmail)
-                        .forEach(memberId -> loginSessionService.revokeAll(memberId, Instant.now()));
+                        .forEach(memberId -> {
+                            jdbcTemplate.update("DELETE FROM public.images WHERE storage_path LIKE ?",
+                                    ImageStorage.memberPrefix(memberId) + "%");
+                            loginSessionService.revokeAll(memberId, Instant.now());
+                        });
                 jdbcTemplate.update("DELETE FROM public.members WHERE email IN (?, ?)", ownerEmail, otherEmail);
             });
         }

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
+import web.mvc.maju_back.auth.exception.SessionStoreUnavailableException;
 import web.mvc.maju_back.common.api.ApiError;
 
 @Component
@@ -27,6 +28,12 @@ public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
     public void commence(
             HttpServletRequest request, HttpServletResponse response, AuthenticationException exception
     ) throws IOException {
+        if (exception.getCause() instanceof SessionStoreUnavailableException) {
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            jsonMapper.writeValue(response.getOutputStream(), ApiError.sessionStoreUnavailable());
+            return;
+        }
         bearerEntryPoint.commence(request, response, exception);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         jsonMapper.writeValue(

@@ -14,7 +14,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import web.mvc.maju_back.auth.exception.InvalidSessionException;
-import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
 
 @Service
@@ -23,13 +22,13 @@ import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
 public class LoginSessionService {
 
     private final LoginSessionRepository loginSessionRepository;
-    private final MemberRepository memberRepository;
+    private final AuthMemberLock memberLock;
 
     /** 회원 행을 잠그고 검증했던 비밀번호가 여전히 최신일 때만 세션을 발급합니다. */
     @Transactional
     public UUID open(MemberPrincipal member, Instant issuedAt, Instant expiresAt) {
         Long memberId = member.getMemberId();
-        memberRepository.findCurrentPasswordHashForUpdate(memberId)
+        memberLock.currentPasswordHash(memberId)
                 .filter(member::hasCurrentPasswordHash)
                 .orElseThrow(() -> new BadCredentialsException("Member unavailable"));
         UUID sessionId = UUID.randomUUID();
@@ -67,11 +66,9 @@ public class LoginSessionService {
         return loginSessionRepository.isActive(sessionId, memberId);
     }
 
-    /** 로그아웃과 동일한 회원 행을 잠근 뒤 Redis 세션의 상태를 확인합니다. */
+    /** 호출자가 활성 회원 행을 이미 잠근 상태에서 세션만 재검증합니다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requireActiveForUpdate(UUID sessionId, Long memberId) {
-        memberRepository.findCurrentPasswordHashForUpdate(memberId)
-                .orElseThrow(InvalidSessionException::new);
+    public void requireActiveForLockedMember(UUID sessionId, Long memberId) {
         if (!loginSessionRepository.isActive(sessionId, memberId)) {
             throw new InvalidSessionException();
         }
@@ -79,26 +76,25 @@ public class LoginSessionService {
 
     /** 요청에 사용된 로그인 세션만 종료합니다. */
     @Transactional
-    public void revoke(UUID sessionId) {
-        loginSessionRepository.findMemberId(sessionId).ifPresent(memberId -> {
-            // 비밀번호 변경 및 탈퇴와 같은 회원 행 잠금을 사용합니다.
-            memberRepository.findIdForUpdate(memberId);
-            loginSessionRepository.revoke(sessionId, memberId);
-        });
+    public void revoke(Long memberId, UUID sessionId) {
+        memberLock.forRevocation(memberId);
+        loginSessionRepository.revoke(sessionId, memberId);
     }
 
-    /** 회원 탈퇴와 같은 트랜잭션에서 로그인 세션을 모두 폐기합니다. */
+    /** 회원 변경 트랜잭션 밖에서 전체 폐기를 요청하는 경우 직접 잠급니다. */
     @Transactional
     public void revokeAll(Long memberId, Instant revokedAt) {
-        memberRepository.findIdForUpdate(memberId);
+        memberLock.forRevocation(memberId);
         loginSessionRepository.revokeAll(memberId);
     }
 
-    /** 비밀번호 변경 요청에 사용된 세션을 제외한 로그인 세션을 폐기합니다. */
-    @Transactional
-    public void revokeOthers(Long memberId, UUID currentSessionId) {
-        memberRepository.findIdForUpdate(memberId)
-                .orElseThrow(InvalidSessionException::new);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revokeAllForLockedMember(Long memberId) {
+        loginSessionRepository.revokeAll(memberId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revokeOthersForLockedMember(Long memberId, UUID currentSessionId) {
         loginSessionRepository.revokeOthers(memberId, currentSessionId);
     }
 }
