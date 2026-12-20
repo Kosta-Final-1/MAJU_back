@@ -41,7 +41,7 @@ public class MemberController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody MemberUpdateRequest request
     ) {
-        return profileResponse(memberService.updateMe(Long.valueOf(jwt.getSubject()), request));
+        return profileResponse(memberService.updateMe(Long.valueOf(jwt.getSubject()), sessionId(jwt), request));
     }
 
     /** 비밀번호 변경을 확정하고 현재 세션을 제외한 다른 세션을 폐기합니다. */
@@ -50,16 +50,19 @@ public class MemberController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody MemberPasswordChangeRequest request
     ) {
-        UUID sessionId = UUID.fromString(jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM));
-        memberService.changePassword(Long.valueOf(jwt.getSubject()), sessionId, request);
+        memberService.changePassword(Long.valueOf(jwt.getSubject()), sessionId(jwt), request);
         return ResponseEntity.noContent().build();
     }
 
     /** 인증된 토큰의 회원 ID로 본인 계정을 탈퇴합니다. */
     @DeleteMapping("/me")
     public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Jwt jwt) {
-        memberService.withdraw(Long.valueOf(jwt.getSubject()));
+        memberService.withdraw(Long.valueOf(jwt.getSubject()), sessionId(jwt));
         return ResponseEntity.noContent().build();
+    }
+
+    private UUID sessionId(Jwt jwt) {
+        return UUID.fromString(jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM));
     }
 
     private ResponseEntity<MemberResponse> profileResponse(Optional<MemberResponse> profile) {

@@ -49,7 +49,8 @@ public class AuthController {
     /** Access Token에 연결된 현재 로그인만 종료합니다. */
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal Jwt jwt) {
-        loginSessionService.revoke(UUID.fromString(jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM)));
+        loginSessionService.revoke(Long.valueOf(jwt.getSubject()),
+                UUID.fromString(jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM)));
         return ResponseEntity.noContent().build();
     }
 

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -25,7 +27,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncodingException;
 import org.springframework.security.web.FilterChainProxy;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -72,6 +77,9 @@ class AuthIntegrationTest {
 
     @Autowired
     private JwtDecoder jwtDecoder;
+
+    @MockitoSpyBean
+    private JwtEncoder jwtEncoder;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -175,7 +183,7 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void logoutRevokesOnlyTheSessionInTheAccessToken() throws Exception {
+    void latestLoginInvalidatesPreviousTokenAndAllowsLogout() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
                         {"email":"logout@example.com","password":"1234","nickname":"Test"}
@@ -183,20 +191,43 @@ class AuthIntegrationTest {
                 .andExpect(status().isCreated());
 
         String firstToken = loginForSessionTest(mvc, "logout@example.com");
+        String firstId = jwtDecoder.decode(firstToken).getClaimAsString("sid");
         String secondToken = loginForSessionTest(mvc, "logout@example.com");
         assertNotEquals(
-                jwtDecoder.decode(firstToken).getClaimAsString("sid"),
+                firstId,
                 jwtDecoder.decode(secondToken).getClaimAsString("sid")
         );
 
         mvc.perform(post("/api/auth/logout"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + firstToken))
-                .andExpect(status().isNoContent());
-        mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + firstToken))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + secondToken))
                 .andExpect(status().isNoContent());
+        mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + secondToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void tokenEncodingFailureReturnsLoginFailureWithoutToken() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        String email = "failed-login-" + UUID.randomUUID() + "@example.com";
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"%s","password":"1234","nickname":"Member"}
+                """.formatted(email))).andExpect(status().isCreated());
+        try {
+            doThrow(new JwtEncodingException("internal signing error")).when(jwtEncoder).encode(any());
+            mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
+                    {"id":"%s","password":"1234"}
+                    """.formatted(email)))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value("LOGIN_FAILED"))
+                    .andExpect(jsonPath("$.message").value("로그인에 실패했습니다. 잠시 후 다시 로그인해 주세요."))
+                    .andExpect(jsonPath("$.accessToken").doesNotExist());
+        } finally {
+            jdbcTemplate.update("DELETE FROM public.members WHERE email = ?", email);
+        }
     }
 
     @Test

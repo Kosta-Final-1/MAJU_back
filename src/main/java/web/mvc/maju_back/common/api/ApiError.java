@@ -9,6 +9,10 @@ public record ApiError(String code, String message, Instant date) {
         return new ApiError(code, message, Instant.now());
     }
 
+    public static ApiError sessionStoreUnavailable() {
+        return of("AUTH_SESSION_STORE_UNAVAILABLE", "인증 서버에 일시적인 문제가 발생했습니다.");
+    }
+
     public static ApiError unauthorized() {
         return of("UNAUTHORIZED", "유효한 Access Token이 필요합니다.");
     }

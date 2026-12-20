@@ -36,8 +36,6 @@ public class QImage extends EntityPathBase<Image> {
 
     public final NumberPath<Long> id = createNumber("id", Long.class);
 
-    public final NumberPath<Long> ownerId = createNumber("ownerId", Long.class);
-
     public final StringPath storagePath = createString("storagePath");
 
     //inherited
