@@ -13,5 +13,5 @@ public interface ImageRepository extends JpaRepository<Image, Long> {
 
     /** 조회와 교체를 같은 이미지 행에서 직렬화합니다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Image> findByIdAndOwnerIdAndDeletedAtIsNull(Long id, Long ownerId);
+    Optional<Image> findByIdAndStoragePathStartingWithAndDeletedAtIsNull(Long id, String prefix);
 }

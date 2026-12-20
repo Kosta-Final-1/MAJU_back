@@ -42,8 +42,7 @@ public class Image extends BaseTimeEntity {
     protected Image() {
     }
 
-    public Image(Long ownerId, String storagePath, int fileSize) {
-        this.ownerId = ownerId;
+    public Image(String storagePath, int fileSize) {
         replaceFile(storagePath, fileSize);
     }
 
