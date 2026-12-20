@@ -81,6 +81,11 @@ public class ChatMessage {
         this.status = true;
     }
 
+    /** 선택한 후보를 쓰면 true, 원본으로 되돌리면 false입니다. 원본 내용은 바꾸지 않습니다. */
+    public void changeFeedbackApplied(boolean feedbackApplied) {
+        this.current = feedbackApplied;
+    }
+
     /** 재처리에 성공하면 새 답변 내용을 채우고 성공 상태(true)로 바꿉니다. */
     public void completeRetry(String newContent) {
         this.content = newContent;
