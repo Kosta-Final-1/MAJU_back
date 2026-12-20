@@ -22,9 +22,6 @@ public class Image extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "owner_id", nullable = false, updatable = false)
-    private Long ownerId;
-
     @Column(name = "storage_path", nullable = false)
     private String storagePath;
 
