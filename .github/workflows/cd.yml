@@ -110,6 +110,32 @@ jobs:
               echo "Docker 네트워크 $NETWORK 이 없다. 임베딩 서버를 먼저 띄운다. 지금 서버는 그대로 둔다."
               exit 1
             fi
+            # 로그인 세션을 Redis에 둔다. 토큰 없이 부르는 401 확인은 Redis 없이도 통과해서,
+            # Redis가 꺼져 있거나 비밀번호가 틀려도 배포가 성공으로 끝나고 로그인만 깨진다. 그래서 미리 본다.
+            REDIS_CONTAINER="maju-redis"
+            if [ "$(docker inspect -f '{{.State.Running}}' "$REDIS_CONTAINER" 2>/dev/null || true)" != "true" ]; then
+              echo "$REDIS_CONTAINER 컨테이너가 없거나 꺼져 있다. Redis를 먼저 띄운다. 지금 서버는 그대로 둔다."
+              exit 1
+            fi
+            # 백엔드는 REDIS_HOST=maju-redis라는 이름으로 찾아가서, 같은 네트워크에 있어야 한다
+            if ! docker inspect -f '{{json .NetworkSettings.Networks}}' "$REDIS_CONTAINER" | grep -q "\"$NETWORK\""; then
+              echo "$REDIS_CONTAINER 가 $NETWORK 네트워크에 없다. 지금 서버는 그대로 둔다."
+              exit 1
+            fi
+            if [ "$(sed -n 's/^REDIS_HOST=//p' "$ENV_FILE" | tail -n 1)" != "$REDIS_CONTAINER" ]; then
+              echo "$ENV_FILE 의 REDIS_HOST가 $REDIS_CONTAINER 가 아니다. 지금 서버는 그대로 둔다."
+              exit 1
+            fi
+            # backend.env의 비밀번호로 실제 인증까지 되는지 본다. 비밀번호는 변수로만 넘기고 화면이나 명령 인자에 남기지 않는다.
+            REDISCLI_AUTH="$(sed -n 's/^REDIS_PASSWORD=//p' "$ENV_FILE" | tail -n 1)"
+            export REDISCLI_AUTH
+            if [ -z "$REDISCLI_AUTH" ] \
+              || [ "$(docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli PING 2>/dev/null || true)" != "PONG" ]; then
+              unset REDISCLI_AUTH
+              echo "$ENV_FILE 의 REDIS_PASSWORD로 $REDIS_CONTAINER 에 인증하지 못했다. 지금 서버는 그대로 둔다."
+              exit 1
+            fi
+            unset REDISCLI_AUTH
             # 지난 배포가 중간에 끊기면 멈춰 둔 컨테이너가 남는다. 어느 쪽이 정상인지 사람이 봐야 해서 멈춘다.
             if docker container inspect "$OLD_NAME" >/dev/null 2>&1; then
               echo "$OLD_NAME 컨테이너가 남아 있다. 확인한 뒤 지우고 다시 실행한다."
