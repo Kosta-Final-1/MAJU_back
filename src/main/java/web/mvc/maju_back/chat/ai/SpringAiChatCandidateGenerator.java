@@ -23,6 +23,7 @@ public class SpringAiChatCandidateGenerator implements ChatCandidateGenerator {
 
     private static final String NO_SETTING = "(설정 없음)";
     private static final String NO_CONTEXT = "(없음)";
+    private static final String NO_FEEDBACK = "(의견 없음)";
 
     private final ChatClient chatClient;
 
@@ -33,7 +34,8 @@ public class SpringAiChatCandidateGenerator implements ChatCandidateGenerator {
     private Resource userPrompt;
 
     @Override
-    public ChatCandidateResult generate(ChatCandidateTarget target, ChatContextResponse context, int candidateCount) {
+    public ChatCandidateResult generate(
+            ChatCandidateTarget target, ChatContextResponse context, int candidateCount, String feedback) {
         List<Message> recentMessages = context.recentMessages().stream()
                 .map(this::toAiMessage)
                 .toList();
@@ -51,6 +53,7 @@ public class SpringAiChatCandidateGenerator implements ChatCandidateGenerator {
                         .param("related_context", valueOrDefault(context.contextText(), NO_CONTEXT))
                         .param("current_message", target.question())
                         .param("current_reply", target.currentReply())
+                        .param("feedback", valueOrDefault(feedback, NO_FEEDBACK))
                         .param("candidate_count", candidateCount))
                 .advisors(AdvisorParams.ENABLE_NATIVE_STRUCTURED_OUTPUT) // 응답 형식을 모델에 강제한다
                 .call()

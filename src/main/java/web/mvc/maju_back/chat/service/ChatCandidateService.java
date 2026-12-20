@@ -53,7 +53,7 @@ public class ChatCandidateService {
             Long messageId, ChatCandidateTarget target, ChatContextResponse context, int candidateCount) {
         ChatCandidateResult result;
         try {
-            result = chatCandidateGenerator.generate(target, context, candidateCount);
+            result = chatCandidateGenerator.generate(target, context, candidateCount, null);
         } catch (RuntimeException e) {
             log.error("답변 후보 생성 실패 messageId={}", messageId, e);
             throw new LlmOutputInvalidException("답변 후보를 만들지 못했습니다.");
