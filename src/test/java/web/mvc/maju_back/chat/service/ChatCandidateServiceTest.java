@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -83,6 +84,16 @@ class ChatCandidateServiceTest {
         assertEquals("새 답변", response.candidates().getFirst().content());
         assertEquals("원본 답변", reply.getContent());
         assertFalse(reply.isCurrent());
+    }
+
+    @Test
+    void feedbackIsPassedToAi() {
+        givenAiReturns("새 답변");
+
+        ChatCandidateListResponse response = service.reviseByFeedback(7L, 1L, 11L, "더 다정하게", 1);
+
+        assertEquals("새 답변", response.candidates().getFirst().content());
+        verify(generator).generate(any(), any(), eq(1), eq("더 다정하게"));
     }
 
     @Test
