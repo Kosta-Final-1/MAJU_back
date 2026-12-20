@@ -30,6 +30,8 @@ class ChatCandidateControllerTest {
 
     private static final String PATH = "/api/chat-rooms/{roomId}/messages/{messageId}/regenerate";
 
+    private static final String FEEDBACK_PATH = "/api/chat-rooms/{roomId}/messages/{messageId}/feedback";
+
     private final ChatCandidateService chatCandidateService = mock(ChatCandidateService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ChatCandidateController(chatCandidateService))
             .setControllerAdvice(new ChatExceptionHandler())
@@ -69,6 +71,23 @@ class ChatCandidateControllerTest {
     @Test
     void tooManyCandidatesReturns400() throws Exception {
         mvc.perform(post(PATH, 1, 11).contentType(MediaType.APPLICATION_JSON).content("{\"candidateCount\":4}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void feedbackUsesDefaultCount() throws Exception {
+        mvc.perform(post(FEEDBACK_PATH, 1, 11).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feedback\":\"더 다정하게\"}"))
+                .andExpect(status().isOk());
+
+        verify(chatCandidateService).reviseByFeedback(7L, 1L, 11L, "더 다정하게", 1);
+    }
+
+    @Test
+    void blankFeedbackReturns400() throws Exception {
+        mvc.perform(post(FEEDBACK_PATH, 1, 11).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"feedback\":\" \"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
