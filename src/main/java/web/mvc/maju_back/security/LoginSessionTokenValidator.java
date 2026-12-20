@@ -2,6 +2,7 @@ package web.mvc.maju_back.security;
 
 import java.util.UUID;
 
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
@@ -10,6 +11,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.auth.exception.SessionStoreUnavailableException;
 import web.mvc.maju_back.auth.session.LoginSessionService;
 
 @Component
@@ -45,8 +47,12 @@ public class LoginSessionTokenValidator implements OAuth2TokenValidator<Jwt> {
             return OAuth2TokenValidatorResult.failure(INVALID_SESSION);
         }
 
-        return loginSessionService.isActive(parsedSessionId, parsedMemberId)
-                ? OAuth2TokenValidatorResult.success()
-                : OAuth2TokenValidatorResult.failure(INVALID_SESSION);
+        try {
+            return loginSessionService.isActive(parsedSessionId, parsedMemberId)
+                    ? OAuth2TokenValidatorResult.success()
+                    : OAuth2TokenValidatorResult.failure(INVALID_SESSION);
+        } catch (SessionStoreUnavailableException failure) {
+            throw new OAuth2AuthenticationException(new OAuth2Error("temporarily_unavailable"), failure);
+        }
     }
 }

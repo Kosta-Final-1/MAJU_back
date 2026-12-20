@@ -92,7 +92,7 @@ class MemberIntegrationTest {
 
         mvc.perform(delete("/api/members/me"))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(delete("/api/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + firstToken))
+        mvc.perform(delete("/api/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + secondToken))
                 .andExpect(status().isNoContent());
         mvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + firstToken))
                 .andExpect(status().isUnauthorized());
@@ -258,8 +258,8 @@ class MemberIntegrationTest {
                                 {"email":"password@example.com","password":"1234","nickname":"Before"}
                                 """))
                 .andExpect(status().isCreated());
-        String authorization = "Bearer " + loginForSessionTest(mvc, "password@example.com");
         String otherAuthorization = "Bearer " + loginForSessionTest(mvc, "password@example.com");
+        String authorization = "Bearer " + loginForSessionTest(mvc, "password@example.com");
 
         mvc.perform(patch("/api/members/me/password").header(HttpHeaders.AUTHORIZATION, authorization)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -322,7 +322,7 @@ class MemberIntegrationTest {
         var mvcWithAuthorizationChange = MockMvcBuilders.webAppContextSetup(webContext)
                 .addFilters(securityFilterChain, (request, response, chain) -> {
                     if (revokeSession) {
-                        loginSessionService.revoke(sessionId);
+                        loginSessionService.revoke(memberId, sessionId);
                     } else {
                         jdbcTemplate.update("UPDATE public.members SET status = ? WHERE id = ?",
                                 MemberStatus.DRAWN.name(), memberId);
@@ -344,6 +344,35 @@ class MemberIntegrationTest {
                 .andExpect(jsonPath("$.date").value(endsWith("+09:00")))
                 .andExpect(result -> assertTrue(result.getResolvedException() instanceof InvalidSessionException));
         assertEquals(originalHash, memberRepository.findById(memberId).orElseThrow().getPasswordHash());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void revokedSessionCannotModifyOrWithdrawAfterAuthentication(boolean withdraw) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
+        String email = "stale-" + UUID.randomUUID() + "@example.com";
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"%s","password":"1234","nickname":"Member"}
+                """.formatted(email))).andExpect(status().isCreated());
+        String token = loginForSessionTest(mvc, email);
+        var jwt = jwtDecoder.decode(token);
+        Long memberId = Long.valueOf(jwt.getSubject());
+        UUID sid = UUID.fromString(jwt.getClaimAsString(JwtTokenService.SESSION_ID_CLAIM));
+        var interrupted = MockMvcBuilders.webAppContextSetup(webContext)
+                .addFilters(securityFilterChain, (request, response, chain) -> {
+                    loginSessionService.revoke(memberId, sid);
+                    chain.doFilter(request, response);
+                }).build();
+
+        var write = withdraw ? delete("/api/members/me") : patch("/api/members/me")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"Changed\"}");
+        interrupted.perform(write.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        entityManager.clear();
+        Member member = memberRepository.findById(memberId).orElseThrow();
+        assertEquals("Member", member.getNickname());
+        assertEquals(MemberStatus.ACTIVE, member.getStatus());
     }
 
     private String loginForSessionTest(MockMvc mvc, String email) throws Exception {

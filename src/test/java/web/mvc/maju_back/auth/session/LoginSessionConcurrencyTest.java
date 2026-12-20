@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -18,13 +19,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,6 +41,7 @@ import web.mvc.maju_back.auth.exception.InvalidSessionException;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.dto.MemberPasswordChangeRequest;
+import web.mvc.maju_back.member.dto.MemberUpdateRequest;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.member.service.MemberService;
 import web.mvc.maju_back.security.MemberUserDetailsService;
@@ -48,6 +53,7 @@ import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.data.redis.database=1",
+        "spring.jpa.properties.hibernate.session_factory.statement_inspector=web.mvc.maju_back.auth.session.LoginSessionConcurrencyTest$LockCounter",
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 class LoginSessionConcurrencyTest {
@@ -84,10 +90,24 @@ class LoginSessionConcurrencyTest {
     @MockitoSpyBean
     private LoginSessionRepository sessionRepository;
 
+    public static class LockCounter implements StatementInspector {
+        private static final ThreadLocal<Integer> count = new ThreadLocal<>();
+
+        @Override
+        public String inspect(String sql) {
+            String query = sql.toLowerCase(Locale.ROOT);
+            if (count.get() != null && query.contains("members")
+                    && (query.contains("for update") || query.contains("for no key update"))) {
+                count.set(count.get() + 1);
+            }
+            return sql;
+        }
+    }
+
     private Long memberId;
     private MemberPrincipal originalPrincipal;
     private UUID currentSession;
-    private UUID otherSession;
+    private UUID previousSession;
 
     @BeforeEach
     void createMemberAndSessions() {
@@ -97,8 +117,8 @@ class LoginSessionConcurrencyTest {
         );
         memberId = member.getId();
         originalPrincipal = userDetailsService.loadUserByUsername(email);
+        previousSession = open(originalPrincipal);
         currentSession = open(originalPrincipal);
-        otherSession = open(originalPrincipal);
     }
 
     @AfterEach
@@ -128,8 +148,37 @@ class LoginSessionConcurrencyTest {
             ExecutionException failure = assertThrows(ExecutionException.class,
                     () -> pendingLogin.get(10, TimeUnit.SECONDS));
             assertThat(failure.getCause()).isInstanceOf(BadCredentialsException.class);
-            assertThat(sessionService.isActive(otherSession, memberId)).isFalse();
+            assertThat(sessionService.isActive(previousSession, memberId)).isFalse();
             assertThat(sessionService.isActive(currentSession, memberId)).isEqualTo(!withdraw);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void memberWriteWaitingForNewLoginRejectsOldSession(boolean withdraw) throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            AtomicReference<UUID> latest = new AtomicReference<>();
+            Future<?> pending = transactionTemplate.execute(transaction -> {
+                latest.set(sessionService.open(originalPrincipal, Instant.now(), Instant.now().plusSeconds(60)));
+                CountDownLatch started = new CountDownLatch(1);
+                Future<?> write = executor.submit(() -> {
+                    started.countDown();
+                    if (withdraw) {
+                        memberService.withdraw(memberId, currentSession);
+                    } else {
+                        memberService.updateMe(memberId, currentSession, new MemberUpdateRequest("Changed", null));
+                    }
+                });
+                assertBlocked(started, write);
+                return write;
+            });
+
+            ExecutionException failure = assertThrows(ExecutionException.class,
+                    () -> pending.get(10, TimeUnit.SECONDS));
+            assertThat(failure.getCause()).isInstanceOf(InvalidSessionException.class);
+            assertOriginalMemberState();
+            assertThat(memberRepository.findById(memberId).orElseThrow().getNickname()).isEqualTo("Member");
+            assertThat(sessionService.isActive(latest.get(), memberId)).isTrue();
         }
     }
 
@@ -137,7 +186,7 @@ class LoginSessionConcurrencyTest {
     void passwordChangeWaitsForLogoutAndRejectsRevokedSession() throws Exception {
         try (var executor = Executors.newSingleThreadExecutor()) {
             Future<?> pendingPasswordChange = transactionTemplate.execute(transaction -> {
-                sessionService.revoke(currentSession);
+                sessionService.revoke(memberId, currentSession);
 
                 CountDownLatch started = new CountDownLatch(1);
                 Future<?> change = executor.submit(() -> {
@@ -152,7 +201,7 @@ class LoginSessionConcurrencyTest {
                     () -> pendingPasswordChange.get(10, TimeUnit.SECONDS));
             assertThat(failure.getCause()).isInstanceOf(InvalidSessionException.class);
             assertThat(sessionService.isActive(currentSession, memberId)).isFalse();
-            assertThat(sessionService.isActive(otherSession, memberId)).isTrue();
+            assertThat(sessionService.isActive(previousSession, memberId)).isFalse();
             assertOriginalMemberState();
         }
     }
@@ -166,7 +215,7 @@ class LoginSessionConcurrencyTest {
                 CountDownLatch started = new CountDownLatch(1);
                 Future<?> logout = executor.submit(() -> {
                     started.countDown();
-                    sessionService.revoke(currentSession);
+                    sessionService.revoke(memberId, currentSession);
                 });
                 assertBlocked(started, logout);
                 assertThat(sessionService.isActive(currentSession, memberId)).isTrue();
@@ -175,7 +224,7 @@ class LoginSessionConcurrencyTest {
 
             pendingLogout.get(10, TimeUnit.SECONDS);
             assertThat(sessionService.isActive(currentSession, memberId)).isFalse();
-            assertThat(sessionService.isActive(otherSession, memberId)).isFalse();
+            assertThat(sessionService.isActive(previousSession, memberId)).isFalse();
             assertThat(passwordEncoder.matches(NEW_PASSWORD,
                     memberRepository.findById(memberId).orElseThrow().getPasswordHash())).isTrue();
         }
@@ -195,7 +244,7 @@ class LoginSessionConcurrencyTest {
 
         assertOriginalMemberState();
         assertThat(sessionService.isActive(currentSession, memberId)).isTrue();
-        assertThat(sessionService.isActive(otherSession, memberId)).isTrue();
+        assertThat(sessionService.isActive(previousSession, memberId)).isFalse();
     }
 
     @ParameterizedTest
@@ -207,7 +256,7 @@ class LoginSessionConcurrencyTest {
         });
 
         assertOriginalMemberState();
-        assertThat(sessionService.isActive(otherSession, memberId)).isFalse();
+        assertThat(sessionService.isActive(previousSession, memberId)).isFalse();
         assertThat(sessionService.isActive(currentSession, memberId)).isEqualTo(!withdraw);
     }
 
@@ -224,7 +273,56 @@ class LoginSessionConcurrencyTest {
 
         assertThat(attemptedSession.get()).isNotNull();
         assertThat(sessionService.isActive(attemptedSession.get(), memberId)).isFalse();
-        assertThat(sessionService.isActive(currentSession, memberId)).isTrue();
+        // 저장 응답 유실 시 이미 폐기된 이전 토큰을 재활성화하지 않습니다.
+        assertThat(sessionService.isActive(currentSession, memberId)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"profile", "password", "withdraw"})
+    void memberChangeLocksOnce(String action) {
+        LockCounter.count.set(0);
+        try {
+            if (action.equals("profile")) {
+                memberService.updateMe(memberId, currentSession, new MemberUpdateRequest("Changed", null));
+            } else {
+                changeMember(action.equals("withdraw"));
+            }
+            assertThat(LockCounter.count.get()).isEqualTo(1);
+        } finally {
+            LockCounter.count.remove();
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "SESSION_TEST_DB_URL", matches = "jdbc:postgresql:.*")
+    void postgresLockTimeoutPreservesSessionAndPermitsRetry() {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            transactionTemplate.executeWithoutResult(transaction -> {
+                memberRepository.findIdForUpdate(memberId).orElseThrow();
+                Future<?> blocked = executor.submit(() -> sessionService.revoke(memberId, currentSession));
+                ExecutionException failure = assertThrows(ExecutionException.class,
+                        () -> blocked.get(8, TimeUnit.SECONDS));
+                assertThat(failure.getCause()).isInstanceOf(PessimisticLockingFailureException.class)
+                        .hasRootCauseInstanceOf(java.sql.SQLException.class);
+                assertThat(sessionService.isActive(currentSession, memberId)).isTrue();
+            });
+            sessionService.revoke(memberId, currentSession);
+            assertThat(sessionService.isActive(currentSession, memberId)).isFalse();
+        }
+    }
+
+    @Test
+    void concurrentLoginsLeaveOnlyOneActiveSession() throws Exception {
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var first = executor.submit(() -> { start.await(); return open(originalPrincipal); });
+            var second = executor.submit(() -> { start.await(); return open(originalPrincipal); });
+            start.countDown();
+            UUID a = first.get(10, TimeUnit.SECONDS);
+            UUID b = second.get(10, TimeUnit.SECONDS);
+            assertThat(sessionService.isActive(a, memberId)).isNotEqualTo(sessionService.isActive(b, memberId));
+            assertThat(sessionService.isActive(currentSession, memberId)).isFalse();
+        }
     }
 
     private UUID open(MemberPrincipal principal) {
@@ -234,7 +332,7 @@ class LoginSessionConcurrencyTest {
 
     private void changeMember(boolean withdraw) {
         if (withdraw) {
-            memberService.withdraw(memberId);
+            memberService.withdraw(memberId, currentSession);
         } else {
             memberService.changePassword(memberId, currentSession,
                     new MemberPasswordChangeRequest(OLD_PASSWORD, NEW_PASSWORD));

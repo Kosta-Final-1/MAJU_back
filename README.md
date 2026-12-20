@@ -1,8 +1,26 @@
 # MAJU 백엔드
 
-JDK 21, Gradle Wrapper, PostgreSQL 17, Redis 7을 사용합니다.
+JDK 21, Gradle Wrapper, PostgreSQL 17, Redis 8.2.13을 사용합니다.
 
 환경변수 값은 application.properties.example문서를 확인해주신 다음에 apiod(오태호)에게 문의를 해주세요.
+
+## 로컬 로그인 세션
+
+- 세션 전용 Redis 8.2.13을 `127.0.0.1:6379`에서 실행합니다. 앱은 DB 0, 테스트는 DB 1을 사용합니다. 별도 Redis 데이터와 공유하지 않습니다.
+- 새 컨테이너는 기존 RDB나 AOF가 없는 볼륨에서 시작하고 ACL 파일만 준비합니다. 아래 예시의 볼륨에는 Redis 사용자가 읽을 수 있는 `maju-users.acl`이 있어야 합니다. 비밀번호는 환경변수로만 전달합니다.
+- 세션을 디스크에 저장하지 않으므로 Redis를 재시작하면 모든 기기에서 재로그인해야 합니다. `CONFIG GET save appendonly`에서 save는 빈 문자열, appendonly는 no인지 확인합니다.
+
+```sh
+docker run -d --name maju-redis -p 127.0.0.1:6379:6379 -v maju-session-82-local:/data redis:8.2.13 redis-server --aclfile /data/maju-users.acl --save "" --appendonly no --maxmemory-policy noeviction
+```
+
+연결 제한은 `REDIS_CONNECT_TIMEOUT`(기본 2초), 명령 제한은 `REDIS_TIMEOUT`(기본 1초)으로 설정합니다. Redis 장애로 세션을 확인하거나 변경할 수 없으면 HTTP 503과 `AUTH_SESSION_STORE_UNAVAILABLE`을 반환합니다. 이때 클라이언트는 토큰을 유지합니다. 만료되거나 폐기된 세션은 HTTP 401을 반환합니다.
+
+### 로그인 재실행과 회원 잠금
+
+- Redis의 `auth:member:v2:<memberId>:issued`에는 처리한 세션 UUID만 원래 JWT 만료 시각까지 남습니다. 중복 저장을 거부하기 위한 기록으로, 인증은 `:sessions`에서만 확인합니다. 로그아웃이나 탈퇴 후에도 재실행 방지 기록은 만료될 때까지 유지합니다. 로그인 빈도에 따라 메모리 사용량이 늘어납니다.
+- Lettuce는 연결을 복구하되 연결이 끊긴 동안 새 명령을 대기열에 넣지 않습니다. 현재 공용 클라이언트의 EVAL, EVALSHA, HDEL, DEL은 재연결 후 자동 재전송하지 않습니다. 이후 다른 기능에 같은 클라이언트를 사용한다면 이 정책을 확인합니다.
+- 회원 행 잠금은 인증 및 회원 변경 트랜잭션에서 한 번 획득합니다. PostgreSQL에서는 `app.security.auth-lock-timeout`(기본 3초)으로 각 잠금 획득의 대기 시간을 제한합니다. 트랜잭션 종료 시 이전 설정으로 복구됩니다. 잠금 대기 실패 시 HTTP 503을 반환하며, 변경 전 세션은 유지됩니다.
 
 ## 회원 재가입 및 비밀번호 변경 배포
 
@@ -25,6 +43,14 @@ HAVING count(*) > 1;
 ## MAJU-156 로그인 세션 Redis 전환 배포
 
 기존 SQL 세션과 Redis 세션은 서로 다른 저장소에서 검증하고 폐기합니다. 따라서 전환 및 롤백 시 모든 구버전·신버전 인스턴스의 인증 요청을 중단하고 진행 중인 요청까지 종료한 후 세션을 폐기해야 합니다. 전환 후 기존 사용자는 다시 로그인합니다.
+
+### Redis 세션 저장 방식과 배포 전 확인
+
+- 회원별 Hash `auth:member:v2:<memberId>:sessions`에 세션 UUID를 필드로, 발급 시각을 값으로 저장합니다. 회원당 활성 세션은 하나입니다. 마지막으로 저장된 세션만 JWT 만료 시각까지 유효하고 이전 토큰은 다음 요청에서 401을 받습니다. 저장 후 응답 유실이나 DB 롤백이 발생하면 이전 세션은 복원하지 않으므로 다시 로그인해야 합니다. Hash 전체에 TTL을 설정하지 않습니다.
+- 개발·CI·배포의 기준 이미지는 `redis:8.2.13`입니다. 배포 전 실제 대상에서 인증된 redis-cli로 `INFO server`와 `COMMAND INFO HSETEX`를 확인합니다. 로그인 시 사용하는 HSETEX는 Redis 8.0 이상이 필요합니다. [Redis 장기 지원 정책](https://redis.io/docs/latest/operate/oss_and_stack/install/version-mgmt/)에 따라 8.2 계열의 패치 업데이트는 CI와 배포 설정에 함께 반영합니다. 앱 계정은 Lua 실행, TIME, HSETEX, HEXISTS, HKEYS, HDEL, DEL 권한이 필요합니다. 테스트는 HPEXPIRETIME도 사용합니다.
+- 스테이징에서 같은 회원으로 두 번 로그인한 뒤 `HPEXPIRETIME auth:member:v2:<memberId>:sessions FIELDS 2 <sid1> <sid2>` 결과가 첫 필드는 -2(삭제), 두 번째 필드는 새 JWT 만료 시각(ms)인지 확인합니다. 비밀번호 변경 후 현재 세션의 만료 시각은 유지되고 다른 필드는 사라져야 합니다.
+- 기존 Redis Hash + Set 버전과 전환할 때도 모든 인스턴스의 요청 처리를 종료하고 아래 세션 폐기 스크립트를 실행합니다. 기존 키와 v2 키 모두 대상입니다. 구버전과 동시 운영하거나 과거 세션 백업을 그대로 복구하면 폐기된 토큰이 다시 인증될 수 있습니다.
+- 회원 Hash가 유실되면 해당 회원은 모든 기기에서 재로그인해야 합니다. 세션 전용 Redis에는 noeviction을 권장하며 메모리 부족 시 신규 로그인이 실패할 수 있으므로 메모리와 명령 오류를 모니터링합니다.
 
 ### 기존 DB에서 Redis 기반 백엔드로 전환하는 순서
 
@@ -80,3 +106,7 @@ HAVING count(*) > 1;
 3. [revoke_legacy_login_sessions.sql](docs/sql/migration/revoke_legacy_login_sessions.sql)을 다시 실행하고 `revoked_at IS NULL`인 행이 0건인지 확인합니다. 전환 이전에 발급한 SQL JWT가 롤백 이후 다시 유효해지는 것을 방지합니다.
 4. 위 Redis 세션 폐기 명령을 실행하고 성공을 확인합니다. 이후 Redis 기반 백엔드로 재전환할 때에도 같은 폐기 절차를 반복합니다.
 5. SQL 기반 백엔드를 실행하고 인증을 확인한 뒤 해당 버전으로만 트래픽을 재개합니다. 사용자는 다시 로그인합니다.
+
+### Redis 접속 장애 중 SQL 긴급 롤백
+
+Redis에 연결할 수 없을 때는 위 1~3단계를 완료하고 Redis 기반 서버의 재시작 및 트래픽 유입을 차단한 상태에서만 4단계를 보류할 수 있습니다. SQL 기반 서버만 열고 재로그인과 이전 JWT 거부를 확인합니다. Redis 복구 후에는 모든 인증 요청을 중단한 상태에서 SQL과 Redis 세션 폐기 및 검증을 모두 마친 뒤에만 Redis 버전을 다시 엽니다.
