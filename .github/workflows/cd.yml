@@ -31,13 +31,32 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # 예전 실행을 다시 돌리면 latest 태그가 옛 이미지로 옮겨 간다. main의 최신 커밋일 때만 빌드한다.
+      - name: 최신 main 커밋인지 확인
+        id: latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          LATEST="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          if [ "$LATEST" = "$SHA" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::이 실행의 커밋($SHA)보다 새 커밋($LATEST)이 main에 있어 빌드하지 않는다."
+          fi
+
+      - if: steps.latest.outputs.ok == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Dockerfile의 Gradle 캐시와 아래 gha 캐시를 쓰려면 buildx가 필요하다
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: steps.latest.outputs.ok == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # 따로 비밀값을 만들지 않고, Actions가 실행마다 주는 GITHUB_TOKEN으로 로그인한다
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - if: steps.latest.outputs.ok == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -45,7 +64,8 @@ jobs:
 
       # 커밋 SHA 태그로 배포해서, 서버에 어떤 커밋이 떠 있는지 바로 알 수 있게 한다.
       # latest는 사람이 손으로 받을 때 편하라고 같이 붙인다.
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - if: steps.latest.outputs.ok == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
@@ -65,8 +85,27 @@ jobs:
       contents: read
       packages: read
     steps:
+      # 실패한 예전 실행을 다시 돌리면, 그 사이 올라간 새 버전을 옛 이미지로 덮고도 401이라 성공으로 끝난다.
+      # 재실행은 이 job만 다시 돌 수 있어서 build의 확인과 따로 여기서도 본다.
+      # 최신이 아니면 서버를 건드리지 않고 건너뛴다. 최신 main을 다시 배포하려면 Actions에서 수동 실행(main)을 쓴다.
+      - name: 최신 main 커밋인지 확인
+        id: latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          LATEST="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          if [ "$LATEST" = "$SHA" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::이 실행의 커밋($SHA)보다 새 커밋($LATEST)이 main에 있어 옛 버전으로 되돌리지 않도록 배포하지 않는다."
+          fi
+
       # 지문이 비어 있으면 ssh-action이 서버 확인을 건너뛰어서, 가짜 서버에도 토큰을 보낼 수 있다. 그래서 없으면 접속 전에 멈춘다.
       - name: EC2 호스트 지문 확인
+        if: steps.latest.outputs.ok == 'true'
         env:
           FINGERPRINT: ${{ vars.EC2_HOST_FINGERPRINT }}
         run: |
@@ -75,7 +114,8 @@ jobs:
             exit 1
           fi
 
-      - uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+      - if: steps.latest.outputs.ok == 'true'
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           IMAGE: ${{ env.IMAGE }}
           SHA: ${{ github.sha }}
@@ -100,21 +140,115 @@ jobs:
             # 실패하면 이 컨테이너를 다시 켜면 되어서, 이미지와 그때 쓰던 설정이 그대로 돌아온다.
             OLD_NAME="maju-back-old"
 
+            # 지난 배포가 중간에 끊기면 멈춰 둔 컨테이너가 남는다. 어느 쪽이 정상인지 사람이 봐야 해서 이번 배포는 멈춘다.
+            # 다만 그 사이 서버가 꺼져 있으면, 사람이 오기 전까지 계속 꺼져 있지 않게 보관한 컨테이너부터 다시 켠다.
+            # 아래 Redis 같은 확인에 막혀 복구를 못 하는 일이 없게 가장 먼저 본다.
+            # 컨테이너 목록을 한 번에 받아 "없음/켜짐/꺼짐"을 나눈다. 목록 조회 자체가 실패하면
+            # 상태를 모르는 것이라, 정상 서버를 지우지 않도록 아무것도 하지 않고 멈춘다.
+            if ! CONTAINERS="$(docker ps -a --format '{{.Names}} {{.State}}')"; then
+              echo "컨테이너 목록을 조회하지 못했다. 아무것도 바꾸지 않고 멈춘다."
+              exit 1
+            fi
+            OLD_STATE="$(printf '%s\n' "$CONTAINERS" | awk -v n="$OLD_NAME" '$1 == n { print $2 }')"
+            CUR_STATE="$(printf '%s\n' "$CONTAINERS" | awk '$1 == "maju-back" { print $2 }')"
+            if [ -n "$OLD_STATE" ]; then
+              # 운영 컨테이너가 없거나 확실히 꺼진 상태(exited·created·dead)일 때만 복구한다.
+              # running·paused·restarting은 Docker가 아직 살아 있는 컨테이너로 보는 상태라 지우지 않고 아래에서 멈춘다.
+              case "$CUR_STATE" in
+                ""|exited|created|dead) RECOVER=true ;;
+                *) RECOVER=false ;;
+              esac
+              if [ "$RECOVER" = true ]; then
+                echo "지난 배포가 중간에 끊겨 서버가 꺼져 있다(상태: ${CUR_STATE:-없음}). 보관해 둔 $OLD_NAME 을 다시 켠다."
+                # 만들다 만 새 컨테이너가 이름을 차지하고 있을 수 있어서 먼저 지운다
+                docker rm -f maju-back >/dev/null 2>&1 || true
+                if docker rename "$OLD_NAME" maju-back && docker start maju-back >/dev/null; then
+                  echo "이전 컨테이너를 다시 켰다. 이번 배포는 하지 않는다. 확인한 뒤 다시 실행한다."
+                else
+                  echo "이전 컨테이너를 다시 켜지 못했다. 서버가 내려가 있으니 바로 확인한다."
+                fi
+                exit 1
+              fi
+              echo "$OLD_NAME 컨테이너가 남아 있다(maju-back 상태: $CUR_STATE). 확인한 뒤 지우고 다시 실행한다."
+              exit 1
+            fi
+
+            # 아래 확인에 막히면 서버는 건드리지 않는다. 다만 지난 배포가 기존 컨테이너를 멈춘 뒤 이름을 바꾸기 전에 끊겼거나
+            # 사람이 일부러 멈춘 경우에는 maju-back이 꺼진 채로 남는다. 어느 쪽인지는 CD가 알 수 없어 켜지 않고, 알려만 준다.
+            hint_if_down() {
+              if [ "$CUR_STATE" != "running" ]; then
+                echo "참고: maju-back이 지금 꺼져 있다(상태: ${CUR_STATE:-없음}). 일부러 멈춘 게 아니면 docker start maju-back 으로 켠다."
+              fi
+            }
+
             # 지금 서버를 건드리기 전에 새 컨테이너를 띄울 수 있는지부터 본다.
             # 여기서 막히면 지금 서버는 그대로 떠 있다.
             if [ ! -r "$ENV_FILE" ] || [ ! -s "$ENV_FILE" ]; then
               echo "$ENV_FILE 이 없거나 비어 있다. 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
             if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
               echo "Docker 네트워크 $NETWORK 이 없다. 임베딩 서버를 먼저 띄운다. 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
-            # 지난 배포가 중간에 끊기면 멈춰 둔 컨테이너가 남는다. 어느 쪽이 정상인지 사람이 봐야 해서 멈춘다.
-            if docker container inspect "$OLD_NAME" >/dev/null 2>&1; then
-              echo "$OLD_NAME 컨테이너가 남아 있다. 확인한 뒤 지우고 다시 실행한다."
+            # 로그인 세션을 Redis에 둔다. 토큰 없이 부르는 401 확인은 Redis 없이도 통과해서,
+            # Redis가 꺼져 있거나 비밀번호가 틀려도 배포가 성공으로 끝나고 로그인만 깨진다. 그래서 미리 본다.
+            REDIS_CONTAINER="maju-redis"
+            if [ "$(docker inspect -f '{{.State.Running}}' "$REDIS_CONTAINER" 2>/dev/null || true)" != "true" ]; then
+              echo "$REDIS_CONTAINER 컨테이너가 없거나 꺼져 있다. Redis를 먼저 띄운다. 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
+            # 백엔드는 SPRING_DATA_REDIS_HOST=maju-redis라는 이름으로 찾아가서, 같은 네트워크에 있어야 한다
+            if ! docker inspect -f '{{json .NetworkSettings.Networks}}' "$REDIS_CONTAINER" | grep -q "\"$NETWORK\""; then
+              echo "$REDIS_CONTAINER 가 $NETWORK 네트워크에 없다. 지금 서버는 그대로 둔다."
+              hint_if_down
+              exit 1
+            fi
+            # 이미지에는 application.properties가 들어가지 않아서, 스프링은 SPRING_DATA_REDIS_* 이름의 환경변수만 읽는다.
+            # REDIS_HOST 같은 이름으로 넣으면 아무도 읽지 않고 기본값(localhost)으로 접속하려다 실패한다.
+            # Windows에서 고친 파일이면 줄 끝에 CR(\r)이 붙는다. Docker는 이걸 떼고 읽으므로 여기서도 줄 끝 CR만 뗀다.
+            # Docker는 키 앞의 공백도 떼고 읽으므로 같이 맞춘다. 값(비밀번호)의 공백은 건드리지 않는다.
+            env_value() {
+              sed -n "s/^[[:space:]]*$1=//p" "$ENV_FILE" | tail -n 1 | sed 's/\r$//'
+            }
+            if [ "$(env_value SPRING_DATA_REDIS_HOST)" != "$REDIS_CONTAINER" ]; then
+              echo "$ENV_FILE 의 SPRING_DATA_REDIS_HOST가 $REDIS_CONTAINER 가 아니다. 지금 서버는 그대로 둔다."
+              hint_if_down
+              exit 1
+            fi
+            # 백엔드가 실제로 쓸 포트로 확인한다. 포트를 적지 않았을 때만 스프링 기본값 6379를 쓴다.
+            REDIS_PORT="$(env_value SPRING_DATA_REDIS_PORT)"
+            REDIS_PORT="${REDIS_PORT:-6379}"
+            # 백엔드와 같은 사용자로 인증한다. 사용자를 적지 않았을 때만 Redis 기본 사용자 default를 쓴다.
+            REDIS_USER="$(env_value SPRING_DATA_REDIS_USERNAME)"
+            REDIS_USER="${REDIS_USER:-default}"
+            # backend.env의 비밀번호로 실제 인증까지 되는지 본다. 비밀번호는 변수로만 넘기고 화면이나 명령 인자에 남기지 않는다.
+            REDISCLI_AUTH="$(env_value SPRING_DATA_REDIS_PASSWORD)"
+            export REDISCLI_AUTH
+            # 인증에 실패해도 redis-cli는 오류를 stderr에 쓰고 기본 사용자로 명령을 계속할 수 있다.
+            # 그래서 stderr도 결과에 합쳐, 인증 오류가 섞이면 아래의 정확한 문자열 비교에서 실패하게 한다. 결과는 출력하지 않는다.
+            redis_cmd() {
+              docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT" --user "$REDIS_USER" "$@" 2>&1
+            }
+            if [ -z "$REDISCLI_AUTH" ] || [ "$(redis_cmd PING || true)" != "PONG" ]; then
+              unset REDISCLI_AUTH
+              echo "$ENV_FILE 의 사용자 $REDIS_USER·비밀번호·포트 $REDIS_PORT 로 $REDIS_CONTAINER 에 인증하지 못했다. 지금 서버는 그대로 둔다."
+              hint_if_down
+              exit 1
+            fi
+            # 로그인 세션 저장에 쓰는 HSETEX는 Redis 8.0부터 있다. 7.x면 배포 후 로그인만 실패하므로 미리 막는다.
+            # 권한이 없으면 redis-cli가 NOPERM 같은 오류 문구를 출력해서, 비어 있지 않다는 것만으로는 부족하다.
+            # 첫 줄이 명령 이름 hsetex일 때만 지원한다고 본다.
+            if [ "$(redis_cmd COMMAND INFO HSETEX | head -n 1 | tr -d '\r')" != "hsetex" ]; then
+              unset REDISCLI_AUTH
+              echo "$REDIS_CONTAINER 에서 HSETEX를 확인하지 못했다(Redis 8.0 이상과 COMMAND 권한 필요). 지금 서버는 그대로 둔다."
+              hint_if_down
+              exit 1
+            fi
+            unset REDISCLI_AUTH
 
             # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g, 이미지 폴더 연결을 그대로 쓴다.
             run_backend() {
