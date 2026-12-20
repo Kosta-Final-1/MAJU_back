@@ -3,6 +3,8 @@ package web.mvc.maju_back.auth.session;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -88,10 +90,37 @@ class LoginSessionRepositoryTest {
     }
 
     @Test
+    void clockSkewDoesNotChangeRedisLifetimeOrPreventLogin() {
+        for (int seconds : new int[] {-2, 2}) {
+            Clock clock = Clock.offset(Clock.systemUTC(), Duration.ofSeconds(seconds));
+            var skewed = new LoginSessionRepository(redisTemplate, Duration.ofSeconds(1), clock);
+            UUID id = UUID.randomUUID();
+            Instant issued = clock.instant();
+            skewed.save(id, memberId, issued, issued.plusSeconds(60));
+            assertThat(repository.isActive(id, memberId)).isTrue();
+            assertThat(redisTemplate.execute(RedisScript.of(
+                    "return redis.call('HPTTL', KEYS[1], 'FIELDS', 1, ARGV[1])[1]", Long.class),
+                    List.of(memberKey), id.toString())).isBetween(59000L, 60000L);
+        }
+    }
+
+    @Test
+    void noWriteWhenTimeLookupExhaustsBudget() {
+        Instant now = Instant.now();
+        repository.save(firstSession, memberId, now, now.plusSeconds(60));
+        var timedOut = new LoginSessionRepository(redisTemplate, Duration.ofNanos(1), Clock.systemUTC());
+        assertThatThrownBy(() -> timedOut.save(secondSession, memberId, now, now.plusSeconds(60)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(redisTemplate.opsForHash().keys(memberKey)).containsExactly(firstSession.toString());
+        assertThat(redisTemplate.opsForHash().keys(issuedKey)).containsExactly(firstSession.toString());
+    }
+
+    @Test
     void delayedSaveCannotReplaceNewLoginOrResurrectLoggedOutSession() {
         Instant now = Instant.now();
         Instant end = now.plusSeconds(60);
         repository.save(firstSession, memberId, now, end);
+        Long originalExpiry = expiresAt(firstSession);
         repository.save(secondSession, memberId, now, end);
 
         assertThatThrownBy(() -> repository.save(firstSession, memberId, now, end))
@@ -104,7 +133,7 @@ class LoginSessionRepositoryTest {
         assertThat(redisTemplate.hasKey(memberKey)).isFalse();
         assertThat(redisTemplate.execute(RedisScript.of(
                 "return redis.call('HPEXPIRETIME', KEYS[1], 'FIELDS', 1, ARGV[1])[1]", Long.class),
-                List.of(issuedKey), firstSession.toString())).isEqualTo(end.toEpochMilli());
+                List.of(issuedKey), firstSession.toString())).isEqualTo(originalExpiry);
     }
 
     private Long expiresAt(UUID sessionId) {
@@ -120,13 +149,14 @@ class LoginSessionRepositoryTest {
         assertThat(repository.isActive(firstSession, memberId)).isTrue();
         assertThat(repository.isActive(firstSession, memberId + 1)).isFalse();
         assertThat(redisTemplate.opsForHash().get(memberKey, firstSession.toString())).isEqualTo(now.toString());
+        Long originalExpiry = expiresAt(firstSession);
         assertThatThrownBy(() -> repository.save(firstSession, memberId, now, now.plusSeconds(120)))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(expiresAt(firstSession)).isEqualTo(now.plusSeconds(90).toEpochMilli());
+        assertThat(expiresAt(firstSession)).isEqualTo(originalExpiry);
         repository.save(secondSession, memberId, now, now.plusSeconds(30));
         assertThat(repository.isActive(firstSession, memberId)).isFalse();
         assertThat(redisTemplate.opsForHash().keys(memberKey)).containsExactly(secondSession.toString());
-        assertThat(expiresAt(secondSession)).isEqualTo(now.plusSeconds(30).toEpochMilli());
+        assertThat(expiresAt(secondSession)).isBetween(now.plusSeconds(29).toEpochMilli(), now.plusSeconds(31).toEpochMilli());
     }
 
     @Test
