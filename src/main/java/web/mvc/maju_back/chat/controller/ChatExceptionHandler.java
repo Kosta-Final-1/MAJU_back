@@ -105,6 +105,11 @@ public class ChatExceptionHandler {
         return toErrorResponse(ChatErrorCode.LLM_OUTPUT_INVALID);
     }
 
+    @ExceptionHandler(CandidateMismatchException.class)
+    public ResponseEntity<ApiError> handleCandidateMismatch() {
+        return toErrorResponse(ChatErrorCode.CANDIDATE_MISMATCH);
+    }
+
     @ExceptionHandler(MessageDeleteNotAllowedException.class)
     public ResponseEntity<ApiError> handleMessageDeleteNotAllowed() {
         return toErrorResponse(ChatErrorCode.MESSAGE_DELETE_NOT_ALLOWED);

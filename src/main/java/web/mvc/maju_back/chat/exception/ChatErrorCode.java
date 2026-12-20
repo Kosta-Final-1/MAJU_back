@@ -21,6 +21,7 @@ public enum ChatErrorCode {
     IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "같은 요청 번호로 다른 내용이 전송되었습니다."),
     NOT_AI_MESSAGE(HttpStatus.CONFLICT, "페르소나 답변 메시지가 아닙니다."),
     NOT_LAST_AI_MESSAGE(HttpStatus.CONFLICT, "마지막 완료 답변에만 사용할 수 있습니다."),
+    CANDIDATE_MISMATCH(HttpStatus.CONFLICT, "이 답변의 후보가 아닙니다."),
     MESSAGE_DELETE_NOT_ALLOWED(HttpStatus.CONFLICT, "삭제할 수 없는 메시지입니다."),
     MESSAGE_NOT_RETRYABLE(HttpStatus.CONFLICT, "다시 처리할 수 없는 메시지입니다."),
     INVALID_READ_POSITION(HttpStatus.BAD_REQUEST, "읽음 위치가 올바르지 않습니다."),
