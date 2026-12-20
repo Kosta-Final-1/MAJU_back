@@ -198,8 +198,9 @@ jobs:
             # 이미지에는 application.properties가 들어가지 않아서, 스프링은 SPRING_DATA_REDIS_* 이름의 환경변수만 읽는다.
             # REDIS_HOST 같은 이름으로 넣으면 아무도 읽지 않고 기본값(localhost)으로 접속하려다 실패한다.
             # Windows에서 고친 파일이면 줄 끝에 CR(\r)이 붙는다. Docker는 이걸 떼고 읽으므로 여기서도 줄 끝 CR만 뗀다.
+            # Docker는 키 앞의 공백도 떼고 읽으므로 같이 맞춘다. 값(비밀번호)의 공백은 건드리지 않는다.
             env_value() {
-              sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed 's/\r$//'
+              sed -n "s/^[[:space:]]*$1=//p" "$ENV_FILE" | tail -n 1 | sed 's/\r$//'
             }
             if [ "$(env_value SPRING_DATA_REDIS_HOST)" != "$REDIS_CONTAINER" ]; then
               echo "$ENV_FILE 의 SPRING_DATA_REDIS_HOST가 $REDIS_CONTAINER 가 아니다. 지금 서버는 그대로 둔다."
@@ -208,19 +209,26 @@ jobs:
             # 백엔드가 실제로 쓸 포트로 확인한다. 포트를 적지 않았을 때만 스프링 기본값 6379를 쓴다.
             REDIS_PORT="$(env_value SPRING_DATA_REDIS_PORT)"
             REDIS_PORT="${REDIS_PORT:-6379}"
+            # 백엔드와 같은 사용자로 인증한다. 사용자를 적지 않았을 때만 Redis 기본 사용자 default를 쓴다.
+            REDIS_USER="$(env_value SPRING_DATA_REDIS_USERNAME)"
+            REDIS_USER="${REDIS_USER:-default}"
             # backend.env의 비밀번호로 실제 인증까지 되는지 본다. 비밀번호는 변수로만 넘기고 화면이나 명령 인자에 남기지 않는다.
             REDISCLI_AUTH="$(env_value SPRING_DATA_REDIS_PASSWORD)"
             export REDISCLI_AUTH
-            if [ -z "$REDISCLI_AUTH" ] \
-              || [ "$(docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT" PING 2>/dev/null || true)" != "PONG" ]; then
+            redis_cmd() {
+              docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT" --user "$REDIS_USER" "$@" 2>/dev/null
+            }
+            if [ -z "$REDISCLI_AUTH" ] || [ "$(redis_cmd PING || true)" != "PONG" ]; then
               unset REDISCLI_AUTH
-              echo "$ENV_FILE 의 SPRING_DATA_REDIS_PASSWORD와 포트 $REDIS_PORT 로 $REDIS_CONTAINER 에 인증하지 못했다. 지금 서버는 그대로 둔다."
+              echo "$ENV_FILE 의 사용자 $REDIS_USER·비밀번호·포트 $REDIS_PORT 로 $REDIS_CONTAINER 에 인증하지 못했다. 지금 서버는 그대로 둔다."
               exit 1
             fi
             # 로그인 세션 저장에 쓰는 HSETEX는 Redis 8.0부터 있다. 7.x면 배포 후 로그인만 실패하므로 미리 막는다.
-            if [ -z "$(docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT" COMMAND INFO HSETEX 2>/dev/null | head -n 1)" ]; then
+            # 권한이 없으면 redis-cli가 NOPERM 같은 오류 문구를 출력해서, 비어 있지 않다는 것만으로는 부족하다.
+            # 첫 줄이 명령 이름 hsetex일 때만 지원한다고 본다.
+            if [ "$(redis_cmd COMMAND INFO HSETEX | head -n 1 | tr -d '\r')" != "hsetex" ]; then
               unset REDISCLI_AUTH
-              echo "$REDIS_CONTAINER 가 HSETEX를 지원하지 않는다(Redis 8.0 이상 필요). 지금 서버는 그대로 둔다."
+              echo "$REDIS_CONTAINER 에서 HSETEX를 확인하지 못했다(Redis 8.0 이상과 COMMAND 권한 필요). 지금 서버는 그대로 둔다."
               exit 1
             fi
             unset REDISCLI_AUTH
