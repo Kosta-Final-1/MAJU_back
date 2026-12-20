@@ -4,6 +4,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -16,7 +17,8 @@ import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 @RestControllerAdvice(basePackages = "web.mvc.maju_back.chat")
 public class ChatExceptionHandler {
 
-    @ExceptionHandler({MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class,
+            MethodArgumentNotValidException.class})
     public ResponseEntity<ApiError> handleInvalidRequest() {
         return toErrorResponse(ChatErrorCode.INVALID_REQUEST);
     }
@@ -90,6 +92,17 @@ public class ChatExceptionHandler {
     @ExceptionHandler(NotAiMessageException.class)
     public ResponseEntity<ApiError> handleNotAiMessage() {
         return toErrorResponse(ChatErrorCode.NOT_AI_MESSAGE);
+    }
+
+    @ExceptionHandler(NotLastAiMessageException.class)
+    public ResponseEntity<ApiError> handleNotLastAiMessage() {
+        return toErrorResponse(ChatErrorCode.NOT_LAST_AI_MESSAGE);
+    }
+
+    // AI 호출이 실패했거나 쓸 수 있는 후보가 없으면 502로 답합니다.
+    @ExceptionHandler(LlmOutputInvalidException.class)
+    public ResponseEntity<ApiError> handleLlmOutputInvalid() {
+        return toErrorResponse(ChatErrorCode.LLM_OUTPUT_INVALID);
     }
 
     @ExceptionHandler(MessageDeleteNotAllowedException.class)
