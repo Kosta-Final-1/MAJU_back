@@ -15,4 +15,7 @@
 ## 현재 답변
 {current_reply}
 
+## 현재 답변에 대한 사용자의 수정 의견
+{feedback}
+
 위 인물이 되어 현재 답변을 대신할 후보를 {candidate_count}개 써라.

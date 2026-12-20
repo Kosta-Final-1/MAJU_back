@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import web.mvc.maju_back.chat.dto.ChatCandidateListResponse;
+import web.mvc.maju_back.chat.dto.ChatFeedbackRequest;
 import web.mvc.maju_back.chat.dto.ChatRegenerateRequest;
 import web.mvc.maju_back.chat.service.ChatCandidateService;
 
@@ -34,5 +35,19 @@ public class ChatCandidateController {
                 : request.candidateCount();
         return ResponseEntity.ok(chatCandidateService.regenerate(
                 Long.valueOf(jwt.getSubject()), roomId, messageId, candidateCount));
+    }
+
+    /**
+     * A-15 피드백 기반 수정 후보 생성. 후보를 선택하는 것은 A-14에서 따로 합니다.
+     */
+    @PostMapping("/api/chat-rooms/{roomId}/messages/{messageId}/feedback")
+    public ResponseEntity<ChatCandidateListResponse> reviseByFeedback(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("roomId") Long roomId,
+            @PathVariable("messageId") Long messageId,
+            @Valid @RequestBody ChatFeedbackRequest request
+    ) {
+        return ResponseEntity.ok(chatCandidateService.reviseByFeedback(
+                Long.valueOf(jwt.getSubject()), roomId, messageId, request.feedback(), request.candidateCount()));
     }
 }

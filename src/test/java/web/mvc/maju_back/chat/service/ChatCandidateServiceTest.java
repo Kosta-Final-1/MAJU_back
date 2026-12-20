@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -86,6 +87,16 @@ class ChatCandidateServiceTest {
     }
 
     @Test
+    void feedbackIsPassedToAi() {
+        givenAiReturns("새 답변");
+
+        ChatCandidateListResponse response = service.reviseByFeedback(7L, 1L, 11L, "더 다정하게", 1);
+
+        assertEquals("새 답변", response.candidates().getFirst().content());
+        verify(generator).generate(any(), any(), eq(1), eq("더 다정하게"));
+    }
+
+    @Test
     void replyWithLaterMessageIsRejectedBeforeCallingAi() {
         when(chatMessageRepository.existsByChatRoomIdAndIdGreaterThan(1L, 11L)).thenReturn(true);
 
@@ -112,16 +123,17 @@ class ChatCandidateServiceTest {
 
     @Test
     void aiFailureIsInvalidOutput() {
-        when(generator.generate(any(), any(), anyInt())).thenThrow(new IllegalStateException("AI 오류"));
+        when(generator.generate(any(), any(), anyInt(), any())).thenThrow(new IllegalStateException("AI 오류"));
 
         assertThrows(LlmOutputInvalidException.class, () -> service.regenerate(7L, 1L, 11L, 1));
         verify(candidateRepository, never()).saveAll(any());
     }
 
     private void givenAiReturns(String... contents) {
-        when(generator.generate(any(), any(), anyInt())).thenReturn(new ChatCandidateResult(List.of(contents).stream()
+        List<ChatCandidateDraft> drafts = List.of(contents).stream()
                 .map(content -> new ChatCandidateDraft(content, "이유"))
-                .toList()));
+                .toList();
+        when(generator.generate(any(), any(), anyInt(), any())).thenReturn(new ChatCandidateResult(drafts));
     }
 
     private ChatMessage message(long id, String senderType, String content) {
