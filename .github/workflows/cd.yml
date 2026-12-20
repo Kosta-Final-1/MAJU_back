@@ -173,14 +173,24 @@ jobs:
               exit 1
             fi
 
+            # 아래 확인에 막히면 서버는 건드리지 않는다. 다만 지난 배포가 기존 컨테이너를 멈춘 뒤 이름을 바꾸기 전에 끊겼거나
+            # 사람이 일부러 멈춘 경우에는 maju-back이 꺼진 채로 남는다. 어느 쪽인지는 CD가 알 수 없어 켜지 않고, 알려만 준다.
+            hint_if_down() {
+              if [ "$CUR_STATE" != "running" ]; then
+                echo "참고: maju-back이 지금 꺼져 있다(상태: ${CUR_STATE:-없음}). 일부러 멈춘 게 아니면 docker start maju-back 으로 켠다."
+              fi
+            }
+
             # 지금 서버를 건드리기 전에 새 컨테이너를 띄울 수 있는지부터 본다.
             # 여기서 막히면 지금 서버는 그대로 떠 있다.
             if [ ! -r "$ENV_FILE" ] || [ ! -s "$ENV_FILE" ]; then
               echo "$ENV_FILE 이 없거나 비어 있다. 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
             if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
               echo "Docker 네트워크 $NETWORK 이 없다. 임베딩 서버를 먼저 띄운다. 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
             # 로그인 세션을 Redis에 둔다. 토큰 없이 부르는 401 확인은 Redis 없이도 통과해서,
@@ -188,11 +198,13 @@ jobs:
             REDIS_CONTAINER="maju-redis"
             if [ "$(docker inspect -f '{{.State.Running}}' "$REDIS_CONTAINER" 2>/dev/null || true)" != "true" ]; then
               echo "$REDIS_CONTAINER 컨테이너가 없거나 꺼져 있다. Redis를 먼저 띄운다. 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
             # 백엔드는 SPRING_DATA_REDIS_HOST=maju-redis라는 이름으로 찾아가서, 같은 네트워크에 있어야 한다
             if ! docker inspect -f '{{json .NetworkSettings.Networks}}' "$REDIS_CONTAINER" | grep -q "\"$NETWORK\""; then
               echo "$REDIS_CONTAINER 가 $NETWORK 네트워크에 없다. 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
             # 이미지에는 application.properties가 들어가지 않아서, 스프링은 SPRING_DATA_REDIS_* 이름의 환경변수만 읽는다.
@@ -204,6 +216,7 @@ jobs:
             }
             if [ "$(env_value SPRING_DATA_REDIS_HOST)" != "$REDIS_CONTAINER" ]; then
               echo "$ENV_FILE 의 SPRING_DATA_REDIS_HOST가 $REDIS_CONTAINER 가 아니다. 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
             # 백엔드가 실제로 쓸 포트로 확인한다. 포트를 적지 않았을 때만 스프링 기본값 6379를 쓴다.
@@ -215,12 +228,15 @@ jobs:
             # backend.env의 비밀번호로 실제 인증까지 되는지 본다. 비밀번호는 변수로만 넘기고 화면이나 명령 인자에 남기지 않는다.
             REDISCLI_AUTH="$(env_value SPRING_DATA_REDIS_PASSWORD)"
             export REDISCLI_AUTH
+            # 인증에 실패해도 redis-cli는 오류를 stderr에 쓰고 기본 사용자로 명령을 계속할 수 있다.
+            # 그래서 stderr도 결과에 합쳐, 인증 오류가 섞이면 아래의 정확한 문자열 비교에서 실패하게 한다. 결과는 출력하지 않는다.
             redis_cmd() {
-              docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT" --user "$REDIS_USER" "$@" 2>/dev/null
+              docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT" --user "$REDIS_USER" "$@" 2>&1
             }
             if [ -z "$REDISCLI_AUTH" ] || [ "$(redis_cmd PING || true)" != "PONG" ]; then
               unset REDISCLI_AUTH
               echo "$ENV_FILE 의 사용자 $REDIS_USER·비밀번호·포트 $REDIS_PORT 로 $REDIS_CONTAINER 에 인증하지 못했다. 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
             # 로그인 세션 저장에 쓰는 HSETEX는 Redis 8.0부터 있다. 7.x면 배포 후 로그인만 실패하므로 미리 막는다.
@@ -229,6 +245,7 @@ jobs:
             if [ "$(redis_cmd COMMAND INFO HSETEX | head -n 1 | tr -d '\r')" != "hsetex" ]; then
               unset REDISCLI_AUTH
               echo "$REDIS_CONTAINER 에서 HSETEX를 확인하지 못했다(Redis 8.0 이상과 COMMAND 권한 필요). 지금 서버는 그대로 둔다."
+              hint_if_down
               exit 1
             fi
             unset REDISCLI_AUTH
