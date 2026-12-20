@@ -11,7 +11,7 @@ spring.data.redis.username=${REDIS_USERNAME:default}
 spring.data.redis.password=${REDIS_PASSWORD}
 spring.data.redis.database=0
 spring.data.redis.connect-timeout=${REDIS_CONNECT_TIMEOUT:2s}
-spring.data.redis.timeout=
+spring.data.redis.timeout=${REDIS_TIMEOUT:1s}
 app.security.auth-lock-timeout=3s
 
 app.security.jwt.secret-base64=${JWT_SECRET_BASE64}
