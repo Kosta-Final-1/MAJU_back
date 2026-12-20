@@ -143,8 +143,16 @@ jobs:
             # 지난 배포가 중간에 끊기면 멈춰 둔 컨테이너가 남는다. 어느 쪽이 정상인지 사람이 봐야 해서 이번 배포는 멈춘다.
             # 다만 그 사이 서버가 꺼져 있으면, 사람이 오기 전까지 계속 꺼져 있지 않게 보관한 컨테이너부터 다시 켠다.
             # 아래 Redis 같은 확인에 막혀 복구를 못 하는 일이 없게 가장 먼저 본다.
-            if docker container inspect "$OLD_NAME" >/dev/null 2>&1; then
-              if [ "$(docker inspect -f '{{.State.Running}}' maju-back 2>/dev/null || true)" != "true" ]; then
+            # 컨테이너 목록을 한 번에 받아 "없음/켜짐/꺼짐"을 나눈다. 목록 조회 자체가 실패하면
+            # 상태를 모르는 것이라, 정상 서버를 지우지 않도록 아무것도 하지 않고 멈춘다.
+            if ! CONTAINERS="$(docker ps -a --format '{{.Names}} {{.State}}')"; then
+              echo "컨테이너 목록을 조회하지 못했다. 아무것도 바꾸지 않고 멈춘다."
+              exit 1
+            fi
+            OLD_STATE="$(printf '%s\n' "$CONTAINERS" | awk -v n="$OLD_NAME" '$1 == n { print $2 }')"
+            CUR_STATE="$(printf '%s\n' "$CONTAINERS" | awk '$1 == "maju-back" { print $2 }')"
+            if [ -n "$OLD_STATE" ]; then
+              if [ "$CUR_STATE" != "running" ]; then
                 echo "지난 배포가 중간에 끊겨 서버가 꺼져 있다. 보관해 둔 $OLD_NAME 을 다시 켠다."
                 # 만들다 만 새 컨테이너가 이름을 차지하고 있을 수 있어서 먼저 지운다
                 docker rm -f maju-back >/dev/null 2>&1 || true
@@ -183,21 +191,28 @@ jobs:
             fi
             # 이미지에는 application.properties가 들어가지 않아서, 스프링은 SPRING_DATA_REDIS_* 이름의 환경변수만 읽는다.
             # REDIS_HOST 같은 이름으로 넣으면 아무도 읽지 않고 기본값(localhost)으로 접속하려다 실패한다.
-            if [ "$(sed -n 's/^SPRING_DATA_REDIS_HOST=//p' "$ENV_FILE" | tail -n 1)" != "$REDIS_CONTAINER" ]; then
+            # Windows에서 고친 파일이면 줄 끝에 CR(\r)이 붙는다. Docker는 이걸 떼고 읽으므로 여기서도 줄 끝 CR만 뗀다.
+            env_value() {
+              sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed 's/\r$//'
+            }
+            if [ "$(env_value SPRING_DATA_REDIS_HOST)" != "$REDIS_CONTAINER" ]; then
               echo "$ENV_FILE 의 SPRING_DATA_REDIS_HOST가 $REDIS_CONTAINER 가 아니다. 지금 서버는 그대로 둔다."
               exit 1
             fi
+            # 백엔드가 실제로 쓸 포트로 확인한다. 포트를 적지 않았을 때만 스프링 기본값 6379를 쓴다.
+            REDIS_PORT="$(env_value SPRING_DATA_REDIS_PORT)"
+            REDIS_PORT="${REDIS_PORT:-6379}"
             # backend.env의 비밀번호로 실제 인증까지 되는지 본다. 비밀번호는 변수로만 넘기고 화면이나 명령 인자에 남기지 않는다.
-            REDISCLI_AUTH="$(sed -n 's/^SPRING_DATA_REDIS_PASSWORD=//p' "$ENV_FILE" | tail -n 1)"
+            REDISCLI_AUTH="$(env_value SPRING_DATA_REDIS_PASSWORD)"
             export REDISCLI_AUTH
             if [ -z "$REDISCLI_AUTH" ] \
-              || [ "$(docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli PING 2>/dev/null || true)" != "PONG" ]; then
+              || [ "$(docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT" PING 2>/dev/null || true)" != "PONG" ]; then
               unset REDISCLI_AUTH
-              echo "$ENV_FILE 의 SPRING_DATA_REDIS_PASSWORD로 $REDIS_CONTAINER 에 인증하지 못했다. 지금 서버는 그대로 둔다."
+              echo "$ENV_FILE 의 SPRING_DATA_REDIS_PASSWORD와 포트 $REDIS_PORT 로 $REDIS_CONTAINER 에 인증하지 못했다. 지금 서버는 그대로 둔다."
               exit 1
             fi
             # 로그인 세션 저장에 쓰는 HSETEX는 Redis 8.0부터 있다. 7.x면 배포 후 로그인만 실패하므로 미리 막는다.
-            if [ -z "$(docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli COMMAND INFO HSETEX 2>/dev/null | head -n 1)" ]; then
+            if [ -z "$(docker exec -e REDISCLI_AUTH "$REDIS_CONTAINER" redis-cli -p "$REDIS_PORT" COMMAND INFO HSETEX 2>/dev/null | head -n 1)" ]; then
               unset REDISCLI_AUTH
               echo "$REDIS_CONTAINER 가 HSETEX를 지원하지 않는다(Redis 8.0 이상 필요). 지금 서버는 그대로 둔다."
               exit 1
