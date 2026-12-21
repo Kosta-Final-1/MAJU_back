@@ -1,6 +1,9 @@
 package web.mvc.maju_back.chat.service;
 
 import jakarta.persistence.EntityManager;
+import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -8,8 +11,10 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import web.mvc.maju_back.chat.domain.ChatMessage;
 import web.mvc.maju_back.chat.domain.ChatRoom;
+import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
 import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
+import web.mvc.maju_back.chat.dto.ChatReplyJob;
 import web.mvc.maju_back.chat.exception.ChatRoomInactiveException;
 import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
 import web.mvc.maju_back.chat.exception.IdempotencyConflictException;
@@ -20,13 +25,17 @@ import web.mvc.maju_back.chat.repository.ChatReadPositionRepository;
 import web.mvc.maju_back.chat.repository.ChatSelectedContentRow;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
 import web.mvc.maju_back.persona.domain.Persona;
+import web.mvc.maju_back.persona.domain.PersonaInfo;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
+
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -36,18 +45,26 @@ class ChatMessageServiceSendTest {
 
     private final ChatRoomRepository chatRoomRepository = mock(ChatRoomRepository.class);
     private final ChatMessageRepository chatMessageRepository = mock(ChatMessageRepository.class);
-    private final ChatReplyGenerator chatReplyGenerator = mock(ChatReplyGenerator.class);
+    private final ChatReplyService chatReplyService = mock(ChatReplyService.class);
+    private final TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
     private final ChatReadPositionRepository chatReadPositionRepository = mock(ChatReadPositionRepository.class);
     private final EntityManager entityManager = mock(EntityManager.class);
 
     private final ChatMessageService service = new ChatMessageService(
-            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager,
-            new ChatSelectedContentResolver(chatMessageRepository));
+            chatRoomRepository, chatMessageRepository, chatReplyService, chatReadPositionRepository, entityManager,
+            new ChatSelectedContentResolver(chatMessageRepository), transactionTemplate);
+
+    {
+        // 트랜잭션 템플릿은 받은 작업을 그대로 실행하게 합니다.
+        when(transactionTemplate.execute(any())).thenAnswer(
+                invocation -> invocation.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
+    }
 
     /** 활성 상태의 내 방을 준비합니다. 방 번호는 1입니다. */
     private ChatRoom givenActiveRoom() {
         Persona persona = mock(Persona.class);
         when(persona.getStatus()).thenReturn(PersonaStatus.ACTIVE);
+        when(persona.getPersonaInfo()).thenReturn(mock(PersonaInfo.class));
 
         ChatRoom room = mock(ChatRoom.class);
         when(room.getId()).thenReturn(1L);
@@ -60,26 +77,50 @@ class ChatMessageServiceSendTest {
     }
 
     @Test
-    void sendSavesUserAndPersonaMessagesAndMarksBothSent() {
-        // 준비: 저장하면 번호가 붙은 그대로 돌려주도록 합니다.
+    void sendSavesUserMessageAndFillsReplyOutsideTransaction() {
+        // 준비: 저장하면 번호가 붙은 그대로 돌려주고, 답장 채우기는 성공한 답변을 돌려줍니다.
         givenActiveRoom();
         when(chatMessageRepository.findByChatRoomIdAndSenderTypeAndClientRequestId(eq(1L), eq("USER"), eq(REQUEST_ID)))
                 .thenReturn(Optional.empty());
         when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(chatReplyGenerator.generate(any(ChatRoom.class), eq("안녕"))).thenReturn("반가워요");
+        ChatLastMessageResponse filled = new ChatLastMessageResponse(
+                "2", "1", "PERSONA", "TEXT", "반가워요", null, true, false, null, Instant.now());
+        when(chatReplyService.reply(any(ChatReplyJob.class))).thenReturn(Optional.of(filled));
 
         // 실행
         ChatMessageSendResponse response = service.sendMessage(
                 7L, 1L, new ChatMessageSendRequest(REQUEST_ID, "TEXT", "안녕"));
 
-        // 확인: 사용자 글과 페르소나 글이 모두 성공(sent) 상태로 돌아옴
+        // 확인: 사용자 글은 성공, 답장은 채운 결과. 저장은 사용자 글과 빈 답변 행 두 번입니다.
         assertEquals("USER", response.userMessage().senderType());
         assertEquals("안녕", response.userMessage().content());
         assertEquals(true, response.userMessage().sent());
-        assertEquals("PERSONA", response.assistantMessage().senderType());
-        assertEquals("반가워요", response.assistantMessage().content());
-        assertEquals(true, response.assistantMessage().sent());
+        assertEquals(filled, response.assistantMessage());
         verify(chatMessageRepository, times(2)).save(any(ChatMessage.class));
+
+        ArgumentCaptor<ChatReplyJob> job = ArgumentCaptor.forClass(ChatReplyJob.class);
+        verify(chatReplyService).reply(job.capture());
+        assertEquals(7L, job.getValue().memberId());
+        assertEquals(1L, job.getValue().roomId());
+        assertEquals("안녕", job.getValue().question());
+    }
+
+    @Test
+    void sendReturnsPendingReplyWhenReplyFails() {
+        givenActiveRoom();
+        when(chatMessageRepository.findByChatRoomIdAndSenderTypeAndClientRequestId(eq(1L), eq("USER"), eq(REQUEST_ID)))
+                .thenReturn(Optional.empty());
+        when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(chatReplyService.reply(any(ChatReplyJob.class))).thenReturn(Optional.empty());
+
+        ChatMessageSendResponse response = service.sendMessage(
+                7L, 1L, new ChatMessageSendRequest(REQUEST_ID, "TEXT", "안녕"));
+
+        // 확인: 사용자 글은 저장되어 성공, 답장은 내용 없이 실패 상태(sent=false)
+        assertEquals(true, response.userMessage().sent());
+        assertEquals("PERSONA", response.assistantMessage().senderType());
+        assertNull(response.assistantMessage().content());
+        assertEquals(false, response.assistantMessage().sent());
     }
 
     @ParameterizedTest
@@ -152,7 +193,7 @@ class ChatMessageServiceSendTest {
         assertEquals("안녕", response.userMessage().content());
         assertEquals("반가워요", response.assistantMessage().content());
         verify(chatMessageRepository, never()).save(any(ChatMessage.class));
-        verifyNoInteractions(chatReplyGenerator);
+        verifyNoInteractions(chatReplyService);
     }
 
     @Test

@@ -130,4 +130,9 @@ public class ChatExceptionHandler {
         return toErrorResponse(ChatErrorCode.INVALID_QUERY);
     }
 
+    @ExceptionHandler(ChatReplyFailedException.class)
+    public ResponseEntity<ApiError> handleChatReplyFailed() {
+        return toErrorResponse(ChatErrorCode.CHAT_REPLY_FAILED);
+    }
+
 }

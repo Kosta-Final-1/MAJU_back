@@ -1,6 +1,7 @@
 package web.mvc.maju_back.chat.service;
 
 import jakarta.persistence.EntityManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.Test;
 import web.mvc.maju_back.chat.domain.ChatMessage;
 import web.mvc.maju_back.chat.domain.ChatRoom;
@@ -25,13 +26,14 @@ class ChatMessageServiceDeleteTest {
 
     private final ChatRoomRepository chatRoomRepository = mock(ChatRoomRepository.class);
     private final ChatMessageRepository chatMessageRepository = mock(ChatMessageRepository.class);
-    private final ChatReplyGenerator chatReplyGenerator = mock(ChatReplyGenerator.class);
+    private final ChatReplyService chatReplyService = mock(ChatReplyService.class);
+    private final TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
     private final ChatReadPositionRepository chatReadPositionRepository = mock(ChatReadPositionRepository.class);
     private final EntityManager entityManager = mock(EntityManager.class);
 
     private final ChatMessageService service = new ChatMessageService(
-            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager,
-            new ChatSelectedContentResolver(chatMessageRepository));
+            chatRoomRepository, chatMessageRepository, chatReplyService, chatReadPositionRepository, entityManager,
+            new ChatSelectedContentResolver(chatMessageRepository), transactionTemplate);
 
     private void givenMyRoom() {
         when(chatRoomRepository.findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(1L, 7L))

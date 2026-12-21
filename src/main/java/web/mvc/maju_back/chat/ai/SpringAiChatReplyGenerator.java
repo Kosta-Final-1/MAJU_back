@@ -1,0 +1,84 @@
+package web.mvc.maju_back.chat.ai;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
+import org.springframework.stereotype.Component;
+import web.mvc.maju_back.chat.dto.ChatContextMessage;
+import web.mvc.maju_back.chat.dto.ChatContextRequest;
+import web.mvc.maju_back.chat.dto.ChatContextResponse;
+import web.mvc.maju_back.chat.dto.ChatReplyJob;
+import web.mvc.maju_back.chat.dto.ChatReplyPersona;
+import web.mvc.maju_back.chat.service.ChatContextService;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * M-01 문맥(최근 대화 + 관련 과거 대화)을 만든 뒤 Spring AI로 페르소나 답장을 만듭니다.
+ */
+@Component
+@RequiredArgsConstructor
+public class SpringAiChatReplyGenerator implements ChatReplyGenerator {
+
+    private static final String NO_SETTING = "(설정 없음)";
+    private static final String NO_HISTORY = "(이전 대화 없음)";
+    private static final String NO_RELATED = "(관련된 과거 대화 없음)";
+    private static final String USER_LABEL = "사용자";
+
+    private final ChatContextService chatContextService;
+    private final ChatClient chatClient;
+
+    @Value("classpath:prompts/chat-reply/system.md")
+    private Resource systemPrompt;
+
+    @Value("classpath:prompts/chat-reply/user.md")
+    private Resource userPrompt;
+
+    @Override
+    public String generate(ChatReplyJob job) {
+        ChatContextResponse context = chatContextService.buildContext(job.roomId(), new ChatContextRequest(
+                String.valueOf(job.memberId()), String.valueOf(job.questionMessageId()), job.question(), null));
+        ChatReplyPersona persona = job.persona();
+
+        String reply = chatClient.prompt()
+                .system(systemPrompt)
+                .user(user -> user.text(userPrompt)
+                        .param("persona_name", persona.name())
+                        .param("user_call_name", persona.userCallName())
+                        .param("relationship", persona.relationship())
+                        .param("personality", valueOrDefault(persona.personality(), NO_SETTING))
+                        .param("speech_style", valueOrDefault(persona.speechStyle(), NO_SETTING))
+                        .param("background", valueOrDefault(persona.background(), NO_SETTING))
+                        .param("related_history", valueOrDefault(context.contextText(), NO_RELATED))
+                        .param("recent_history", recentHistory(context.recentMessages(), persona.name()))
+                        .param("question", job.question()))
+                .call()
+                .content();
+
+        if (reply == null || reply.isBlank()) {
+            throw new IllegalStateException("LLM 답장이 비어 있습니다.");
+        }
+        return reply.strip();
+    }
+
+    // 최근 대화를 "이름: 내용" 줄로 이어 붙인다. 오래된 순서다.
+    private String recentHistory(List<ChatContextMessage> messages, String personaName) {
+        if (messages.isEmpty()) {
+            return NO_HISTORY;
+        }
+        return messages.stream()
+                .map(message -> ("USER".equals(message.senderType()) ? USER_LABEL : personaName)
+                        + ": " + message.content())
+                .collect(Collectors.joining("\n"));
+    }
+
+    // 값이 없거나 공백뿐이면 대신 쓸 글자를 돌려준다
+    private String valueOrDefault(String value, String defaultValue) {
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        return value;
+    }
+}

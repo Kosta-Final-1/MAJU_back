@@ -7,6 +7,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import web.mvc.maju_back.chat.domain.ChatMessage;
 import web.mvc.maju_back.chat.domain.ChatReadPosition;
 import web.mvc.maju_back.chat.domain.ChatRoom;
@@ -19,6 +20,8 @@ import web.mvc.maju_back.chat.dto.ChatMessageSendRequest;
 import web.mvc.maju_back.chat.dto.ChatMessageSendResponse;
 import web.mvc.maju_back.chat.dto.ChatReadRequest;
 import web.mvc.maju_back.chat.dto.ChatReadResponse;
+import web.mvc.maju_back.chat.dto.ChatReplyJob;
+import web.mvc.maju_back.chat.dto.ChatReplyPersona;
 import web.mvc.maju_back.chat.exception.ChatMessageNotFoundException;
 import web.mvc.maju_back.chat.exception.ChatRoomInactiveException;
 import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
@@ -49,10 +52,11 @@ import java.util.UUID;
 public class ChatMessageService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
-    private final ChatReplyGenerator chatReplyGenerator;
+    private final ChatReplyService chatReplyService;
     private final ChatReadPositionRepository chatReadPositionRepository;
     private final EntityManager entityManager;
     private final ChatSelectedContentResolver chatSelectedContentResolver;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * A-05 대화 내역 조회
@@ -204,13 +208,35 @@ public class ChatMessageService {
     }
 
     /**
-     * A-06 메시지 전송. 지금은 입력 검사와 사용자 메시지 저장까지만 합니다.
+     * A-06 메시지 전송. 트랜잭션을 세 단계로 나눕니다.
+     * 1) 방을 잠그고 사용자 메시지와 대기 중인 답변 행(status=false)을 저장한 뒤 바로 커밋합니다.
+     * 2) 잠금 밖에서 LLM으로 답장을 만듭니다.
+     * 3) 짧은 트랜잭션으로 답변 행을 채웁니다. 실패하면 답변 행은 실패 상태로 남고 A-08로 다시 처리합니다.
      */
-    @Transactional
     public ChatMessageSendResponse sendMessage(Long memberId, Long roomId, ChatMessageSendRequest request) {
         // 1) 입력 검사
         validateSendRequest(request);
 
+        // 2) 저장 단계(트랜잭션)
+        PreparedSend prepared = transactionTemplate.execute(status -> prepareSend(memberId, roomId, request));
+
+        // 같은 요청 번호로 이미 처리했으면 그 결과를 그대로 돌려줍니다.
+        if (prepared.job() == null) {
+            return prepared.response();
+        }
+
+        // 3) 답장 만들기(잠금 밖)와 채우기. 실패하면 대기 중인 답변 행(sent=false)을 그대로 돌려줍니다.
+        ChatLastMessageResponse reply = chatReplyService.reply(prepared.job())
+                .orElse(prepared.response().assistantMessage());
+        return new ChatMessageSendResponse(prepared.response().userMessage(), reply);
+    }
+
+    // 저장 단계의 결과. job이 null이면 이미 처리한 요청이라 답장을 만들지 않는다.
+    private record PreparedSend(ChatMessageSendResponse response, ChatReplyJob job) {
+    }
+
+    // 방을 잠그고 확인한 뒤 사용자 메시지와 대기 중인 답변 행을 저장한다. transactionTemplate 안에서만 부른다.
+    private PreparedSend prepareSend(Long memberId, Long roomId, ChatMessageSendRequest request) {
         // 2) 내 방인지 확인합니다. 없으면 404
         ChatRoom room = chatRoomRepository
                 .findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
@@ -237,12 +263,13 @@ public class ChatMessageService {
             ChatMessage oldReply = chatMessageRepository
                     .findByChatRoomIdAndSenderTypeAndClientRequestId(roomId, "PERSONA", replyRequestId(old.getClientRequestId()))
                     .orElse(null);
-            return new ChatMessageSendResponse(
+            return new PreparedSend(new ChatMessageSendResponse(
                     ChatLastMessageResponse.from(old),
-                    oldReply == null ? null : chatSelectedContentResolver.toResponses(List.of(oldReply)).getFirst());
+                    oldReply == null ? null : chatSelectedContentResolver.toResponses(List.of(oldReply)).getFirst()),
+                    null);
         }
 
-        // 4) 사용자 메시지를 저장합니다.
+        // 4) 사용자 메시지를 저장하고 성공 도장을 찍습니다.
         ChatMessage userMessage = ChatMessage.builder()
                 .chatRoom(room)
                 .senderType("USER")
@@ -251,27 +278,23 @@ public class ChatMessageService {
                 .clientRequestId(request.clientRequestId())
                 .build();
         ChatMessage saved = chatMessageRepository.save(userMessage);
+        saved.markSent();
 
-        // 5) 페르소나의 답변 글을 만듭니다.
-        String replyText = chatReplyGenerator.generate(room, request.content());
-
-        // 6) 페르소나 답변을 저장합니다. 요청 번호는 서버가 따로 만든 UUID를 씁니다.
+        // 5) 내용이 빈 답변 행을 실패 상태로 먼저 저장합니다. 요청 번호는 서버가 따로 만든 UUID를 씁니다.
         ChatMessage assistantMessage = ChatMessage.builder()
                 .chatRoom(room)
                 .senderType("PERSONA")
                 .messageType("TEXT")
-                .content(replyText)
                 .clientRequestId(replyRequestId(request.clientRequestId()))
                 .build();
         ChatMessage savedReply = chatMessageRepository.save(assistantMessage);
 
-        // 7) 둘 다 성공했으니 성공 도장을 찍습니다.
-        saved.markSent();
-        savedReply.markSent();
-
-        return new ChatMessageSendResponse(
+        // 6) 잠금 밖에서 쓸 값만 담습니다.
+        ChatReplyJob job = new ChatReplyJob(memberId, roomId, saved.getId(), savedReply.getId(),
+                saved.getContent(), ChatReplyPersona.from(room.getPersona().getPersonaInfo()));
+        return new PreparedSend(new ChatMessageSendResponse(
                 ChatLastMessageResponse.from(saved),
-                ChatLastMessageResponse.from(savedReply));
+                ChatLastMessageResponse.from(savedReply)), job);
     }
 
     /**
