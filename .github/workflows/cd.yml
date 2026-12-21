@@ -250,12 +250,26 @@ jobs:
             fi
             unset REDISCLI_AUTH
 
-            # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g, 이미지 폴더 연결을 그대로 쓴다.
+            # 푸시 키는 컨테이너 사용자(10001)가 읽도록 그룹 10001·640으로 둔다. 폴더가 없으면 빈 폴더를 만들어 마운트 오류를 막는다.
+            FIREBASE_DIR="$HOME/maju/firebase"
+            mkdir -p "$FIREBASE_DIR"
+            # backend.env에 키 경로가 있으면 실제 파일이 있는지 미리 본다. 없으면 앱이 시작하다 실패하므로 지금 서버는 그대로 둔다.
+            # 경로가 없으면 푸시만 꺼진 채로 배포한다(FirebaseConfig가 꺼짐).
+            FIREBASE_KEY="$(env_value APP_FIREBASE_CREDENTIALS_PATH)"
+            if [ -n "$FIREBASE_KEY" ] && [ ! -r "$FIREBASE_DIR/$(basename "$FIREBASE_KEY")" ]; then
+              echo "푸시 키 파일이 $FIREBASE_DIR 에 없거나 읽을 수 없다. 지금 서버는 그대로 둔다."
+              hint_if_down
+              exit 1
+            fi
+
+            # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g를 쓰고,
+            # 이미지 폴더와 푸시 키 폴더(읽기 전용)를 연결한다.
             run_backend() {
               docker run -d --name maju-back --restart unless-stopped \
                 --network "$NETWORK" -p 8080:8080 --memory 1g \
                 --env-file "$ENV_FILE" \
                 -v "$HOME/maju/images:/home/maju/.maju/images" \
+                -v "$HOME/maju/firebase:/home/maju/.maju/firebase:ro" \
                 "$1"
             }
 
