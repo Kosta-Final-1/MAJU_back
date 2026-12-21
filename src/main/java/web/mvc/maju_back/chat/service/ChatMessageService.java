@@ -50,6 +50,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class ChatMessageService {
+    // 답장을 만들기 전 빈 답변 행의 내용. TEXT 메시지는 content가 NULL이면 안 된다.
+    private static final String PENDING_REPLY_CONTENT = "";
+
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatReplyService chatReplyService;
@@ -281,10 +284,12 @@ public class ChatMessageService {
         saved.markSent();
 
         // 5) 내용이 빈 답변 행을 실패 상태로 먼저 저장합니다. 요청 번호는 서버가 따로 만든 UUID를 씁니다.
+        // DB 검사 제약(chk_chat_messages_payload)이 TEXT 메시지의 content NULL을 막으므로 빈 글자로 둡니다.
         ChatMessage assistantMessage = ChatMessage.builder()
                 .chatRoom(room)
                 .senderType("PERSONA")
                 .messageType("TEXT")
+                .content(PENDING_REPLY_CONTENT)
                 .clientRequestId(replyRequestId(request.clientRequestId()))
                 .build();
         ChatMessage savedReply = chatMessageRepository.save(assistantMessage);

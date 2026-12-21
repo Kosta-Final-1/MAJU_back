@@ -35,7 +35,6 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -116,10 +115,10 @@ class ChatMessageServiceSendTest {
         ChatMessageSendResponse response = service.sendMessage(
                 7L, 1L, new ChatMessageSendRequest(REQUEST_ID, "TEXT", "안녕"));
 
-        // 확인: 사용자 글은 저장되어 성공, 답장은 내용 없이 실패 상태(sent=false)
+        // 확인: 사용자 글은 저장되어 성공, 답장은 빈 글자로 실패 상태(sent=false). DB 제약 때문에 NULL이 아니어야 합니다.
         assertEquals(true, response.userMessage().sent());
         assertEquals("PERSONA", response.assistantMessage().senderType());
-        assertNull(response.assistantMessage().content());
+        assertEquals("", response.assistantMessage().content());
         assertEquals(false, response.assistantMessage().sent());
     }
 
