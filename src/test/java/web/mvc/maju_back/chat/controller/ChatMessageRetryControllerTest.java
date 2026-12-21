@@ -45,7 +45,7 @@ class ChatMessageRetryControllerTest {
     @Test
     void retryReturnsAssistantMessage() throws Exception {
         ChatLastMessageResponse reply = new ChatLastMessageResponse(
-                "11", "1", "PERSONA", "TEXT", "새 답변", null, true, false, null);
+                "11", "1", "PERSONA", "TEXT", "새 답변", null, true, false, null, null);
         when(chatMessageRetryService.retry(7L, 1L, 11L)).thenReturn(new ChatMessageRetryResponse(reply));
 
         mvc.perform(post("/api/chat-rooms/{roomId}/messages/{messageId}/retry", 1, 11))

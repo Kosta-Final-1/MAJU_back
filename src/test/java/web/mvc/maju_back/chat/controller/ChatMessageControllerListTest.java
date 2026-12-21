@@ -44,7 +44,7 @@ class ChatMessageControllerListTest {
     @Test
     void getMessagesReturnsItemsWithDefaultSize() throws Exception {
         ChatLastMessageResponse item = new ChatLastMessageResponse(
-                "20", "1", "USER", "TEXT", "안녕", null, true, false, null);
+                "20", "1", "USER", "TEXT", "안녕", null, true, false, null, null);
         when(chatMessageService.getMessages(7L, 1L, null, null, 20))
                 .thenReturn(new ChatMessageListResponse(List.of(item), "20", true));
 

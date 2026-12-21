@@ -14,6 +14,7 @@ import web.mvc.maju_back.chat.exception.InvalidMessagePositionException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatReadPositionRepository;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
+import web.mvc.maju_back.chat.repository.ChatSelectedContentRow;
 
 import java.util.List;
 import java.util.Optional;
@@ -33,7 +34,8 @@ class ChatMessageServiceListTest {
     private final EntityManager entityManager = mock(EntityManager.class);
 
     private final ChatMessageService service = new ChatMessageService(
-            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager);
+            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager,
+            new ChatSelectedContentResolver(chatMessageRepository));
 
     /** 테스트용 메시지를 만듭니다. 응답으로 바꿀 때 방 번호가 필요해서 방도 같이 넣습니다. */
     private ChatMessage message(long id) {
@@ -110,5 +112,26 @@ class ChatMessageServiceListTest {
         assertEquals("10", response.items().get(0).messageId());
         assertEquals(false, response.hasMore());
         assertEquals(null, response.nextCursor());
+    }
+
+    @Test
+    void selectedCandidateIsReflectedWithOneBatchQuery() {
+        givenMyRoom();
+        ChatMessage reply = message(30L);
+        reply.changeFeedbackApplied(true);
+        ChatSelectedContentRow row = mock(ChatSelectedContentRow.class);
+        when(row.getMessageId()).thenReturn(30L);
+        when(row.getCandidateId()).thenReturn(501L);
+        when(row.getContent()).thenReturn("고친 답");
+        when(chatMessageRepository.findByChatRoomIdOrderByIdDesc(eq(1L), any(Pageable.class)))
+                .thenReturn(List.of(reply, message(20L)));
+        when(chatMessageRepository.findSelectedContents(List.of(30L))).thenReturn(List.of(row));
+
+        ChatMessageListResponse response = service.getMessages(7L, 1L, null, null, 20);
+
+        assertEquals("메시지 20", response.items().get(0).content());
+        assertEquals("고친 답", response.items().get(1).content());
+        assertEquals("501", response.items().get(1).selectedCandidateId());
+        verify(chatMessageRepository, times(1)).findSelectedContents(any());
     }
 }

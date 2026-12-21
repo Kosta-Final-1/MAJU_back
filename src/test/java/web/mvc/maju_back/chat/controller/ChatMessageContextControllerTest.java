@@ -46,7 +46,7 @@ class ChatMessageContextControllerTest {
     @Test
     void getContextReturnsItemsWithDefaultBeforeAndAfter() throws Exception {
         ChatLastMessageResponse item = new ChatLastMessageResponse(
-                "50", "1", "USER", "TEXT", "안녕", null, true, false, null);
+                "50", "1", "USER", "TEXT", "안녕", null, true, false, null, null);
         when(chatMessageContextService.getMessageContext(7L, 1L, 50L, 10, 10))
                 .thenReturn(new ChatMessageContextResponse("50", List.of(item), true, false));
 

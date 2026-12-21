@@ -84,6 +84,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     @Query(value = """
             select distinct on (sf.message_id)
                    sf.message_id as messageId,
+                   sf.feedback_message_id as candidateId,
                    sfm.content as content
             from select_feedback sf
             join sample_feedback_message sfm on sfm.id = sf.feedback_message_id

@@ -45,7 +45,7 @@ class ChatMessageControllerDetailTest {
     @Test
     void getMessageReturnsDetail() throws Exception {
         ChatMessageDetailResponse detail = new ChatMessageDetailResponse(
-                "10", "1", "PERSONA", "TEXT", "안녕", null, true, false, null, List.of());
+                "10", "1", "PERSONA", "TEXT", "안녕", null, true, false, null, null, List.of());
         when(chatMessageService.getMessage(7L, 1L, 10L)).thenReturn(detail);
 
         mvc.perform(get("/api/chat-rooms/{roomId}/messages/{messageId}", 1, 10))

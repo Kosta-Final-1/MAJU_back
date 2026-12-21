@@ -20,6 +20,7 @@ import java.util.List;
 public class ChatMessageContextService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final ChatSelectedContentResolver chatSelectedContentResolver;
 
     /**
      * A-12 검색 위치 주변 대화 조회. 기준 메시지 앞·뒤로 before·after개씩 보냅니다.
@@ -47,14 +48,13 @@ public class ChatMessageContextService {
         List<ChatMessage> afterPage = hasAfter ? afterRows.subList(0, afterSize) : afterRows;
 
 // 6) 앞쪽은 큰 번호부터 왔으니 뒤집어서, 오래된 순으로 "앞쪽 + 기준 + 뒤쪽"을 합칩니다.
-        List<ChatLastMessageResponse> items = new ArrayList<>();
+        List<ChatMessage> ordered = new ArrayList<>();
         for (int i = beforePage.size() - 1; i >= 0; i--) {
-            items.add(ChatLastMessageResponse.from(beforePage.get(i)));
+            ordered.add(beforePage.get(i));
         }
-        items.add(ChatLastMessageResponse.from(anchor));
-        for (ChatMessage message : afterPage) {
-            items.add(ChatLastMessageResponse.from(message));
-        }
+        ordered.add(anchor);
+        ordered.addAll(afterPage);
+        List<ChatLastMessageResponse> items = chatSelectedContentResolver.toResponses(ordered);
 
         return new ChatMessageContextResponse(String.valueOf(messageId), items, hasBefore, hasAfter);
     }

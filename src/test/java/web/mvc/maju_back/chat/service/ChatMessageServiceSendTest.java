@@ -38,7 +38,8 @@ class ChatMessageServiceSendTest {
     private final EntityManager entityManager = mock(EntityManager.class);
 
     private final ChatMessageService service = new ChatMessageService(
-            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager);
+            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager,
+            new ChatSelectedContentResolver(chatMessageRepository));
 
     /** 활성 상태의 내 방을 준비합니다. 방 번호는 1입니다. */
     private ChatRoom givenActiveRoom() {

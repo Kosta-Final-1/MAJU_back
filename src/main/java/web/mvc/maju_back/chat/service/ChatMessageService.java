@@ -34,6 +34,7 @@ import web.mvc.maju_back.chat.exception.UnsupportedMessageTypeException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatReadPositionRepository;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
+import web.mvc.maju_back.chat.repository.ChatSelectedContentRow;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
 
 import java.nio.charset.StandardCharsets;
@@ -51,6 +52,7 @@ public class ChatMessageService {
     private final ChatReplyGenerator chatReplyGenerator;
     private final ChatReadPositionRepository chatReadPositionRepository;
     private final EntityManager entityManager;
+    private final ChatSelectedContentResolver chatSelectedContentResolver;
 
     /**
      * A-05 대화 내역 조회
@@ -110,7 +112,7 @@ public class ChatMessageService {
         String nextCursor = hasMore ? String.valueOf(page.get(page.size() - 1).getId()) : null;
 
         // 9) 화면에는 오래된 것부터 보여 주므로 순서를 뒤집어 상자에 담습니다.
-        List<ChatLastMessageResponse> items = new ArrayList<>(page.stream().map(ChatLastMessageResponse::from).toList());
+        List<ChatLastMessageResponse> items = new ArrayList<>(chatSelectedContentResolver.toResponses(page));
         Collections.reverse(items);
 
         return new ChatMessageListResponse(items, nextCursor, hasMore);
@@ -297,7 +299,9 @@ public class ChatMessageService {
             throw new NotAiMessageException("페르소나 답변 메시지가 아닙니다.");
         }
 
-        return ChatMessageDetailResponse.from(message, List.of());
+        ChatSelectedContentRow selected = chatSelectedContentResolver
+                .findSelected(List.of(message)).get(message.getId());
+        return ChatMessageDetailResponse.from(message, selected, List.of());
     }
 
     /**
