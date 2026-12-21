@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import web.mvc.maju_back.chat.domain.ChatMessage;
+import web.mvc.maju_back.chat.domain.ChatMessageText;
 import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageRetryResponse;
@@ -74,6 +75,6 @@ public class ChatMessageRetryService {
 
         // 8) 잠금 밖에서 쓸 값만 담습니다.
         return new ChatReplyJob(memberId, roomId, question.getId(), message.getId(),
-                question.getContent(), ChatReplyPersona.from(room.getPersona().getPersonaInfo()));
+                ChatMessageText.forQuestion(question), ChatReplyPersona.from(room.getPersona().getPersonaInfo()));
     }
 }

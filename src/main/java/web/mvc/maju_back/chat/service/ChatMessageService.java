@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import web.mvc.maju_back.chat.domain.ChatMessage;
+import web.mvc.maju_back.chat.domain.ChatMessageText;
 import web.mvc.maju_back.chat.domain.ChatReadPosition;
 import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
@@ -38,18 +39,26 @@ import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatReadPositionRepository;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
 import web.mvc.maju_back.chat.repository.ChatSelectedContentRow;
+import web.mvc.maju_back.image.domain.Image;
+import web.mvc.maju_back.image.exception.ImageNotFoundException;
+import web.mvc.maju_back.image.repository.ImageRepository;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class ChatMessageService {
+
+    // IMAGE 메시지의 사진 번호. 채팅 API는 ID를 숫자 문자열로 받는다.
+    private static final Pattern IMAGE_ID_PATTERN = Pattern.compile("[1-9][0-9]{0,17}");
     // 답장을 만들기 전 빈 답변 행의 내용. TEXT 메시지는 content가 NULL이면 안 된다.
     private static final String PENDING_REPLY_CONTENT = "";
 
@@ -60,6 +69,7 @@ public class ChatMessageService {
     private final EntityManager entityManager;
     private final ChatSelectedContentResolver chatSelectedContentResolver;
     private final TransactionTemplate transactionTemplate;
+    private final ImageRepository imageRepository;
 
     /**
      * A-05 대화 내역 조회
@@ -192,19 +202,28 @@ public class ChatMessageService {
             throw new InvalidMessageRequestException("clientRequestId는 UUID 형식이어야 합니다.");
         }
 
-        // 2) messageType은 TEXT만 허용합니다.
+        // 2) messageType은 TEXT와 IMAGE(추억 앨범 사진)만 허용합니다.
         if (request.messageType() == null) {
             throw new InvalidMessageRequestException("messageType이 필요합니다.");
         }
-        if (!"TEXT".equals(request.messageType())) {
-            throw new UnsupportedMessageTypeException("TEXT만 보낼 수 있습니다.");
+        boolean image = "IMAGE".equals(request.messageType());
+        if (!image && !"TEXT".equals(request.messageType())) {
+            throw new UnsupportedMessageTypeException("TEXT나 IMAGE만 보낼 수 있습니다.");
         }
 
-        // 3) content는 공백만 있으면 안 되고 4000자를 넘으면 안 됩니다.
-        if (request.content() == null || request.content().isBlank()) {
+        // 3) IMAGE는 숫자 문자열 imageId가 필요합니다. TEXT에는 imageId를 보내지 않습니다.
+        if (image && (request.imageId() == null || !IMAGE_ID_PATTERN.matcher(request.imageId()).matches())) {
+            throw new InvalidMessageRequestException("IMAGE 메시지에는 imageId가 필요합니다.");
+        }
+        if (!image && request.imageId() != null) {
+            throw new InvalidMessageRequestException("TEXT 메시지에는 imageId를 보낼 수 없습니다.");
+        }
+
+        // 4) content는 4000자를 넘으면 안 됩니다. TEXT는 공백만 있으면 안 되고, IMAGE는 비워도 됩니다.
+        if (!image && (request.content() == null || request.content().isBlank())) {
             throw new InvalidMessageRequestException("content가 필요합니다.");
         }
-        if (request.content().length() > 4000) {
+        if (request.content() != null && request.content().length() > 4000) {
             throw new InvalidMessageRequestException("content는 4000자 이하여야 합니다.");
         }
 
@@ -258,8 +277,8 @@ public class ChatMessageService {
                 .findByChatRoomIdAndSenderTypeAndClientRequestId(roomId, "USER", request.clientRequestId());
         if (existing.isPresent()) {
             ChatMessage old = existing.get();
-            // 내용이 다르면 번호표를 잘못 쓴 것이므로 409
-            if (!request.content().equals(old.getContent())) {
+            // 종류·내용·사진이 다르면 번호표를 잘못 쓴 것이므로 409
+            if (!sameRequest(request, old)) {
                 throw new IdempotencyConflictException("같은 요청 번호로 다른 내용이 전송되었습니다.");
             }
             // 같은 내용이면 이미 처리한 결과를 그대로 돌려줍니다.
@@ -272,12 +291,21 @@ public class ChatMessageService {
                     null);
         }
 
-        // 4) 사용자 메시지를 저장하고 성공 도장을 찍습니다.
+        // 3-3) IMAGE는 이 방 페르소나의 추억 앨범에 있는 사진만 보낼 수 있습니다. 없으면 404(IMAGE_NOT_FOUND)
+        Image albumPhoto = null;
+        if ("IMAGE".equals(request.messageType())) {
+            albumPhoto = imageRepository
+                    .findByIdAndPersonaIdAndDeletedAtIsNull(Long.valueOf(request.imageId()), room.getPersona().getId())
+                    .orElseThrow(ImageNotFoundException::new);
+        }
+
+        // 4) 사용자 메시지를 저장하고 성공 도장을 찍습니다. IMAGE의 빈 content는 null로 저장합니다.
         ChatMessage userMessage = ChatMessage.builder()
                 .chatRoom(room)
                 .senderType("USER")
                 .messageType(request.messageType())
-                .content(request.content())
+                .image(albumPhoto)
+                .content(blankToNull(request.content()))
                 .clientRequestId(request.clientRequestId())
                 .build();
         ChatMessage saved = chatMessageRepository.save(userMessage);
@@ -296,10 +324,24 @@ public class ChatMessageService {
 
         // 6) 잠금 밖에서 쓸 값만 담습니다.
         ChatReplyJob job = new ChatReplyJob(memberId, roomId, saved.getId(), savedReply.getId(),
-                saved.getContent(), ChatReplyPersona.from(room.getPersona().getPersonaInfo()));
+                ChatMessageText.forQuestion(saved), ChatReplyPersona.from(room.getPersona().getPersonaInfo()));
         return new PreparedSend(new ChatMessageSendResponse(
                 ChatLastMessageResponse.from(saved),
                 ChatLastMessageResponse.from(savedReply)), job);
+    }
+
+    // 같은 요청 번호로 다시 온 요청이 처음 요청과 같은지 봅니다(종류, 내용, 사진 번호).
+    private boolean sameRequest(ChatMessageSendRequest request, ChatMessage old) {
+        Long oldImageId = old.getImage() == null ? null : old.getImage().getId();
+        Long newImageId = request.imageId() == null ? null : Long.valueOf(request.imageId());
+        return request.messageType().equals(old.getMessageType())
+                && Objects.equals(blankToNull(request.content()), old.getContent())
+                && Objects.equals(newImageId, oldImageId);
+    }
+
+    // 사진 메시지의 함께 보낸 말이 비었으면 null로 둡니다. TEXT는 검사에서 이미 빈 값을 막았습니다.
+    private static String blankToNull(String content) {
+        return content == null || content.isBlank() ? null : content;
     }
 
     /**

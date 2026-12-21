@@ -1,6 +1,7 @@
 package web.mvc.maju_back.chat.dto;
 
 import web.mvc.maju_back.chat.domain.ChatMessage;
+import web.mvc.maju_back.chat.domain.ChatMessageText;
 
 /**
  * M-01 응답의 최근 대화 메시지 한 개입니다.
@@ -12,12 +13,12 @@ public record ChatContextMessage(
         String senderType,
         String content
 ) {
-    /** 원본 메시지를 그대로 응답 형식으로 바꿉니다. ID는 JSON 문자열 규칙에 맞춰 문자열로 바꿉니다. */
+    /** 원본 메시지를 응답 형식으로 바꿉니다. 사진 메시지는 사진 이야기를 글로 풀어 씁니다. ID는 JSON 문자열 규칙에 맞춰 문자열로 바꿉니다. */
     public static ChatContextMessage from(ChatMessage message) {
         return new ChatContextMessage(
                 String.valueOf(message.getId()),
                 message.getSenderType(),
-                message.getContent()
+                ChatMessageText.forHistory(message)
         );
     }
 }
