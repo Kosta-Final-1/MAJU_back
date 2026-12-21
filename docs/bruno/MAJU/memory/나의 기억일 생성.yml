@@ -1,0 +1,28 @@
+info:
+  name: 나의 기억일 생성
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/memories/me"
+  headers:
+    - name: Authorization
+      value: Bearer {{accessToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "title": "내 생일",
+        "year": 2026, "month": 3, "day": 1,
+        "categories": ["기념", "축하"],
+        "content": "생일 파티"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

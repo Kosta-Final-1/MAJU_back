@@ -1,0 +1,27 @@
+info:
+  name: signup-test-member
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/auth/signup"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{birthdayTestEmail}}",
+        "password": "majuTest1234",
+        "nickname": "생일테스트"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("birthdayTestEmail", "birthday-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "@example.com");
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"

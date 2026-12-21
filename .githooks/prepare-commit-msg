@@ -1,0 +1,38 @@
+#!/bin/sh
+COMMIT_MSG_FILE=$1
+COMMIT_SOURCE=$2
+
+# 머지·스쿼시 커밋처럼 Git이 자동으로 만든 메시지는 건드리지 않음
+if [ "$COMMIT_SOURCE" = "merge" ] || [ "$COMMIT_SOURCE" = "squash" ]; then
+  exit 0
+fi
+
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+
+# 브랜치 이름에서 지라 키 추출 (예: MAJU-12)
+KEY=$(echo "$BRANCH" | grep -oE '[A-Z][A-Z0-9]+-[0-9]+' | head -n 1)
+[ -z "$KEY" ] && exit 0
+
+# 메시지에 이미 키가 있으면 중복으로 붙이지 않음
+grep -q "$KEY" "$COMMIT_MSG_FILE" && exit 0
+
+# 메시지를 이미 "fix: ..."처럼 타입을 붙여 썼다면 → 타입 뒤에 키만 끼워넣기
+if head -n 1 "$COMMIT_MSG_FILE" | grep -qE '^[a-z]+: '; then
+  sed -i.bak -E "1s/^([a-z]+: )/\1$KEY /" "$COMMIT_MSG_FILE"
+  rm -f "$COMMIT_MSG_FILE.bak"
+  exit 0
+fi
+
+# 브랜치 이름의 첫 번째 "/" 앞부분을 타입으로 사용 (feat/MAJU-12-... → feat)
+case "$BRANCH" in
+  */*) TYPE=${BRANCH%%/*} ;;
+  *)   TYPE="" ;;
+esac
+
+if [ -n "$TYPE" ]; then
+  PREFIX="$TYPE: $KEY "
+else
+  PREFIX="$KEY "
+fi
+
+sed -i.bak "1s/^/$PREFIX/" "$COMMIT_MSG_FILE" && rm -f "$COMMIT_MSG_FILE.bak"

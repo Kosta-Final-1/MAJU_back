@@ -1,0 +1,28 @@
+info:
+  name: 페르소나의 기억일 생성
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/memories/personas/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{accessToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "title": "할머니의 김치",
+        "yearApprox": "LONG_AGO",
+        "month": 11,
+        "categories": ["감사"]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

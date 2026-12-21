@@ -12,6 +12,11 @@ build/
 .springBeans
 .sts4-cache
 
+### Python ###
+__pycache__/
+.venv/
+.pytest_cache/
+
 ### IntelliJ IDEA ###
 .idea
 *.iws
@@ -38,3 +43,9 @@ build/
 # Logs
 *.log
 /logs/
+
+
+# 맥에서만 생기는 파일 제외
+.DS_Store
+.mcp.json
+CLAUDE.md
