@@ -30,6 +30,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
     implementation "com.querydsl:querydsl-jpa:${querydslVersion}:jakarta"
     implementation 'org.modelmapper:modelmapper:3.1.1'
+    implementation 'com.google.firebase:firebase-admin:9.9.0'
 
     //ai 관련 설정
     implementation platform('org.springframework.ai:spring-ai-bom:2.1.0') // Boot 4.2용
