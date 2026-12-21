@@ -19,14 +19,14 @@ public interface ChatEmbbedRepository extends JpaRepository<ChatEmbbed, Integer>
     List<ChatEmbbed> findByChatRoomIdOrderByStartMessageIdAsc(Long chatRoomId);
 
     /**
-     * M-02: 어떤 묶음 범위에도 들어 있지 않은 정상 전송 TEXT 메시지 중 가장 앞 번호를 찾습니다.
+     * M-02: 어떤 묶음 범위에도 들어 있지 않은 정상 전송 TEXT·IMAGE 메시지 중 가장 앞 번호를 찾습니다.
      * 중간 묶음이 지워져 생긴 빈 구간이 있으면 그 구간의 시작이, 없으면 마지막 묶음 뒤 첫 메시지가 나옵니다.
      */
     @Query("""
               select min(m.id) from ChatMessage m
               where m.chatRoom.id = :roomId
                 and m.status = true
-                and m.messageType = 'TEXT'
+                and m.messageType in ('TEXT', 'IMAGE')
                 and m.senderType in :senderTypes
                 and not exists (
                       select 1 from ChatEmbbed e
@@ -89,7 +89,7 @@ public interface ChatEmbbedRepository extends JpaRepository<ChatEmbbed, Integer>
             @Param("limit") int limit);
 
     /**
-     * 처리할 묶음이 있는 활성 방 번호를 찾습니다. 묶음에 안 들어간 정상 전송 TEXT 메시지가 minCount개 이상이거나,
+     * 처리할 묶음이 있는 활성 방 번호를 찾습니다. 묶음에 안 들어간 정상 전송 TEXT·IMAGE 메시지가 minCount개 이상이거나,
      * 중간 묶음이 지워져 마지막 묶음보다 앞에 빈 구간이 있는 방입니다. 방 번호 순서로, pageable 개수만큼 돌려줍니다.
      */
     @Query("""
@@ -97,7 +97,7 @@ public interface ChatEmbbedRepository extends JpaRepository<ChatEmbbed, Integer>
               where m.chatRoom.status = 'ACTIVE'
                 and m.chatRoom.deletedAt is null
                 and m.status = true
-                and m.messageType = 'TEXT'
+                and m.messageType in ('TEXT', 'IMAGE')
                 and m.senderType in :senderTypes
                 and not exists (
                       select 1 from ChatEmbbed e

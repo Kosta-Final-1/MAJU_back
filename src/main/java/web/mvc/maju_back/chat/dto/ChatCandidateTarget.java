@@ -1,6 +1,7 @@
 package web.mvc.maju_back.chat.dto;
 
 import web.mvc.maju_back.chat.domain.ChatMessage;
+import web.mvc.maju_back.chat.domain.ChatMessageText;
 import web.mvc.maju_back.persona.domain.PersonaInfo;
 
 /**
@@ -21,7 +22,7 @@ public record ChatCandidateTarget(
     public static ChatCandidateTarget of(ChatMessage question, String currentReply, PersonaInfo persona) {
         return new ChatCandidateTarget(
                 question.getId(),
-                question.getContent(),
+                ChatMessageText.forQuestion(question),
                 currentReply,
                 persona.getName(),
                 persona.getUserCallName(),

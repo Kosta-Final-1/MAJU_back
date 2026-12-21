@@ -36,6 +36,10 @@ public class Image extends BaseTimeEntity {
 
     private String caption;
 
+    // 추억 앨범 사진이면 그 페르소나 번호다. 프로필·배경 사진은 null이다.
+    @Column(name = "persona_id")
+    private Long personaId;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
@@ -44,6 +48,22 @@ public class Image extends BaseTimeEntity {
 
     public Image(String storagePath, int fileSize) {
         replaceFile(storagePath, fileSize);
+    }
+
+    /** 내 사진을 페르소나의 추억 앨범에 넣고 사진 이야기를 적습니다. */
+    public void addToAlbum(Long personaId, String caption) {
+        this.personaId = personaId;
+        this.caption = caption;
+    }
+
+    /** 앨범 사진의 이야기를 바꿉니다. 빈 값이면 이야기를 지웁니다. */
+    public void changeCaption(String caption) {
+        this.caption = caption;
+    }
+
+    /** 앨범에서 지운 사진은 행을 남기고 지운 시각만 적습니다. 이후 조회·연결에서 제외됩니다. */
+    public void softDelete(Instant deletedAt) {
+        this.deletedAt = deletedAt;
     }
 
     public void replaceFile(String storagePath, int fileSize) {

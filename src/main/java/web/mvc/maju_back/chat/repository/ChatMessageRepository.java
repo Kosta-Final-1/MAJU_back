@@ -23,14 +23,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     Optional<ChatMessage> findFirstByChatRoomIdAndStatusTrueOrderByIdDesc(Long chatRoomId);
 
     /**
-     * 질문 이전의 정상 전송된 TEXT 메시지를 최신순으로 조회합니다. 개수는 pageable로 제한합니다.
+     * 질문 이전의 정상 전송된 TEXT·IMAGE(추억 앨범 사진) 메시지를 최신순으로 조회합니다. 개수는 pageable로 제한합니다.
      */
     @Query("""
             select m from ChatMessage m
+            left join fetch m.image
             where m.chatRoom.id = :roomId
               and m.id < :beforeMessageId
               and m.status = true
-              and m.messageType = 'TEXT'
+              and m.messageType in ('TEXT', 'IMAGE')
               and m.senderType in :senderTypes
             order by m.id desc
             """)
@@ -41,15 +42,16 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             Pageable pageable);
 
     /**
-     * M-02: 기준 번호 다음부터 정상 전송된 TEXT 메시지를 오래된 순서로 조회합니다. 개수는 pageable로 제한합니다.
+     * M-02: 기준 번호 다음부터 정상 전송된 TEXT·IMAGE 메시지를 오래된 순서로 조회합니다. 개수는 pageable로 제한합니다.
      * 아직 대화 묶음 벡터로 저장되지 않은 메시지를 읽을 때 씁니다.
      */
     @Query("""
             select m from ChatMessage m
+            left join fetch m.image
             where m.chatRoom.id = :roomId
               and m.id > :afterMessageId
               and m.status = true
-              and m.messageType = 'TEXT'
+              and m.messageType in ('TEXT', 'IMAGE')
               and m.senderType in :senderTypes
             order by m.id asc
             """)
@@ -60,14 +62,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             Pageable pageable);
 
     /**
-     * M-01: 검색된 묶음 범위(start~end)의 정상 전송된 TEXT 메시지를 오래된 순서로 조회합니다.
+     * M-01: 검색된 묶음 범위(start~end)의 정상 전송된 TEXT·IMAGE 메시지를 오래된 순서로 조회합니다.
      */
     @Query("""
             select m from ChatMessage m
+            left join fetch m.image
             where m.chatRoom.id = :roomId
               and m.id between :startMessageId and :endMessageId
               and m.status = true
-              and m.messageType = 'TEXT'
+              and m.messageType in ('TEXT', 'IMAGE')
               and m.senderType in :senderTypes
             order by m.id asc
             """)

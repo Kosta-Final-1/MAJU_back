@@ -1,5 +1,6 @@
 package web.mvc.maju_back.chat.service;
 
+import web.mvc.maju_back.image.repository.ImageRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class ChatMessageServiceDetailTest {
 
     private final ChatMessageService service = new ChatMessageService(
             chatRoomRepository, chatMessageRepository, chatReplyService, chatReadPositionRepository, entityManager,
-            new ChatSelectedContentResolver(chatMessageRepository), transactionTemplate);
+            new ChatSelectedContentResolver(chatMessageRepository), transactionTemplate, mock(ImageRepository.class));
 
     /** 테스트용 메시지를 만듭니다. 보낸 사람(senderType)을 바꿔 가며 쓰려고 매개변수로 받습니다. */
     private ChatMessage message(long id, String senderType) {
