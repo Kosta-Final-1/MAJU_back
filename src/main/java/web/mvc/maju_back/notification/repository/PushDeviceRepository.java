@@ -1,12 +1,14 @@
 package web.mvc.maju_back.notification.repository;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import web.mvc.maju_back.notification.domain.PushDevice;
-
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import web.mvc.maju_back.notification.domain.PushDevice;
+
 public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
+
     Optional<PushDevice> findByToken(String token);
 
     List<PushDevice> findAllByMemberId(Long memberId);

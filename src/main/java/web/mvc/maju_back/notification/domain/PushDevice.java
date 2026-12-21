@@ -1,5 +1,7 @@
 package web.mvc.maju_back.notification.domain;
 
+import java.time.Instant;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -10,16 +12,17 @@ import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import web.mvc.maju_back.common.domain.BaseTimeEntity;
 
-import java.time.Instant;
-
-/** 푸시 알림을 받을 기기(브라우저) 하나, FCM 토큰 하나가 한 행 */
+/** 푸시 알림을 받을 기기(브라우저) 하나다. FCM 토큰 하나가 한 행이다. */
 @Entity
 @Table(
         name = "push_devices",
         schema = "public",
-        uniqueConstraints = @UniqueConstraint(name = "uq_push_devices_token", columnNames = "token"))
+        uniqueConstraints = @UniqueConstraint(name = PushDevice.TOKEN_UNIQUE_CONSTRAINT, columnNames = "token"))
 @Getter
 public class PushDevice extends BaseTimeEntity {
+
+    // 동시 등록 충돌을 서비스에서 이 이름으로 구분한다. SQL의 제약 이름과 같아야 한다.
+    public static final String TOKEN_UNIQUE_CONSTRAINT = "uq_push_devices_token";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -49,5 +52,4 @@ public class PushDevice extends BaseTimeEntity {
         // 값이 그대로면 JPA가 수정 시각을 바꾸지 않아서 직접 넣는다.
         markUpdated(now);
     }
-
 }
