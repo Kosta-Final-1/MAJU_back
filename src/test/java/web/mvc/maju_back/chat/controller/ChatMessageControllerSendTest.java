@@ -54,9 +54,9 @@ class ChatMessageControllerSendTest {
     @Test
     void sendReturns201WithBothMessages() throws Exception {
         ChatLastMessageResponse user = new ChatLastMessageResponse(
-                "1", "1", "USER", "TEXT", "안녕", null, true, false, null);
+                "1", "1", "USER", "TEXT", "안녕", null, true, false, null, null);
         ChatLastMessageResponse persona = new ChatLastMessageResponse(
-                "2", "1", "PERSONA", "TEXT", "반가워요", null, true, false, null);
+                "2", "1", "PERSONA", "TEXT", "반가워요", null, true, false, null, null);
         when(chatMessageService.sendMessage(7L, 1L, request()))
                 .thenReturn(new ChatMessageSendResponse(user, persona));
 

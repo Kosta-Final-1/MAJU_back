@@ -32,7 +32,8 @@ class ChatMessageServiceReadTest {
     private final EntityManager entityManager = mock(EntityManager.class);
 
     private final ChatMessageService service = new ChatMessageService(
-            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager);
+            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager,
+            new ChatSelectedContentResolver(chatMessageRepository));
 
     /** 테스트용 메시지를 만듭니다. id와 status는 DB가 정하는 값이라 직접 넣습니다. */
     private ChatMessage message(long id, boolean sent) {

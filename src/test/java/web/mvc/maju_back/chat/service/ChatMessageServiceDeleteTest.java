@@ -30,7 +30,8 @@ class ChatMessageServiceDeleteTest {
     private final EntityManager entityManager = mock(EntityManager.class);
 
     private final ChatMessageService service = new ChatMessageService(
-            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager);
+            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager,
+            new ChatSelectedContentResolver(chatMessageRepository));
 
     private void givenMyRoom() {
         when(chatRoomRepository.findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(1L, 7L))

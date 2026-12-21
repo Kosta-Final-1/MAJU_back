@@ -4,12 +4,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
 import web.mvc.maju_back.chat.domain.ChatReadPosition;
+import web.mvc.maju_back.chat.domain.ChatMessage;
 import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatRoomListResponse;
 import web.mvc.maju_back.chat.exception.InvalidCursorException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatReadPositionRepository;
+import web.mvc.maju_back.chat.repository.ChatSelectedContentRow;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
@@ -22,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ChatRoomServiceListTest {
@@ -32,7 +37,8 @@ class ChatRoomServiceListTest {
     private final ChatReadPositionRepository chatReadPositionRepository = mock(ChatReadPositionRepository.class);
 
     private final ChatRoomService service = new ChatRoomService(
-            chatRoomRepository, personaRepository, chatMessageRepository, chatReadPositionRepository);
+            chatRoomRepository, personaRepository, chatMessageRepository, chatReadPositionRepository,
+            new ChatSelectedContentResolver(chatMessageRepository));
 
     /** 테스트용 방을 만듭니다. 번호와 수정 시각을 받습니다. */
     private ChatRoom room(long id, Instant updatedAt) {
@@ -142,4 +148,40 @@ class ChatRoomServiceListTest {
         assertEquals("1", response.items().get(0).chatRoomId());
     }
 
+    @Test
+    void selectedCandidateIsReflectedInLastMessagesWithOneBatchQuery() {
+        ChatRoom first = room(1L, Instant.parse("2026-12-18T00:00:00Z"));
+        ChatRoom second = room(2L, Instant.parse("2026-12-17T00:00:00Z"));
+        when(chatRoomRepository
+                .findByPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+                        eq(7L), any(Pageable.class))).thenReturn(List.of(first, second));
+        when(chatMessageRepository.findFirstByChatRoomIdAndStatusTrueOrderByIdDesc(1L))
+                .thenReturn(Optional.of(lastReply(1L, 10L, "원본", true)));
+        when(chatMessageRepository.findFirstByChatRoomIdAndStatusTrueOrderByIdDesc(2L))
+                .thenReturn(Optional.of(lastReply(2L, 20L, "원본2", true)));
+        ChatSelectedContentRow row = mock(ChatSelectedContentRow.class);
+        when(row.getMessageId()).thenReturn(10L);
+        when(row.getCandidateId()).thenReturn(501L);
+        when(row.getContent()).thenReturn("고친 답");
+        when(chatMessageRepository.findSelectedContents(any())).thenReturn(List.of(row));
+
+        ChatRoomListResponse response = service.getRooms(7L, null, 20);
+
+        assertEquals("고친 답", response.items().get(0).lastMessage().content());
+        assertEquals("501", response.items().get(0).lastMessage().selectedCandidateId());
+        assertEquals("원본2", response.items().get(1).lastMessage().content());
+        assertNull(response.items().get(1).lastMessage().selectedCandidateId());
+        verify(chatMessageRepository, times(1)).findSelectedContents(any());
+    }
+
+    // 선택 여부(current)를 정할 수 있는 마지막 답변을 만듭니다.
+    private ChatMessage lastReply(long roomId, long id, String content, boolean current) {
+        ChatRoom chatRoom = ChatRoom.builder().build();
+        ReflectionTestUtils.setField(chatRoom, "id", roomId);
+        ChatMessage message = ChatMessage.builder().chatRoom(chatRoom).senderType("PERSONA").messageType("TEXT")
+                .content(content).clientRequestId("req-" + id).build();
+        ReflectionTestUtils.setField(message, "id", id);
+        message.changeFeedbackApplied(current);
+        return message;
+    }
 }

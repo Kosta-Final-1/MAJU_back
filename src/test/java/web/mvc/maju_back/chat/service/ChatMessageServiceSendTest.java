@@ -2,6 +2,7 @@ package web.mvc.maju_back.chat.service;
 
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -16,9 +17,11 @@ import web.mvc.maju_back.chat.exception.InvalidMessageRequestException;
 import web.mvc.maju_back.chat.exception.UnsupportedMessageTypeException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatReadPositionRepository;
+import web.mvc.maju_back.chat.repository.ChatSelectedContentRow;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -38,7 +41,8 @@ class ChatMessageServiceSendTest {
     private final EntityManager entityManager = mock(EntityManager.class);
 
     private final ChatMessageService service = new ChatMessageService(
-            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager);
+            chatRoomRepository, chatMessageRepository, chatReplyGenerator, chatReadPositionRepository, entityManager,
+            new ChatSelectedContentResolver(chatMessageRepository));
 
     /** 활성 상태의 내 방을 준비합니다. 방 번호는 1입니다. */
     private ChatRoom givenActiveRoom() {
@@ -163,4 +167,29 @@ class ChatMessageServiceSendTest {
                 7L, 1L, new ChatMessageSendRequest(REQUEST_ID, "TEXT", "다른 내용")));
     }
 
+    @Test
+    void sameRequestIdReturnsPreviousReplyWithSelectedCandidate() {
+        ChatRoom room = givenActiveRoom();
+        ChatMessage oldUser = ChatMessage.builder().chatRoom(room).senderType("USER").messageType("TEXT")
+                .content("안녕").clientRequestId(REQUEST_ID).build();
+        ChatMessage oldReply = ChatMessage.builder().chatRoom(room).senderType("PERSONA").messageType("TEXT")
+                .content("반가워요").clientRequestId("reply-id").build();
+        ReflectionTestUtils.setField(oldReply, "id", 2L);
+        oldReply.changeFeedbackApplied(true);
+        ChatSelectedContentRow row = mock(ChatSelectedContentRow.class);
+        when(row.getMessageId()).thenReturn(2L);
+        when(row.getCandidateId()).thenReturn(501L);
+        when(row.getContent()).thenReturn("고친 답");
+        when(chatMessageRepository.findByChatRoomIdAndSenderTypeAndClientRequestId(1L, "USER", REQUEST_ID))
+                .thenReturn(Optional.of(oldUser));
+        when(chatMessageRepository.findByChatRoomIdAndSenderTypeAndClientRequestId(eq(1L), eq("PERSONA"), anyString()))
+                .thenReturn(Optional.of(oldReply));
+        when(chatMessageRepository.findSelectedContents(List.of(2L))).thenReturn(List.of(row));
+
+        ChatMessageSendResponse response = service.sendMessage(
+                7L, 1L, new ChatMessageSendRequest(REQUEST_ID, "TEXT", "안녕"));
+
+        assertEquals("고친 답", response.assistantMessage().content());
+        assertEquals("501", response.assistantMessage().selectedCandidateId());
+    }
 }

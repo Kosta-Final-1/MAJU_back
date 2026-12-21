@@ -28,7 +28,8 @@ class ChatMessageContextServiceTest {
     private final ChatMessageRepository chatMessageRepository = mock(ChatMessageRepository.class);
 
     private final ChatMessageContextService service =
-            new ChatMessageContextService(chatRoomRepository, chatMessageRepository);
+            new ChatMessageContextService(chatRoomRepository, chatMessageRepository,
+                    new ChatSelectedContentResolver(chatMessageRepository));
 
     /** 테스트용 메시지를 만듭니다. 응답으로 바꿀 때 방 번호가 필요해서 방도 같이 넣습니다. */
     private ChatMessage message(long id) {

@@ -45,4 +45,9 @@ public class ChatRoom extends BaseTimeEntity {
         this.deletedAt = null;
     }
 
+    /** 방의 컬럼이 바뀌지 않는 변경(응답 선택 등)도 최근 활동으로 남깁니다. */
+    public void recordActivity(Instant activeAt) {
+        markUpdated(activeAt);
+    }
+
 }

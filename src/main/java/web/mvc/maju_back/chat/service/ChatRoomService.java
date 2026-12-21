@@ -5,6 +5,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import web.mvc.maju_back.chat.domain.ChatMessage;
 import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
 import web.mvc.maju_back.chat.dto.ChatRoomCreateResponse;
@@ -17,13 +18,17 @@ import web.mvc.maju_back.chat.exception.PersonaInactiveException;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 import web.mvc.maju_back.chat.repository.ChatReadPositionRepository;
 import web.mvc.maju_back.chat.repository.ChatRoomRepository;
+import web.mvc.maju_back.chat.repository.ChatSelectedContentRow;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaStatus;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -33,6 +38,7 @@ public class ChatRoomService {
     private final PersonaRepository personaRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatReadPositionRepository chatReadPositionRepository;
+    private final ChatSelectedContentResolver chatSelectedContentResolver;
 
     // A-01 채팅방 생성·기존 방 재사용
     @Transactional
@@ -72,13 +78,22 @@ public class ChatRoomService {
         String nextCursor = hasMore ? encodeCursor(page.get(page.size() - 1)) : null; // 보낸 마지막 방으로 다음 커서 생성
 
         // 방마다 마지막 메시지(정상 전송된 것 중 번호가 가장 큰 것)를 붙입니다. 메시지가 없으면 null
+        // 선택한 후보는 방마다 조회하지 않고 마지막 메시지들을 모아 한 번에 조회합니다.
+        Map<Long, ChatMessage> lastMessages = new HashMap<>();
+        for (ChatRoom room : page) {
+            chatMessageRepository.findFirstByChatRoomIdAndStatusTrueOrderByIdDesc(room.getId())
+                    .ifPresent(message -> lastMessages.put(room.getId(), message));
+        }
+        Map<Long, ChatSelectedContentRow> selected =
+                chatSelectedContentResolver.findSelected(new ArrayList<>(lastMessages.values()));
+
         List<ChatRoomSummaryResponse> items = page.stream()
                 .map(room -> {
                     long lastReadId = findLastReadId(room.getId());
                     long unreadCount = chatMessageRepository.countByChatRoomIdAndSenderTypeAndStatusTrueAndIdGreaterThan(room.getId(), "PERSONA", lastReadId);
-                    ChatLastMessageResponse lastMessage = chatMessageRepository.findFirstByChatRoomIdAndStatusTrueOrderByIdDesc(room.getId())
-                            .map(ChatLastMessageResponse::from)
-                            .orElse(null);
+                    ChatMessage last = lastMessages.get(room.getId());
+                    ChatLastMessageResponse lastMessage = last == null
+                            ? null : ChatLastMessageResponse.from(last, selected.get(last.getId()));
                     return ChatRoomSummaryResponse.from(room, String.valueOf(lastReadId), lastMessage, unreadCount);
                 })
                 .toList();

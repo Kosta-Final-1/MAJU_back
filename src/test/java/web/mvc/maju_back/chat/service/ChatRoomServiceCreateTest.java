@@ -30,7 +30,8 @@ class ChatRoomServiceCreateTest {
     private final ChatReadPositionRepository chatReadPositionRepository = mock(ChatReadPositionRepository.class);
 
     private final ChatRoomService service = new ChatRoomService(
-            chatRoomRepository, personaRepository, chatMessageRepository, chatReadPositionRepository);
+            chatRoomRepository, personaRepository, chatMessageRepository, chatReadPositionRepository,
+            new ChatSelectedContentResolver(chatMessageRepository));
 
     /** 내 페르소나(번호 5)를 준비합니다. 상태는 받아서 넣습니다. */
     private void givenMyPersona(PersonaStatus status) {

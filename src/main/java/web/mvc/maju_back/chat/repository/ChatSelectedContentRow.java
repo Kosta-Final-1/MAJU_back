@@ -5,5 +5,8 @@ public interface ChatSelectedContentRow {
 
     Long getMessageId();
 
+    /** 선택된 후보의 번호입니다. */
+    Long getCandidateId();
+
     String getContent();
 }
