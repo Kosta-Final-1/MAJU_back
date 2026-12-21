@@ -1,6 +1,7 @@
 package web.mvc.maju_back.notification.service;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 import com.google.firebase.messaging.FirebaseMessaging;
@@ -57,13 +58,22 @@ public class PushSender {
         } catch (FirebaseMessagingException exception) {
             // 앱 삭제나 알림 끄기로 토큰이 무효가 되면, 다음부터 보내지 않게 지운다.
             if (exception.getMessagingErrorCode() == MessagingErrorCode.UNREGISTERED) {
-                pushDeviceRepository.deleteByToken(device.getToken());
+                removeExpiredToken(device);
                 return false;
             }
 
             // 그 밖의 실패는 알림 때문에 다른 기능이 깨지지 않게 로그만 남긴다. 토큰은 비밀에 가까워 기기 번호만 남긴다.
             log.warn("푸시 발송 실패 deviceId={} code={}", device.getId(), exception.getMessagingErrorCode());
             return false;
+        }
+    }
+
+    private void removeExpiredToken(PushDevice device) {
+        try {
+            pushDeviceRepository.deleteByToken(device.getToken());
+        } catch (DataAccessException exception) {
+            // 지우다 DB 오류가 나도 다른 기기 발송은 계속한다. 토큰은 남아 있으니 다음 발송 때 다시 지운다.
+            log.warn("만료 토큰 삭제 실패 deviceId={}", device.getId(), exception);
         }
     }
 

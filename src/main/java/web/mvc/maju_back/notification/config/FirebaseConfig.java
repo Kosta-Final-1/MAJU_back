@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -16,10 +16,11 @@ import com.google.firebase.messaging.FirebaseMessaging;
 
 // 키 파일 경로(APP_FIREBASE_CREDENTIALS_PATH)가 설정된 환경(운영 서버, 키를 받은 개발자 컴퓨터)에서만 켠다.
 // 키가 없는 팀원 컴퓨터, CI, 테스트에서는 이 설정 전체가 빠지고 푸시만 보내지 않는다(나머지 기능은 정상).
+// 값이 비어 있어도(APP_FIREBASE_CREDENTIALS_PATH=) 끈다. 빈 경로로 켜지면 파일을 못 열어 앱 시작 자체가 실패한다.
 // 로컬에서 푸시를 테스트하려면 Firebase 콘솔(maju-push) > 프로젝트 설정 > 서비스 계정에서 키를 각자 받아
 // 레포 밖에 두고, 실행 환경변수 APP_FIREBASE_CREDENTIALS_PATH에 그 파일 경로를 넣는다.
 @Configuration
-@ConditionalOnProperty(prefix = "app.firebase", name = "credentials-path")
+@ConditionalOnExpression("!'${app.firebase.credentials-path:}'.isBlank()")
 public class FirebaseConfig {
 
     /** 서비스 계정 키로 Firebase에 접속해, 푸시를 보낼 때 쓸 FirebaseMessaging을 만든다. */

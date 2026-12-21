@@ -10,6 +10,7 @@ public record PushDeviceRegisterRequest(
         String token
 ) {
 
-    // FCM 토큰 길이는 정해져 있지 않아 넉넉히 잡고, 아주 긴 값이 DB에 들어오는 것만 막는다.
-    static final int TOKEN_MAX_LENGTH = 4096;
+    // FCM 토큰은 보통 150~200자다. 토큰 칸의 UNIQUE 인덱스는 한 값이 약 2.7KB를 넘으면 저장이 실패해(500),
+    // 그보다 한참 작게 잡아 너무 긴 값은 저장 전에 400으로 막는다.
+    static final int TOKEN_MAX_LENGTH = 512;
 }

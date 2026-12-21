@@ -15,6 +15,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
@@ -102,6 +103,20 @@ class PushSenderTest {
         assertEquals(1, sentCount);
         verify(messaging, times(2)).send(any(Message.class));
         verify(repository, never()).deleteByToken(anyString());
+    }
+
+    // 만료 토큰을 지우다 DB 오류가 나도 예외를 밖으로 내지 않고, 다음 기기에는 계속 보낸다.
+    @Test
+    void continuesWhenExpiredTokenDeleteFails() throws Exception {
+        when(repository.findAllByMemberId(MEMBER_ID)).thenReturn(devices("expired-token", "token-2"));
+        FirebaseMessagingException unregistered = failure(MessagingErrorCode.UNREGISTERED);
+        when(messaging.send(any())).thenThrow(unregistered).thenReturn("message-id");
+        when(repository.deleteByToken("expired-token")).thenThrow(new DataAccessResourceFailureException("db down"));
+
+        int sentCount = sender.sendToMember(MEMBER_ID, MESSAGE);
+
+        assertEquals(1, sentCount);
+        verify(messaging, times(2)).send(any(Message.class));
     }
 
     private List<PushDevice> devices(String... tokens) {

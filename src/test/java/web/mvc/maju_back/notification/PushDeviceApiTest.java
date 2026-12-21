@@ -89,6 +89,18 @@ class PushDeviceApiTest {
         assertEquals(0, countDevices());
     }
 
+    // 토큰 칸의 UNIQUE 인덱스 한도에 걸려 500이 나기 전에, 512자를 넘는 토큰은 400으로 막는다.
+    @Test
+    void rejectsTooLongToken() throws Exception {
+        String accessToken = loginToken("owner@example.com");
+
+        register(accessToken, "a".repeat(513))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        assertEquals(0, countDevices());
+    }
+
     // 로그인하지 않은 요청은 누구의 기기인지 알 수 없어서 401로 막는다.
     @Test
     void rejectsRegisterWithoutLogin() throws Exception {
