@@ -10,8 +10,8 @@ import web.mvc.maju_back.persona.analysis.dto.SpeakerListResponse;
 import web.mvc.maju_back.persona.analysis.dto.SpeakerResponse;
 import web.mvc.maju_back.persona.analysis.exception.EmptyKakaoFileException;
 import web.mvc.maju_back.persona.analysis.exception.NoMessagesException;
+import web.mvc.maju_back.persona.analysis.parser.KakaoFileParser;
 import web.mvc.maju_back.persona.analysis.parser.KakaoMessage;
-import web.mvc.maju_back.persona.analysis.parser.KakaoTalkParser;
 import web.mvc.maju_back.persona.analysis.parser.KakaoTextDecoder;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 
@@ -33,7 +33,7 @@ public class KakaoServiceImpl implements KakaoSpeakerService {
         memberRepository.findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .orElseThrow(() -> new InactiveMemberException());
 
-        List<KakaoMessage> messages = KakaoTalkParser.parse(KakaoTextDecoder.decode(read(file)));
+        List<KakaoMessage> messages = KakaoFileParser.parse(KakaoTextDecoder.decode(read(file)));
 
         //파일에 내용이 없으면 에러 발생
         if (messages.isEmpty()) {
