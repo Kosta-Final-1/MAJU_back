@@ -14,8 +14,8 @@ import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisStatus;
 import web.mvc.maju_back.persona.analysis.dto.AnalysisJobResponse;
 import web.mvc.maju_back.persona.analysis.dto.AnalysisJobResultResponse;
 import web.mvc.maju_back.persona.analysis.exception.*;
+import web.mvc.maju_back.persona.analysis.parser.KakaoFileParser;
 import web.mvc.maju_back.persona.analysis.parser.KakaoMessage;
-import web.mvc.maju_back.persona.analysis.parser.KakaoTalkParser;
 import web.mvc.maju_back.persona.analysis.parser.KakaoTextDecoder;
 import web.mvc.maju_back.persona.analysis.parser.SensitiveInfoMasker;
 import web.mvc.maju_back.persona.analysis.repository.KakaoAnalysisJobRepository;
@@ -121,7 +121,8 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
             throw new UncheckedIOException(e);
         }
 
-        List<KakaoMessage> all = KakaoTalkParser.parse(text); //메시지 목록 반환하기
+        List<KakaoMessage> all = KakaoFileParser.parse(text); //메시지 목록 반환하기
+
         if (all.isEmpty()){ //메시지가 하나도 없으면 에러 발생하기
             throw new NoMessagesException();
         }
