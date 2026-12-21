@@ -1,5 +1,6 @@
 package web.mvc.maju_back.chat.service;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -50,7 +51,7 @@ public class ChatSelectedContentResolver {
                 .map(ChatMessage::getId)
                 .toList();
         if (currentIds.isEmpty()) {
-            return Map.of();
+            return Collections.emptyMap();
         }
         return chatMessageRepository.findSelectedContents(currentIds).stream()
                 .collect(Collectors.toMap(ChatSelectedContentRow::getMessageId, Function.identity()));

@@ -29,7 +29,8 @@ class ChatRoomServiceDetailTest {
     private final ChatReadPositionRepository chatReadPositionRepository = mock(ChatReadPositionRepository.class);
 
     private final ChatRoomService service = new ChatRoomService(
-            chatRoomRepository, personaRepository, chatMessageRepository, chatReadPositionRepository);
+            chatRoomRepository, personaRepository, chatMessageRepository, chatReadPositionRepository,
+            new ChatSelectedContentResolver(chatMessageRepository));
 
     @Test
     void roomNotOwnedIsNotFound() {

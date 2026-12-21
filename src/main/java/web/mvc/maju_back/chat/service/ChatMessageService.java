@@ -239,7 +239,7 @@ public class ChatMessageService {
                     .orElse(null);
             return new ChatMessageSendResponse(
                     ChatLastMessageResponse.from(old),
-                    oldReply == null ? null : ChatLastMessageResponse.from(oldReply));
+                    oldReply == null ? null : chatSelectedContentResolver.toResponses(List.of(oldReply)).getFirst());
         }
 
         // 4) 사용자 메시지를 저장합니다.
