@@ -5,7 +5,7 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/api/personas/1/analysis-jobs/speakers"
+  url: "{{baseUrl}}/api/analysis-jobs/speakers"
   headers:
     - name: Authorization
       value: Bearer {{accessToken}}
