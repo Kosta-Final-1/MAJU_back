@@ -1,5 +1,6 @@
 package web.mvc.maju_back.chat.service;
 
+import web.mvc.maju_back.image.repository.ImageRepository;
 import jakarta.persistence.EntityManager;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionCallback;
@@ -51,7 +52,7 @@ class ChatMessageServiceSendTest {
 
     private final ChatMessageService service = new ChatMessageService(
             chatRoomRepository, chatMessageRepository, chatReplyService, chatReadPositionRepository, entityManager,
-            new ChatSelectedContentResolver(chatMessageRepository), transactionTemplate);
+            new ChatSelectedContentResolver(chatMessageRepository), transactionTemplate, mock(ImageRepository.class));
 
     {
         // 트랜잭션 템플릿은 받은 작업을 그대로 실행하게 합니다.
@@ -133,7 +134,7 @@ class ChatMessageServiceSendTest {
     @Test
     void nonTextMessageTypeIsRejected() {
         assertThrows(UnsupportedMessageTypeException.class, () -> service.sendMessage(
-                7L, 1L, new ChatMessageSendRequest(REQUEST_ID, "IMAGE", "안녕")));
+                7L, 1L, new ChatMessageSendRequest(REQUEST_ID, "VIDEO", "안녕")));
         verifyNoInteractions(chatRoomRepository, chatMessageRepository);
     }
 

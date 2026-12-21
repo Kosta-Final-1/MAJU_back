@@ -1,5 +1,6 @@
 package web.mvc.maju_back.chat.service;
 
+import web.mvc.maju_back.image.repository.ImageRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class ChatMessageServiceListTest {
 
     private final ChatMessageService service = new ChatMessageService(
             chatRoomRepository, chatMessageRepository, chatReplyService, chatReadPositionRepository, entityManager,
-            new ChatSelectedContentResolver(chatMessageRepository), transactionTemplate);
+            new ChatSelectedContentResolver(chatMessageRepository), transactionTemplate, mock(ImageRepository.class));
 
     /** 테스트용 메시지를 만듭니다. 응답으로 바꿀 때 방 번호가 필요해서 방도 같이 넣습니다. */
     private ChatMessage message(long id) {
