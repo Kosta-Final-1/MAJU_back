@@ -4,12 +4,15 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import web.mvc.maju_back.chat.domain.ChatMessage;
 import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
 import web.mvc.maju_back.chat.dto.ChatMessageRetryResponse;
+import web.mvc.maju_back.chat.dto.ChatReplyJob;
+import web.mvc.maju_back.chat.dto.ChatReplyPersona;
 import web.mvc.maju_back.chat.exception.ChatMessageNotFoundException;
+import web.mvc.maju_back.chat.exception.ChatReplyFailedException;
 import web.mvc.maju_back.chat.exception.ChatRoomNotFoundException;
 import web.mvc.maju_back.chat.exception.MessageNotRetryableException;
 import web.mvc.maju_back.chat.exception.NotAiMessageException;
@@ -22,14 +25,22 @@ public class ChatMessageRetryService {
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
-    private final ChatReplyGenerator chatReplyGenerator;
+    private final ChatReplyService chatReplyService;
     private final EntityManager entityManager;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * A-08 실패한 AI 답변 재처리. 같은 행을 다시 채웁니다.
+     * 확인은 트랜잭션 안에서, 답장 만들기는 잠금 밖에서 합니다. 만들기에 실패하면 503입니다.
      */
-    @Transactional
     public ChatMessageRetryResponse retry(Long memberId, Long roomId, Long messageId) {
+        ChatReplyJob job = transactionTemplate.execute(status -> prepareRetry(memberId, roomId, messageId));
+        ChatLastMessageResponse reply = chatReplyService.reply(job).orElseThrow(ChatReplyFailedException::new);
+        return new ChatMessageRetryResponse(reply);
+    }
+
+    // 방을 잠그고 재처리할 수 있는 답변인지 확인한 뒤 잠금 밖에서 쓸 값을 담는다. transactionTemplate 안에서만 부른다.
+    private ChatReplyJob prepareRetry(Long memberId, Long roomId, Long messageId) {
         // 1) 내 방인지 확인합니다. 없으면 404
         ChatRoom room = chatRoomRepository.findByIdAndPersonaMemberIdAndDeletedAtIsNullAndPersonaDeletedAtIsNull(roomId, memberId)
                 .orElseThrow(ChatRoomNotFoundException::new);
@@ -61,10 +72,8 @@ public class ChatMessageRetryService {
                 .findFirstByChatRoomIdAndIdLessThanAndSenderTypeOrderByIdDesc(roomId, messageId, "USER")
                 .orElseThrow(() -> new MessageNotRetryableException("질문 메시지를 찾을 수 없습니다."));
 
-        // 8) 답변을 다시 만들고 같은 행에 채웁니다.
-        String replyText = chatReplyGenerator.generate(room, question.getContent());
-        message.completeRetry(replyText);
-
-        return new ChatMessageRetryResponse(ChatLastMessageResponse.from(message));
+        // 8) 잠금 밖에서 쓸 값만 담습니다.
+        return new ChatReplyJob(memberId, roomId, question.getId(), message.getId(),
+                question.getContent(), ChatReplyPersona.from(room.getPersona().getPersonaInfo()));
     }
 }
