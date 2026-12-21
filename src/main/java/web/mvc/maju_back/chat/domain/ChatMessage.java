@@ -86,8 +86,8 @@ public class ChatMessage {
         this.current = feedbackApplied;
     }
 
-    /** 재처리에 성공하면 새 답변 내용을 채우고 성공 상태(true)로 바꿉니다. */
-    public void completeRetry(String newContent) {
+    /** 답장 생성(처음 전송·재처리)에 성공하면 답변 내용을 채우고 성공 상태(true)로 바꿉니다. */
+    public void completeReply(String newContent) {
         this.content = newContent;
         this.status = true;
     }

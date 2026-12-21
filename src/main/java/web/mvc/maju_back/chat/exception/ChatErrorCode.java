@@ -27,7 +27,8 @@ public enum ChatErrorCode {
     INVALID_READ_POSITION(HttpStatus.BAD_REQUEST, "읽음 위치가 올바르지 않습니다."),
     INVALID_QUERY(HttpStatus.BAD_REQUEST, "검색어가 올바르지 않습니다."),
     UNSUPPORTED_MESSAGE_TYPE(HttpStatus.UNPROCESSABLE_ENTITY, "지원하지 않는 메시지 종류입니다."),
-    LLM_OUTPUT_INVALID(HttpStatus.BAD_GATEWAY, "답변 후보를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    LLM_OUTPUT_INVALID(HttpStatus.BAD_GATEWAY, "답변 후보를 만들지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    CHAT_REPLY_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "답장을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus httpStatus;
     private final String message;
