@@ -38,11 +38,19 @@ public class ChatRoom extends BaseTimeEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    @Column(name = "background_image_id")
+    private Long backgroundImageId;
+
     @Builder
     public ChatRoom(Persona persona) {
         this.persona = persona;
         this.status = "ACTIVE";
         this.deletedAt = null;
+    }
+
+    /** 대화방 배경 이미지를 바꿉니다. null이면 기본 배경으로 돌아갑니다. */
+    public void changeBackground(Long backgroundImageId) {
+        this.backgroundImageId = backgroundImageId;
     }
 
     /** 방의 컬럼이 바뀌지 않는 변경(응답 선택 등)도 최근 활동으로 남깁니다. */

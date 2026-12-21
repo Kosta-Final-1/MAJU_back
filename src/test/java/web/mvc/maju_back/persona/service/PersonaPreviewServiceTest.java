@@ -129,7 +129,7 @@ class PersonaPreviewServiceTest {
         //AI가 말투 키워드를 비워 보냈으므로 말투는 원래 값 "반말"을 지킨다
         PersonaCreateRequest expected = new PersonaCreateRequest("코코", "지우", "친구", "부드러운", "반말", null);
         when(personaService.updateDraft(1L, 2L, expected)).thenReturn(new PersonaDraftResponse(2L,
-                PersonaStatus.DRAFT, "코코", "지우", "친구", "부드러운", "반말", null, Instant.now()));
+                PersonaStatus.DRAFT, "코코", "지우", "친구", "부드러운", "반말", null, Instant.now(), null));
 
         PersonaPreviewResponse response = service.preview(1L, 2L, null, "부드럽게 말해줘");
 
@@ -194,7 +194,7 @@ class PersonaPreviewServiceTest {
 
     private PersonaDraftResponse givenDraft(String personality, String speechStyle, String background) {
         PersonaDraftResponse draft = new PersonaDraftResponse(2L, PersonaStatus.DRAFT, "코코", "지우", "친구",
-                personality, speechStyle, background, Instant.now());
+                personality, speechStyle, background, Instant.now(), null);
         when(personaService.getDraft(1L, 2L)).thenReturn(draft);
         return draft;
     }
