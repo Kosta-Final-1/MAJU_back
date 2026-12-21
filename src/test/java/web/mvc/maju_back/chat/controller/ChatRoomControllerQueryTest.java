@@ -95,8 +95,8 @@ class ChatRoomControllerQueryTest {
     @Test
     void getChatRoomReturnsDetail() throws Exception {
         ChatRoomDetailResponse detail = new ChatRoomDetailResponse(
-                "1", new ChatRoomPersonaResponse("5", "테스트 페르소나", "ACTIVE"), "ACTIVE", "9",
-                Instant.parse("2026-12-18T00:00:00Z"));
+                "1", new ChatRoomPersonaResponse("5", "테스트 페르소나", "ACTIVE", null), "ACTIVE", "9",
+                Instant.parse("2026-12-18T00:00:00Z"), null);
         when(chatRoomService.getRoom(7L, 1L)).thenReturn(detail);
 
         mvc.perform(get("/api/chat-rooms/{roomId}", 1))

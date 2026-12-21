@@ -80,6 +80,6 @@ class SpringAiPersonaPreviewClientTest {
 
     private PersonaDraftResponse draft(String personality) {
         return new PersonaDraftResponse(1L, PersonaStatus.DRAFT, "코코", "지우", "친구",
-                personality, "반말", null, Instant.now());
+                personality, "반말", null, Instant.now(), null);
     }
 }
