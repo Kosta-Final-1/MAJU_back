@@ -9,10 +9,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-/** 이미지 파일을 설정된 로컬 디렉터리에 저장하는 구현입니다. */
+/** 이미지 파일을 설정된 로컬 디렉터리에 저장하는 구현입니다. app.storage.image.type=local일 때만 사용합니다. */
 @Component
+@ConditionalOnProperty(name = "app.storage.image.type", havingValue = "local")
 public class LocalImageStorage implements ImageStorage {
 
     private final Path directory;

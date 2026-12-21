@@ -103,6 +103,12 @@ public class Persona extends BaseTimeEntity {
         markUpdated(updatedAt);
     }
 
+    /** 프로필 사진을 바꾸거나(null이면 지움) 목록에서 방금 고친 페르소나가 앞에 오도록 수정 시각을 기록합니다. */
+    public void changeImage(Long imageId, Instant updatedAt) {
+        this.imageId = imageId;
+        markUpdated(updatedAt);
+    }
+
     /** 나중에 기록을 확인할 수 있게 행은 남기고 지운 시각만 적는다. 조회할 때는 지운 시각이 없는 것만 가져온다. */
     public void softDelete(Instant deletedAt) {
         this.deletedAt = deletedAt;

@@ -15,13 +15,14 @@ public record PersonaDraftResponse(
         String personalityDescription,
         String speechStyle,
         String backgroundRules,
-        Instant updatedAt
+        Instant updatedAt,
+        Long imageId
 ) {
     /** 이어쓰기 화면이 선택값을 복원할 수 있도록 저장된 문자열을 그대로 반환합니다. */
     public static PersonaDraftResponse from(Persona persona) {
         PersonaInfo info = persona.getPersonaInfo();
         return new PersonaDraftResponse(persona.getId(), persona.getStatus(), info.getName(),
                 info.getUserCallName(), info.getRelationshipDescription(), info.getPersonalityDescription(),
-                info.getSpeechStyle(), info.getBackgroundRules(), persona.getUpdatedAt());
+                info.getSpeechStyle(), info.getBackgroundRules(), persona.getUpdatedAt(), persona.getImageId());
     }
 }

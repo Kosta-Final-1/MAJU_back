@@ -50,6 +50,15 @@ public class ImageService {
         return storage.read(image.getStoragePath()).orElseThrow(ImageNotFoundException::new);
     }
 
+    /** 페르소나 사진·대화방 배경처럼 이미지 ID를 연결하기 전에 내 이미지인지 확인합니다. 없거나 남의 이미지면 404입니다. */
+    @Transactional(readOnly = true)
+    public void requireOwned(Long id, Long memberId) {
+        if (!imageRepository.existsByIdAndStoragePathStartingWithAndDeletedAtIsNull(
+                id, ImageStorage.memberPrefix(memberId))) {
+            throw new ImageNotFoundException();
+        }
+    }
+
     /** 소유권을 확인하고 파일 교체와 조회에 공통으로 사용하는 행 잠금을 획득합니다. */
     private Image findOwnedImage(Long id, Long memberId) {
         return imageRepository.findByIdAndStoragePathStartingWithAndDeletedAtIsNull(

@@ -12,7 +12,8 @@ public record PersonaSummaryResponse(
         String relationshipDescription,
         String personalityDescription,
         PersonaStatus status,
-        Instant updatedAt
+        Instant updatedAt,
+        Long imageId
 ) {
     /**
      * 목록 카드에 보여 줄 이름·관계·성격만 담는다. 말투나 배경 설정 같은 긴 내용은 상세 조회에서 받는다.
@@ -25,7 +26,8 @@ public record PersonaSummaryResponse(
                 personaInfo.getRelationshipDescription(),
                 personaInfo.getPersonalityDescription(),
                 persona.getStatus(),
-                persona.getUpdatedAt()
+                persona.getUpdatedAt(),
+                persona.getImageId()
         );
     }
 }

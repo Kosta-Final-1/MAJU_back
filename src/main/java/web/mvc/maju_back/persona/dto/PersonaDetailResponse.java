@@ -16,7 +16,8 @@ public record PersonaDetailResponse(
         String speechStyle,
         String backgroundRules,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        Long imageId
 ) {
     public static PersonaDetailResponse from(Persona persona) {
         PersonaInfo personaInfo = persona.getPersonaInfo();
@@ -30,7 +31,8 @@ public record PersonaDetailResponse(
                 personaInfo.getSpeechStyle(),
                 personaInfo.getBackgroundRules(),
                 persona.getCreatedAt(),
-                persona.getUpdatedAt()
+                persona.getUpdatedAt(),
+                persona.getImageId()
         );
     }
 }

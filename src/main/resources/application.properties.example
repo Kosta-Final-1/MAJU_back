@@ -42,3 +42,6 @@ app.embedding.dimensions=1024
 app.embedding.model-version=bge-m3-1024-v1
 # 대화 묶음 벡터 저장(M-02) 작업이 끝난 뒤 다음 실행까지 기다리는 시간입니다.
 app.chat.embedding-batch.delay=1m
+
+# 이미지 바이트 저장 위치: database(기본, image_files 테이블) 또는 local(app.storage.image.directory 폴더)
+app.storage.image.type=database
