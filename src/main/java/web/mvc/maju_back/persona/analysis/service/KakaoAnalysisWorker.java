@@ -27,8 +27,8 @@ public class KakaoAnalysisWorker {
             }
             stateService.markCompleted(jobId, result);
         }catch (Exception e){
-            stateService.markFailed(jobId);
             log.error("카카오톡 분석 실패 jobId={}", jobId, e);
+            stateService.markFailed(jobId);
             return;
         }
         log.info("카카오톡 분석 완료 jobId={}", jobId);

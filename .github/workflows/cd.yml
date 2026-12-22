@@ -376,8 +376,12 @@ jobs:
               exit 0
             fi
 
-            echo "새 버전이 2분 안에 뜨지 않았다. 마지막 로그:"
-            docker logs --tail 80 maju-back || true
+            # 요청 식별자가 담긴 앱 로그 대신 컨테이너 상태만 Actions에 남긴다.
+            report_container_state() {
+              docker inspect --type container --format 'status={{.State.Status}} exitCode={{.State.ExitCode}} oomKilled={{.State.OOMKilled}} restarts={{.RestartCount}}' "$1" || true
+            }
+            echo "새 버전이 2분 안에 뜨지 않았다. 상세 로그는 서버에서 확인한다."
+            report_container_state maju-back
 
             docker rm -f maju-back || true
             if [ "$HAS_OLD" != true ]; then
@@ -397,7 +401,7 @@ jobs:
             if docker start "$RESTORE_NAME" >/dev/null && is_up; then
               echo "이전 버전으로 되돌렸다(실행 중 컨테이너: $RESTORE_NAME). 새 배포는 실패했으므로 실패로 끝낸다."
             else
-              echo "되돌리기도 실패했다. 서버가 내려가 있으니 바로 확인한다. 마지막 로그:"
-              docker logs --tail 80 "$RESTORE_NAME" || true
+              echo "되돌리기도 실패했다. 서버 상태와 상세 로그를 서버에서 바로 확인한다."
+              report_container_state "$RESTORE_NAME"
             fi
             exit 1

@@ -15,6 +15,7 @@ import java.util.Optional;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxy;
 import ch.qos.logback.core.AppenderBase;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.Signature;
@@ -44,11 +45,15 @@ class LoggingFailureIsolationTest {
     private Logger logger;
     private Level previous;
     private int attempts;
+    private Throwable loggedFailure;
     // Logback의 doAppend 예외 처리를 그대로 거쳐 저장 단계의 실패를 재현한다.
     private final AppenderBase<ILoggingEvent> broken = new AppenderBase<>() {
         @Override
         protected void append(ILoggingEvent event) {
             attempts++;
+            if (event.getLevel() == Level.ERROR && event.getThrowableProxy() instanceof ThrowableProxy proxy) {
+                loggedFailure = proxy.getThrowable();
+            }
             throw new IllegalStateException("storage unavailable");
         }
     };
@@ -88,6 +93,21 @@ class LoggingFailureIsolationTest {
         assertThat(MDC.get("jobId")).isNull();
         verify(state).markCompleted(1L, result);
         verify(state, never()).markFailed(1L);
+    }
+
+    @Test
+    void analysisErrorIsLoggedEvenWhenMarkFailedThrows() {
+        var ai = mock(KakaoAnalysisClient.class);
+        var analysisError = new IllegalArgumentException("analysis failed");
+        var stateError = new IllegalStateException("state update failed");
+        when(ai.analyze("speaker", List.of())).thenThrow(analysisError);
+        doThrow(stateError).when(state).markFailed(1L);
+        failLogging(KakaoAnalysisWorker.class);
+
+        var worker = new KakaoAnalysisWorker(ai, state);
+        assertThat(assertThrows(IllegalStateException.class,
+                () -> worker.run(1L, "speaker", List.of()))).isSameAs(stateError);
+        assertThat(loggedFailure).isSameAs(analysisError);
     }
 
     @Test
