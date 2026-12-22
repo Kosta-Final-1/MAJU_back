@@ -15,8 +15,8 @@ import web.mvc.maju_back.subscription.exception.SubscriptionProductNotFoundExcep
 import web.mvc.maju_back.subscription.toss.exception.TossDeclinedException;
 import web.mvc.maju_back.subscription.toss.exception.TossResultUnknownException;
 
-//다른 도메인 컨트롤러의 오류 응답에 영향을 주지 않도록 구독 컨트롤러로 범위를 제한
-@RestControllerAdvice(assignableTypes = {SubscriptionController.class})
+//구독 관련 컨트롤러 예외처리
+@RestControllerAdvice(assignableTypes = {SubscriptionController.class, PaymentController.class})
 public class SubscriptionExceptionHandler {
 
     //Bean Validation(@Valid) 실패나 JSON 파싱 실패를 공통 400으로 응답
