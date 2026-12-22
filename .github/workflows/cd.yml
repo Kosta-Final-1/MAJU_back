@@ -250,18 +250,48 @@ jobs:
             fi
             unset REDISCLI_AUTH
 
-            # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g, 이미지 폴더 연결을 그대로 쓴다.
+            # 푸시 키는 컨테이너 사용자(10001)가 읽도록 그룹 10001·640으로 둔다. 폴더가 없으면 빈 폴더를 만들어 마운트 오류를 막는다.
+            FIREBASE_DIR="$HOME/maju/firebase"
+            FIREBASE_MOUNT="/home/maju/.maju/firebase"
+            mkdir -p "$FIREBASE_DIR"
+            # 앱(FirebaseConfig)처럼 비어 있거나 공백뿐인 값은 "키 없음"으로 보고, 푸시만 꺼진 채로 배포한다.
+            FIREBASE_KEY="$(env_value APP_FIREBASE_CREDENTIALS_PATH)"
+            if [ -z "$(printf '%s' "$FIREBASE_KEY" | tr -d '[:space:]')" ]; then
+              FIREBASE_KEY=""
+            fi
+            # 컨테이너에는 키 폴더만 연결하므로, 키 경로가 그 폴더 밖을 가리키면 앱이 파일을 못 연다. 지금 서버는 그대로 둔다.
+            case "$FIREBASE_KEY" in
+              ""|"$FIREBASE_MOUNT"/*) ;;
+              *)
+                echo "APP_FIREBASE_CREDENTIALS_PATH가 $FIREBASE_MOUNT/ 아래가 아니다. 지금 서버는 그대로 둔다."
+                hint_if_down
+                exit 1
+                ;;
+            esac
+
+            # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g를 쓰고,
+            # 이미지 폴더와 푸시 키 폴더(읽기 전용)를 연결한다.
             run_backend() {
               docker run -d --name maju-back --restart unless-stopped \
                 --network "$NETWORK" -p 8080:8080 --memory 1g \
                 --env-file "$ENV_FILE" \
                 -v "$HOME/maju/images:/home/maju/.maju/images" \
+                -v "$FIREBASE_DIR:$FIREBASE_MOUNT:ro" \
                 "$1"
             }
 
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             docker pull "$NEW_IMAGE"
             docker logout ghcr.io
+
+            # 지금 서버를 멈추기 전에, 새 이미지·같은 앱 사용자·같은 마운트로 앱이 실제로 열 경로를 읽을 수 있는지 본다.
+            # SSH 사용자(ubuntu)로 보면 읽혀도, 컨테이너 사용자(10001)는 권한이 없어 못 읽을 수 있어서다.
+            if [ -n "$FIREBASE_KEY" ] && ! docker run --rm --entrypoint test \
+                -v "$FIREBASE_DIR:$FIREBASE_MOUNT:ro" "$NEW_IMAGE" -r "$FIREBASE_KEY"; then
+              echo "새 이미지의 앱 사용자로 $FIREBASE_KEY 를 읽을 수 없다(파일·권한 확인). 지금 서버는 그대로 둔다."
+              hint_if_down
+              exit 1
+            fi
 
             # 새 버전이 안 뜨면 되돌리려고, 지금 떠 있는 이미지의 ID를 적어 둔다.
             # 태그(이름)는 같은 커밋을 다시 배포하면 방금 받은 새 이미지를 가리키게 되지만, ID는 바뀌지 않는다.
