@@ -49,7 +49,7 @@ public class ChatEmbbedService {
 
         List<float[]> embeddings = embed(chunks);
         ChatEmbbedBatchResult result = chatEmbbedWriter.save(source, chunks, embeddings);
-        log.info("대화 묶음 저장 roomId={}, status={}, savedChunkCount={}",
+        log.debug("대화 묶음 저장 roomId={}, status={}, savedChunkCount={}",
                 roomId, result.status(), result.savedChunkCount());
         return result;
     }

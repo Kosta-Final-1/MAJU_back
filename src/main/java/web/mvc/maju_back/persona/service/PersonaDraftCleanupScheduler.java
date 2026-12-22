@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 @Component
 @EnableScheduling
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class PersonaDraftCleanupScheduler {
 
     private final PersonaService personaService;
@@ -18,8 +19,12 @@ public class PersonaDraftCleanupScheduler {
             initialDelayString = "${app.persona.draft.cleanup-delay:1h}"
     )
     public void deleteExpiredDrafts() {
-        while (personaService.deleteExpiredDrafts() == PersonaServiceImpl.DRAFT_CLEANUP_BATCH_SIZE) {
-            // 각 배치를 별도 트랜잭션으로 끝내 잠금을 오래 유지하지 않습니다.
-        }
+        int deleted;
+        long total = 0;
+        do {
+            deleted = personaService.deleteExpiredDrafts();
+            total += deleted;
+        } while (deleted == PersonaServiceImpl.DRAFT_CLEANUP_BATCH_SIZE);
+        log.info("만료된 초안 정리 deleted={}", total);
     }
 }

@@ -156,6 +156,7 @@ public class PersonaPreviewService {
             log.error("예시 채팅이 비어 있음 personaId={}", personaId);
             throw new PreviewGenerationFailedException();
         }
+        log.info("예시 채팅 생성 완료 personaId={} count={}", personaId, messages.size());
         return messages;
     }
 

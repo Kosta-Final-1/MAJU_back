@@ -31,6 +31,7 @@ import java.util.List;
 @RequiredArgsConstructor
 @Service
 //사용자가 고른 화자의 말투 분석하고 + DB에 저장해달라는 요청을 한다. 그리고 분석 스레드에게 분석 작업을 시작 시킨다.
+@lombok.extern.slf4j.Slf4j
 public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
 
     //TODO: redis를 이용해서 작업 중인 내용 저장해서 이어서 처리하기
@@ -154,8 +155,10 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
             analysisExecutor.execute(() -> worker.run(jobId, speakerName, messages));
         }catch (TaskRejectedException e){ //대기 큐가 꽉 차면
             kakaoAnalysisJobStateService.markFailed(jobId);
+            log.warn("카카오톡 분석 대기열 초과 jobId={}", jobId);
             throw new AnalysisBusyException();
         }
+        log.info("카카오톡 분석 접수 jobId={}", jobId);
     }
 
 }

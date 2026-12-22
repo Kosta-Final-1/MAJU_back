@@ -22,8 +22,16 @@ spring.jpa.hibernate.ddl-auto=validate
 spring.jpa.generate-ddl=false
 # 웹 요청 내내 DB 연결을 붙잡지 않도록 끈다. 지연 로딩은 서비스의 @Transactional 안에서만 한다(2026-12-16 팀 승인).
 spring.jpa.open-in-view=false
-spring.jpa.show-sql=true
-logging.level.org.hibernate=debug
+spring.jpa.show-sql=false
+logging.level.org.hibernate=WARN
+logging.level.web.mvc.maju_back=DEBUG
+
+# 하위 호출 시간을 제외한 지연 경고 기준 (단위 포함)
+app.logging.slow.default=1s
+app.logging.slow.auth=2s
+app.logging.slow.ai=10s
+app.logging.slow.analysis=30s
+app.logging.slow.embedding=3s
 server.error.include-stacktrace=never
 server.error.include-message=never
 

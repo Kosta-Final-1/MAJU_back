@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
 import web.mvc.maju_back.auth.exception.SessionStoreUnavailableException;
 import web.mvc.maju_back.common.api.ApiError;
+import web.mvc.maju_back.common.logging.advice.ResponseLoggingAdvice;
 
 @Component
 @RequiredArgsConstructor
@@ -31,14 +32,15 @@ public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
         if (exception.getCause() instanceof SessionStoreUnavailableException) {
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            jsonMapper.writeValue(response.getOutputStream(), ApiError.sessionStoreUnavailable());
+            jsonMapper.writeValue(response.getOutputStream(),
+                    ResponseLoggingAdvice.capture(request, ApiError.sessionStoreUnavailable()));
             return;
         }
         bearerEntryPoint.commence(request, response, exception);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         jsonMapper.writeValue(
                 response.getOutputStream(),
-                ApiError.unauthorized()
+                ResponseLoggingAdvice.capture(request, ApiError.unauthorized())
         );
     }
 }

@@ -250,6 +250,8 @@ jobs:
             fi
             unset REDISCLI_AUTH
 
+            # 컨테이너가 교체되어도 로그 파일이 유지되도록 Docker 볼륨을 사용한다.
+            LOG_VOLUME=maju-back-logs
             # 푸시 키는 컨테이너 사용자(10001)가 읽도록 그룹 10001·640으로 둔다. 폴더가 없으면 빈 폴더를 만들어 마운트 오류를 막는다.
             FIREBASE_DIR="$HOME/maju/firebase"
             FIREBASE_MOUNT="/home/maju/.maju/firebase"
@@ -269,12 +271,17 @@ jobs:
                 ;;
             esac
 
-            # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g를 쓰고,
-            # 이미지 폴더와 푸시 키 폴더(읽기 전용)를 연결한다.
+            # 임베딩 서버와 같은 네트워크를 사용하고 메모리는 1g로 제한한다.
+            # 이미지 폴더와 푸시 키 폴더(읽기 전용), 로그 저장용 볼륨을 연결한다.
+            # 애플리케이션 로그는 INFO로 설정하고 Docker 콘솔 로그는 파일당 10MB, 최대 3개로 제한한다.
             run_backend() {
               docker run -d --name maju-back --restart unless-stopped \
                 --network "$NETWORK" -p 8080:8080 --memory 1g \
                 --env-file "$ENV_FILE" \
+                --mount "type=volume,src=$LOG_VOLUME,dst=/app/logs" \
+                --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
+                -e LOG_PATH=/app/logs -e MAJU_LOG_LEVEL=INFO \
+                -e LOGGING_LEVEL_ORG_HIBERNATE=WARN -e SPRING_JPA_SHOW_SQL=false \
                 -v "$HOME/maju/images:/home/maju/.maju/images" \
                 -v "$FIREBASE_DIR:$FIREBASE_MOUNT:ro" \
                 "$1"
@@ -283,6 +290,16 @@ jobs:
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             docker pull "$NEW_IMAGE"
             docker logout ghcr.io
+
+            # 기존 서버 중단 전에 새 이미지의 실행 사용자로 로그 볼륨 쓰기 권한을 확인한다.
+            docker run --rm --network none --entrypoint sh \
+              --mount "type=volume,src=$LOG_VOLUME,dst=/app/logs" "$NEW_IMAGE" -ec '
+                for name in access application error; do
+                  dir="/app/logs/$name"
+                  mkdir -p "$dir"
+                  test -w "$dir"
+                  test ! -e "$dir/$name.log" || test -w "$dir/$name.log"
+                done'
 
             # 지금 서버를 멈추기 전에, 새 이미지·같은 앱 사용자·같은 마운트로 앱이 실제로 열 경로를 읽을 수 있는지 본다.
             # SSH 사용자(ubuntu)로 보면 읽혀도, 컨테이너 사용자(10001)는 권한이 없어 못 읽을 수 있어서다.
@@ -359,8 +376,12 @@ jobs:
               exit 0
             fi
 
-            echo "새 버전이 2분 안에 뜨지 않았다. 마지막 로그:"
-            docker logs --tail 80 maju-back || true
+            # 요청 식별자가 담긴 앱 로그 대신 컨테이너 상태만 Actions에 남긴다.
+            report_container_state() {
+              docker inspect --type container --format 'status={{.State.Status}} exitCode={{.State.ExitCode}} oomKilled={{.State.OOMKilled}} restarts={{.RestartCount}}' "$1" || true
+            }
+            echo "새 버전이 2분 안에 뜨지 않았다. 상세 로그는 서버에서 확인한다."
+            report_container_state maju-back
 
             docker rm -f maju-back || true
             if [ "$HAS_OLD" != true ]; then
@@ -380,7 +401,7 @@ jobs:
             if docker start "$RESTORE_NAME" >/dev/null && is_up; then
               echo "이전 버전으로 되돌렸다(실행 중 컨테이너: $RESTORE_NAME). 새 배포는 실패했으므로 실패로 끝낸다."
             else
-              echo "되돌리기도 실패했다. 서버가 내려가 있으니 바로 확인한다. 마지막 로그:"
-              docker logs --tail 80 "$RESTORE_NAME" || true
+              echo "되돌리기도 실패했다. 서버 상태와 상세 로그를 서버에서 바로 확인한다."
+              report_container_state "$RESTORE_NAME"
             fi
             exit 1

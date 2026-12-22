@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <conversionRule conversionWord="safeStack" class="web.mvc.maju_back.common.logging.support.SafeExceptionConverter"/>
+    <property name="DIR" value="${LOG_PATH:-./logs}"/>
+    <property name="MAX_SIZE" value="${MAJU_LOG_MAX_FILE_SIZE:-100MB}"/>
+
+    <!-- 요청 정보는 MDC, 개별 이벤트의 식별자는 SLF4J 키-값으로 전달한다. -->
+    <property name="IDS" value="%replace(%kvp{NONE}){'^(.+)$',' | $1'}"/>
+    <property name="HEADER" value="[%level] [%X{type:-APPLICATION}] traceId=%X{traceId:--}%replace(%X{memberId}){'^(.+)$',' | memberId=$1'}${IDS}"/>
+    <property name="TIME" value="%replace(%X{duration}){'^([0-9]+)$','duration=$1ms | '}%d{yyyy-MM-dd HH:mm:ss.SSS,Asia/Seoul}"/>
+    <property name="APP_PATTERN" value="${HEADER}%replace(%X{jobId}){'^(.+)$',' | jobId=$1'}%n    %logger{40} | %msg%n    ${TIME}%n%safeStack%nopex"/>
+    <property name="ACCESS_PATTERN" value="[%level] [ACCESS] traceId=%X{traceId:--} | memberId=%X{memberId:-anonymous}${IDS}%n    %msg%n    ${TIME}%replace(%X{errorCode}){'^(.+)$','&#10;    errorCode=$1'}%n%nopex"/>
+
+    <appender name="ACCESS_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <charset>UTF-8</charset>
+            <pattern>${ACCESS_PATTERN}</pattern>
+        </encoder>
+    </appender>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <charset>UTF-8</charset>
+            <pattern>${APP_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="APPLICATION" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${DIR}/application/application.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${DIR}/application/application-%d{yyyy-MM-dd,Asia/Seoul}.%i.log.gz</fileNamePattern>
+            <maxFileSize>${MAX_SIZE}</maxFileSize>
+            <maxHistory>14</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <charset>UTF-8</charset>
+            <pattern>${APP_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="ACCESS" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${DIR}/access/access.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${DIR}/access/access-%d{yyyy-MM-dd,Asia/Seoul}.%i.log.gz</fileNamePattern>
+            <maxFileSize>${MAX_SIZE}</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>2GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <charset>UTF-8</charset>
+            <pattern>${ACCESS_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="ERROR" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>ERROR</level>
+        </filter>
+        <file>${DIR}/error/error.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${DIR}/error/error-%d{yyyy-MM-dd,Asia/Seoul}.%i.log.gz</fileNamePattern>
+            <maxFileSize>${MAX_SIZE}</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <charset>UTF-8</charset>
+            <pattern>${APP_PATTERN}</pattern>
+        </encoder>
+    </appender>
+
+    <!-- 요청 요약은 루트로 전파하지 않는다. 서버 예외 상세는 발생 위치에서 별도 기록한다. -->
+    <logger name="ACCESS" level="INFO" additivity="false">
+        <appender-ref ref="ACCESS"/>
+        <appender-ref ref="ACCESS_CONSOLE"/>
+    </logger>
+    <logger name="org.hibernate" level="WARN"/>
+    <logger name="web.mvc.maju_back" level="${MAJU_LOG_LEVEL:-INFO}"/>
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="APPLICATION"/>
+        <appender-ref ref="ERROR"/>
+    </root>
+</configuration>

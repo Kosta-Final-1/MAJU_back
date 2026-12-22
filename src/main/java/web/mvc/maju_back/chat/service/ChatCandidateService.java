@@ -81,6 +81,7 @@ public class ChatCandidateService {
             log.error("쓸 수 있는 답변 후보가 없음 messageId={}", messageId);
             throw new LlmOutputInvalidException("쓸 수 있는 답변 후보가 없습니다.");
         }
+        log.info("답변 후보 생성 완료 messageId={} count={}", messageId, drafts.size());
         return drafts;
     }
 
