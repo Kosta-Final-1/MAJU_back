@@ -250,6 +250,7 @@ jobs:
             fi
             unset REDISCLI_AUTH
 
+            # 컨테이너가 교체되어도 로그 파일이 유지되도록 Docker 볼륨을 사용한다.
             LOG_VOLUME=maju-back-logs
             # 푸시 키는 컨테이너 사용자(10001)가 읽도록 그룹 10001·640으로 둔다. 폴더가 없으면 빈 폴더를 만들어 마운트 오류를 막는다.
             FIREBASE_DIR="$HOME/maju/firebase"
@@ -270,8 +271,9 @@ jobs:
                 ;;
             esac
 
-            # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g를 쓰고,
-            # 이미지 폴더와 푸시 키 폴더(읽기 전용)를 연결한다.
+            # 임베딩 서버와 같은 네트워크를 사용하고 메모리는 1g로 제한한다.
+            # 이미지 폴더와 푸시 키 폴더(읽기 전용), 로그 저장용 볼륨을 연결한다.
+            # 애플리케이션 로그는 INFO로 설정하고 Docker 콘솔 로그는 파일당 10MB, 최대 3개로 제한한다.
             run_backend() {
               docker run -d --name maju-back --restart unless-stopped \
                 --network "$NETWORK" -p 8080:8080 --memory 1g \
