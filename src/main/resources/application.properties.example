@@ -45,3 +45,6 @@ app.chat.embedding-batch.delay=1m
 
 # 이미지 바이트 저장 위치: database(기본, image_files 테이블) 또는 local(app.storage.image.directory 폴더)
 app.storage.image.type=database
+
+# 토스페이먼츠 "API 개별 연동 키"의 시크릿 키(test_sk_…)입니다. 비어 있어도 앱은 켜집니다.
+app.toss.secret-key=${APP_TOSS_SECRET_KEY:}
