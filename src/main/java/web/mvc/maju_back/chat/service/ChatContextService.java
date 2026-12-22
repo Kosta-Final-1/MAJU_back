@@ -56,7 +56,7 @@ public class ChatContextService {
         try {
             queryVector = embeddingClient.embedQuery(request.queryText());
         } catch (EmbeddingFailedException e) {
-            log.warn("질문 임베딩 실패로 최근 대화만 반환 roomId={}, retryable={}", roomId, e.isRetryable(), e);
+            log.warn("질문 임베딩 실패로 최근 대화만 반환 roomId={}, retryable={}", roomId, e.isRetryable());
             return response(snapshot, RetrievalStatus.UNAVAILABLE, List.of(), EMPTY_CONTEXT_TEXT, false);
         }
 

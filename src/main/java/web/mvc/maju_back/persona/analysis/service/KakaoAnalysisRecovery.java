@@ -25,6 +25,8 @@ public class KakaoAnalysisRecovery {
 
         if (count > 0){
             log.warn("끝나지 않은 카카오톡 분석 작업 {} 건을 FAILED로 변경했습니다.", count);
+        } else {
+            log.info("카카오톡 분석 복구 대상 없음 count=0");
         }
     }
 

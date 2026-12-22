@@ -250,11 +250,15 @@ jobs:
             fi
             unset REDISCLI_AUTH
 
-            # 손으로 띄울 때와 같은 옵션이다. 임베딩 서버와 같은 네트워크, 메모리 1g, 이미지 폴더 연결을 그대로 쓴다.
+            LOG_VOLUME=maju-back-logs
             run_backend() {
               docker run -d --name maju-back --restart unless-stopped \
                 --network "$NETWORK" -p 8080:8080 --memory 1g \
                 --env-file "$ENV_FILE" \
+                --mount "type=volume,src=$LOG_VOLUME,dst=/app/logs" \
+                --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
+                -e LOG_PATH=/app/logs -e MAJU_LOG_LEVEL=INFO \
+                -e LOGGING_LEVEL_ORG_HIBERNATE=WARN -e SPRING_JPA_SHOW_SQL=false \
                 -v "$HOME/maju/images:/home/maju/.maju/images" \
                 "$1"
             }
@@ -262,6 +266,16 @@ jobs:
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             docker pull "$NEW_IMAGE"
             docker logout ghcr.io
+
+            # 기존 서버 중단 전에 새 이미지의 실행 사용자로 로그 볼륨 쓰기 권한을 확인한다.
+            docker run --rm --network none --entrypoint sh \
+              --mount "type=volume,src=$LOG_VOLUME,dst=/app/logs" "$NEW_IMAGE" -ec '
+                for name in access application error; do
+                  dir="/app/logs/$name"
+                  mkdir -p "$dir"
+                  test -w "$dir"
+                  test ! -e "$dir/$name.log" || test -w "$dir/$name.log"
+                done'
 
             # 새 버전이 안 뜨면 되돌리려고, 지금 떠 있는 이미지의 ID를 적어 둔다.
             # 태그(이름)는 같은 커밋을 다시 배포하면 방금 받은 새 이미지를 가리키게 되지만, ID는 바뀌지 않는다.

@@ -47,17 +47,30 @@ public class ChatEmbbedScheduler {
             return;
         }
 
+        int success = 0;
+        int skipped = 0;
+        int failed = 0;
         for (Long roomId : roomIds) {
             try {
-                chatEmbbedService.embedPendingChunks(roomId);
+                var result = chatEmbbedService.embedPendingChunks(roomId);
+                if (result != null && result.savedChunkCount() > 0) {
+                    success++;
+                } else {
+                    skipped++;
+                }
             } catch (EmbeddingFailedException e) {
-                log.warn("대화 묶음 임베딩 실패 roomId={}, retryable={}", roomId, e.isRetryable(), e);
+                failed++;
+                log.warn("대화 묶음 임베딩 실패 roomId={}, retryable={}", roomId, e.isRetryable());
                 if (e.isRetryable()) {
-                    return;
+                    break;
                 }
             } catch (RuntimeException e) {
+                failed++;
                 log.warn("대화 묶음 저장 실패 roomId={}", roomId, e);
             }
         }
+        (failed > 0 ? log.atWarn() : log.atInfo()).log(
+                "임베딩 집계 total={} success={} skipped={} failed={} pending={}",
+                roomIds.size(), success, skipped, failed, roomIds.size() - success - skipped - failed);
     }
 }

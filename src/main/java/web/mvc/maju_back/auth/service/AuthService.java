@@ -18,6 +18,7 @@ import web.mvc.maju_back.auth.dto.SignupRequest;
 import web.mvc.maju_back.auth.dto.SignupResponse;
 import web.mvc.maju_back.auth.exception.DuplicateEmailException;
 import web.mvc.maju_back.auth.exception.LoginFailedException;
+import web.mvc.maju_back.common.logging.support.LoggingContext;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
@@ -46,7 +47,9 @@ public class AuthService {
         );
         MemberPrincipal member = (MemberPrincipal) authentication.getPrincipal();
         try {
-            return jwtTokenService.issueAccessToken(member);
+            LoginResponse response = jwtTokenService.issueAccessToken(member);
+            LoggingContext.identify(member.getMemberId().toString());
+            return response;
         } catch (DataAccessException | TransactionException | JwtEncodingException | IllegalStateException failure) {
             throw new LoginFailedException(failure);
         }

@@ -61,7 +61,8 @@ class SessionOutageTest {
 
     @BeforeEach
     void setUp(@Autowired WebApplicationContext context, @Autowired FilterChainProxy security) {
-        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(
+                context.getBean(web.mvc.maju_back.common.logging.filter.RequestLoggingFilter.class), security).build();
     }
 
     @Test

@@ -41,7 +41,11 @@ public class ChatReplyService {
             log.warn("페르소나 답장 생성 실패 roomId={}, replyMessageId={}", job.roomId(), job.replyMessageId(), e);
             return Optional.empty();
         }
-        return transactionTemplate.execute(status -> fill(job, replyText));
+        Optional<ChatLastMessageResponse> saved = transactionTemplate.execute(status -> fill(job, replyText));
+        if (saved != null && saved.isPresent()) {
+            log.info("페르소나 답장 저장 완료 roomId={} replyMessageId={}", job.roomId(), job.replyMessageId());
+        }
+        return saved;
     }
 
     // 방 행을 잠그고, 아직 실패 상태인 답변 행에만 내용을 채운다. 이미 성공했으면 그 상태를 그대로 돌려준다.

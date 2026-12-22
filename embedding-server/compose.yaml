@@ -9,6 +9,11 @@ services:
     image: maju-embedding-server
     container_name: maju-embedding-server
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       # 내부 인증이 없으므로 공개 인터넷에 열지 않는다. EC2에서는 127.0.0.1(같은 서버의 Java만 접근), 내 컴퓨터도 127.0.0.1
       # 주소는 공개 저장소에 적지 않고 .env(서버) 또는 CI/CD 비밀값으로 넘긴다.

@@ -3,6 +3,7 @@
 .idea
 build
 target
+logs
 docs
 *.iml
 .env

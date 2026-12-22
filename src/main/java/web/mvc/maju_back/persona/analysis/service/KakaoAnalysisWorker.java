@@ -18,6 +18,7 @@ public class KakaoAnalysisWorker {
     private final KakaoAnalysisJobStateService stateService;
 
     public void run(Long jobId, String speakerName, List<KakaoMessage> messages){
+        log.info("카카오톡 분석 시작");
         try{
             stateService.markProcessing(jobId);
             KakaoAnalysisResult result = aiClient.analyze(speakerName, messages);
@@ -26,8 +27,10 @@ public class KakaoAnalysisWorker {
             }
             stateService.markCompleted(jobId, result);
         }catch (Exception e){
-            log.error("카카오톡 분석 실패 jobId={}", jobId, e);
             stateService.markFailed(jobId);
+            log.error("카카오톡 분석 실패 jobId={}", jobId, e);
+            return;
         }
+        log.info("카카오톡 분석 완료 jobId={}", jobId);
     }
 }
