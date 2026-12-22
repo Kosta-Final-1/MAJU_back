@@ -18,5 +18,5 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
 
     //이 행을 읽으면 동시에 쓰기 작업을 막음(비관적 락 -> 누가 동시에 건드릴거라고 가정하고 막아버리는 방식)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Subscription> findForUpdateByMemberId(Long memberId);
+    Optional<Subscription> findForUpdateByMemberId(Long memberId); //find(조회) ForUpdate(잠궈서)
 }
