@@ -32,7 +32,7 @@ import web.mvc.maju_back.common.logging.filter.MemberLoggingFilter;
 @Configuration
 public class SecurityConfig {
 
-    /** 가입, 이메일 중복 확인, 로그인은 공개하고 나머지 요청에는 Bearer JWT 인증을 적용합니다. */
+    /** 가입, 이메일 중복 확인, 로그인, 상태 확인·지표는 공개하고 나머지 요청에는 Bearer JWT 인증을 적용합니다. */
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http, ApiAuthenticationEntryPoint authenticationEntryPoint
@@ -46,6 +46,9 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/signup", "/api/auth/login", "/api/auth/email-availability")
+                        .permitAll()
+                        // 운영에서는 밖으로 열지 않은 관리 포트(8081)에서만 열리는 상태 확인·지표 주소입니다(MAJU-182)
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/prometheus")
                         .permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint))

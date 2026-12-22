@@ -1,0 +1,4 @@
+# backend.yml로 복사해 EC2의 Tailscale 이름(MagicDNS) 또는 100.x 주소를 적는다. backend.yml은 git에 올리지 않는다.
+- targets: ["<EC2 Tailscale 이름>:8081"]
+  labels:
+    env: production

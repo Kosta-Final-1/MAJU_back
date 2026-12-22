@@ -1,0 +1,55 @@
+# MAJU 모니터링(MAJU-182): Prometheus(지표 저장)·Grafana(그래프)·postgres_exporter(DB 지표)
+# 실행 위치: DB·Ollama가 있는 Windows PC(Docker Desktop). 순서는 README.md를 따른다.
+# monitoring 폴더에서 .env를 만든 뒤: docker compose up -d
+name: maju-monitoring
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: maju-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # 지표는 15일만 보관해 디스크가 계속 늘지 않게 한다
+      - --storage.tsdb.retention.time=15d
+    ports:
+      # 인증이 없으므로 이 PC에서만 연다
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: maju-grafana
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD를 설정하세요}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    container_name: maju-postgres-exporter
+    restart: unless-stopped
+    environment:
+      # 읽기 전용 모니터링 계정으로 접속한다. 값은 .env에만 둔다.
+      DATA_SOURCE_URI: ${PG_EXPORTER_URI:?PG_EXPORTER_URI를 설정하세요}
+      DATA_SOURCE_USER: ${PG_EXPORTER_USER:?PG_EXPORTER_USER를 설정하세요}
+      DATA_SOURCE_PASS: ${PG_EXPORTER_PASSWORD:?PG_EXPORTER_PASSWORD를 설정하세요}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  prometheus-data:
+  grafana-data:

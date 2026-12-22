@@ -32,6 +32,13 @@ app.logging.slow.auth=2s
 app.logging.slow.ai=10s
 app.logging.slow.analysis=30s
 app.logging.slow.embedding=3s
+# 상태 확인·지표(Actuator, MAJU-182). 운영은 cd.yml이 같은 값을 환경변수로 넣는다.
+# 관리 포트를 따로 두어 공개 포트(8080)에서는 /actuator 주소가 열리지 않게 한다.
+management.server.port=${MANAGEMENT_SERVER_PORT:8081}
+# 공개하는 항목은 상태 확인과 Prometheus 지표 두 개뿐이다
+management.endpoints.web.exposure.include=health,prometheus
+# 상태 확인 응답에는 UP/DOWN만 보이고 DB·Redis 세부 정보는 숨긴다
+management.endpoint.health.show-details=never
 server.error.include-stacktrace=never
 server.error.include-message=never
 
