@@ -274,6 +274,8 @@ jobs:
             # 임베딩 서버와 같은 네트워크를 사용하고 메모리는 1g로 제한한다.
             # 이미지 폴더와 푸시 키 폴더(읽기 전용), 로그 저장용 볼륨을 연결한다.
             # 애플리케이션 로그는 INFO로 설정하고 Docker 콘솔 로그는 파일당 10MB, 최대 3개로 제한한다.
+            # 상태 확인·지표(Actuator)는 관리 포트 8081에서만 연다. 8081은 -p로 내보내지 않아 밖에서는 볼 수 없다.
+            # 공개하는 항목은 health와 prometheus 두 개뿐이다.
             run_backend() {
               docker run -d --name maju-back --restart unless-stopped \
                 --network "$NETWORK" -p 8080:8080 --memory 1g \
@@ -282,6 +284,8 @@ jobs:
                 --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
                 -e LOG_PATH=/app/logs -e MAJU_LOG_LEVEL=INFO \
                 -e LOGGING_LEVEL_ORG_HIBERNATE=WARN -e SPRING_JPA_SHOW_SQL=false \
+                -e MANAGEMENT_SERVER_PORT=8081 \
+                -e MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,prometheus \
                 -v "$HOME/maju/images:/home/maju/.maju/images" \
                 -v "$FIREBASE_DIR:$FIREBASE_MOUNT:ro" \
                 "$1"
