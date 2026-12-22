@@ -1,0 +1,27 @@
+# Prometheus가 15초마다 읽어 갈 대상 목록
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # EC2 백엔드: 관리 포트 8081을 Tailscale로 읽는다.
+  # 주소는 공개 저장소에 적지 않고 targets/backend.yml(git 제외)에 둔다.
+  - job_name: maju-back
+    metrics_path: /actuator/prometheus
+    file_sd_configs:
+      - files:
+          - /etc/prometheus/targets/backend.yml
+
+  # 이 PC의 CPU·메모리·Ollama 프로세스(windows_exporter, Windows에 직접 설치)
+  - job_name: windows
+    static_configs:
+      - targets: ["host.docker.internal:9182"]
+
+  # PostgreSQL(같은 compose의 postgres_exporter)
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

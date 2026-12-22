@@ -49,3 +49,5 @@ __pycache__/
 .DS_Store
 .mcp.json
 CLAUDE.md
+# 모니터링(MAJU-182): EC2 주소가 들어가는 대상 파일
+/monitoring/prometheus/targets/*.yml
