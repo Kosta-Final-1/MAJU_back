@@ -23,7 +23,7 @@ RUN java -Djarmode=tools -jar application.jar extract --layers --destination ext
 FROM eclipse-temurin:21-jre-noble
 WORKDIR /app
 # 관리자(root)로 실행하지 않도록 일반 사용자를 만든다
-RUN useradd --create-home --uid 10001 maju
+RUN useradd --create-home --uid 10001 maju && install -d -m 0700 -o maju /app/logs
 COPY --from=extract /extract/extracted/dependencies/ ./
 COPY --from=extract /extract/extracted/spring-boot-loader/ ./
 COPY --from=extract /extract/extracted/snapshot-dependencies/ ./

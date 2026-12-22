@@ -22,8 +22,16 @@ spring.jpa.hibernate.ddl-auto=validate
 spring.jpa.generate-ddl=false
 # 웹 요청 내내 DB 연결을 붙잡지 않도록 끈다. 지연 로딩은 서비스의 @Transactional 안에서만 한다(2026-12-16 팀 승인).
 spring.jpa.open-in-view=false
-spring.jpa.show-sql=true
-logging.level.org.hibernate=debug
+spring.jpa.show-sql=false
+logging.level.org.hibernate=WARN
+logging.level.web.mvc.maju_back=DEBUG
+
+# 하위 호출 시간을 제외한 지연 경고 기준 (단위 포함)
+app.logging.slow.default=1s
+app.logging.slow.auth=2s
+app.logging.slow.ai=10s
+app.logging.slow.analysis=30s
+app.logging.slow.embedding=3s
 server.error.include-stacktrace=never
 server.error.include-message=never
 
@@ -45,3 +53,9 @@ app.chat.embedding-batch.delay=1m
 
 # 이미지 바이트 저장 위치: database(기본, image_files 테이블) 또는 local(app.storage.image.directory 폴더)
 app.storage.image.type=database
+
+# 토스페이먼츠 "API 개별 연동 키"의 시크릿 키(test_sk_…)입니다. 비어 있어도 앱은 켜집니다.
+app.toss.secret-key=${APP_TOSS_SECRET_KEY:}
+
+# 빌링키 암호화 키(32바이트를 Base64로)입니다. 바꾸면 저장된 빌링키를 풀 수 없습니다.
+app.billing.encryption-key=${APP_BILLING_ENCRYPTION_KEY:}

@@ -1,3 +1,5 @@
+import logging
+from time import monotonic
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
@@ -24,7 +26,17 @@ async def create_embeddings(
         service: Annotated[EmbeddingService, Depends(get_embedding_service)],
 ) -> EmbeddingResponse:
     """P-01: 텍스트 목록을 받아 벡터 목록을 돌려준다."""
-    return await service.create_embeddings(body)
+    start = monotonic()
+    outcome = "failed"
+    try:
+        response = await service.create_embeddings(body)
+        outcome = "completed"
+        return response
+    finally:
+        logging.getLogger("uvicorn.error").info(
+            "embedding requestId=%s outcome=%s duration=%dms",
+            body.request_id, outcome, (monotonic() - start) * 1000,
+        )
 
 
 @app.exception_handler(EmbeddingException)

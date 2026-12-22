@@ -54,6 +54,19 @@ public class EmbeddingClient {
 
     // P-01을 호출하고, 결과를 검증한 뒤 벡터 목록만 돌려준다.
     private List<EmbeddingVector> send(EmbeddingRequest request) {
+        long start = System.nanoTime();
+        try {
+            var result = call(request);
+            log.info("임베딩 완료 requestId={} duration={}ms", request.requestId(), (System.nanoTime() - start) / 1_000_000);
+            return result;
+        } catch (EmbeddingFailedException failure) {
+            log.warn("임베딩 실패 requestId={} duration={}ms retryable={}", request.requestId(),
+                    (System.nanoTime() - start) / 1_000_000, failure.isRetryable(), failure);
+            throw failure;
+        }
+    }
+
+    private List<EmbeddingVector> call(EmbeddingRequest request) {
         EmbeddingResponse response;
         try {
             response = restClient.post()
@@ -70,7 +83,6 @@ public class EmbeddingClient {
                     .body(EmbeddingResponse.class);
         } catch (RestClientException | HttpMessageConversionException e) {
             // 연결 실패, 시간 초과, 응답 JSON 해석 실패
-            log.warn("임베딩 서버 호출 실패 requestId={}", request.requestId(), e);
             throw new EmbeddingFailedException("임베딩 서버 호출에 실패했습니다.", true, e);
         }
 
