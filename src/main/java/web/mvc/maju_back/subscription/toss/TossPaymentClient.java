@@ -76,7 +76,8 @@ public class TossPaymentClient {
         } catch (HttpClientErrorException.NotFound e) {
             return Optional.empty(); //토스에서 404(결제없음)으로 돌려주면 실패처리하지 않고 -> 빈 값을 돌려주게 함(아직 결제된 적이 없다 라는 의미로 봄)
         } catch (RuntimeException e) {
-            throw toTossException(e);
+            //조회 요청 자체가 거절된 것(예: 401/403)이지, 그 결제가 거절됐다는 뜻이 아님. TossDeclinedException으로 바꾸지 않음
+            throw new TossResultUnknownException(e.getClass().getSimpleName());
         }
     }
 
