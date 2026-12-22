@@ -29,7 +29,7 @@ public class SubscriptionController {
     private final SubscriptionQueryService subscriptionQueryService;
 
     //카드 등록 준비하기 -> 회원마다 구독 줄이 하나이므로 회원 ID는 토큰에서 꺼낸다
-    @PostMapping("/checkout")
+    @PostMapping("/prepare")
     public ResponseEntity<SubscriptionCreateResponse> checkout(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody SubscriptionPrepareRequest request)

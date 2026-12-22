@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>구독 흐름 테스트</title>
+<script src="https://js.tosspayments.com/v1/payment"></script>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 40px auto; color: #222; }
+  section { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 16px; margin-top: 0; }
+  label { display: block; margin: 8px 0 4px; font-size: 13px; color: #555; }
+  input { width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 14px; }
+  button { margin-top: 10px; padding: 8px 14px; cursor: pointer; }
+  #log { white-space: pre-wrap; background: #111; color: #0f0; padding: 12px; border-radius: 8px;
+         font-size: 12px; max-height: 300px; overflow-y: auto; }
+  .row { display: flex; gap: 8px; }
+  .row > div { flex: 1; }
+</style>
+</head>
+<body>
+
+<h1>구독 결제 흐름 테스트 (dev only)</h1>
+
+<section>
+  <h2>0. 토스 클라이언트 키</h2>
+  <label>test_ck_... (토스 개발자센터 &gt; 내 개발 정보 &gt; API 개별 연동 키)</label>
+  <input id="clientKey" placeholder="test_ck_...">
+  <button onclick="saveClientKey()">저장</button>
+</section>
+
+<section>
+  <h2>1. 로그인 / 회원가입</h2>
+  <div class="row">
+    <div><label>이메일</label><input id="email" value="test@example.com"></div>
+    <div><label>비밀번호</label><input id="password" type="password" value="Test1234"></div>
+  </div>
+  <label>닉네임 (회원가입 시에만)</label>
+  <input id="nickname" value="tester">
+  <button onclick="signup()">회원가입</button>
+  <button onclick="login()">로그인</button>
+  <div id="tokenStatus"></div>
+</section>
+
+<section>
+  <h2>2. 체크아웃</h2>
+  <label>상품 ID (시드 데이터: 1=월간구독, 2=연간구독)</label>
+  <input id="productId" value="1">
+  <button onclick="checkout()">체크아웃 (customerKey 발급)</button>
+  <div id="checkoutResult"></div>
+</section>
+
+<section>
+  <h2>3. 카드 등록 (토스 위젯)</h2>
+  <button onclick="registerCard()">카드 등록하기</button>
+  <p style="font-size:12px;color:#888;">
+    성공하면 이 페이지로 돌아와서 자동으로 "구독 시작"까지 호출합니다.
+  </p>
+</section>
+
+<section>
+  <h2>4. 조회</h2>
+  <button onclick="getMe()">내 구독 조회</button>
+  <button onclick="getPayments()">결제 내역 조회</button>
+</section>
+
+<section>
+  <h2>로그</h2>
+  <div id="log"></div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function log(label, data) {
+  const line = `[${new Date().toLocaleTimeString()}] ${label}\n${JSON.stringify(data, null, 2)}\n\n`;
+  $('log').textContent = line + $('log').textContent;
+}
+
+function saveClientKey() {
+  localStorage.setItem('maju_clientKey', $('clientKey').value.trim());
+  log('클라이언트 키 저장됨', { clientKey: $('clientKey').value.trim() });
+}
+
+function getToken() {
+  return localStorage.getItem('maju_accessToken');
+}
+
+function renderTokenStatus() {
+  const token = getToken();
+  $('tokenStatus').textContent = token ? '로그인됨 (토큰 저장됨)' : '로그인 안 됨';
+}
+
+async function api(method, path, body, auth = true) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (auth) headers['Authorization'] = 'Bearer ' + getToken();
+  const res = await fetch(path, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* no body */ }
+  log(`${method} ${path} -> ${res.status}`, data);
+  if (!res.ok) throw new Error(`${res.status}`);
+  return data;
+}
+
+async function signup() {
+  try {
+    await api('POST', '/api/auth/signup', {
+      email: $('email').value, password: $('password').value, nickname: $('nickname').value
+    }, false);
+  } catch (e) { /* 이미 가입된 이메일이면 로그에 에러만 남고 넘어감 */ }
+}
+
+async function login() {
+  const data = await api('POST', '/api/auth/login', {
+    id: $('email').value, password: $('password').value
+  }, false);
+  localStorage.setItem('maju_accessToken', data.accessToken);
+  renderTokenStatus();
+}
+
+async function checkout() {
+  const productId = Number($('productId').value);
+  localStorage.setItem('maju_productId', productId);
+  const data = await api('POST', '/api/subscriptions/prepare', { subscriptionProductId: productId });
+  localStorage.setItem('maju_customerKey', data.customerKey);
+  $('checkoutResult').textContent = `customerKey=${data.customerKey}, amount=${data.amount}`;
+}
+
+function registerCard() {
+  const clientKey = localStorage.getItem('maju_clientKey');
+  const customerKey = localStorage.getItem('maju_customerKey');
+  if (!clientKey || !customerKey) {
+    alert('먼저 클라이언트 키 저장과 체크아웃을 완료하세요.');
+    return;
+  }
+  const tossPayments = TossPayments(clientKey);
+  const base = window.location.origin + window.location.pathname;
+  tossPayments.requestBillingAuth('CARD', {
+    customerKey,
+    successUrl: base + '?billing=success',
+    failUrl: base + '?billing=fail'
+  });
+}
+
+async function createSubscription(authKey, customerKey) {
+  const productId = Number(localStorage.getItem('maju_productId'));
+  try {
+    const res = await fetch('/api/subscriptions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getToken() },
+      body: JSON.stringify({ productId, authKey, customerKey })
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* 201/202는 본문 없음 */ }
+    log(`POST /api/subscriptions -> ${res.status}`, data);
+  } catch (e) {
+    log('구독 시작 요청 실패', { error: String(e) });
+  }
+}
+
+async function getMe() {
+  await api('GET', '/api/subscriptions/me');
+}
+
+async function getPayments() {
+  await api('GET', '/api/payments');
+}
+
+// 토스 위젯에서 돌아왔을 때 처리
+(function handleRedirect() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('billing') === 'success' && params.has('authKey') && params.has('customerKey')) {
+    log('토스 카드 등록 성공, 구독 시작 호출', Object.fromEntries(params));
+    createSubscription(params.get('authKey'), params.get('customerKey'));
+  } else if (params.get('billing') === 'fail') {
+    log('토스 카드 등록 실패', Object.fromEntries(params));
+  }
+  if (params.has('billing')) {
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+})();
+
+$('clientKey').value = localStorage.getItem('maju_clientKey') || '';
+renderTokenStatus();
+</script>
+
+</body>
+</html>
