@@ -10,6 +10,7 @@ DB·Ollama가 있는 Windows PC에서 Prometheus와 Grafana를 띄워, 아래 �
 
 Ollama는 자체 지표 주소가 없어서, LLM 응답 시간은 백엔드(Spring AI)가 잰 값으로 본다.
 Prometheus(9090)·Grafana(3000)는 인증 없이 열리는 부분이 있어 이 PC(127.0.0.1)에서만 연다.
+Grafana만 Tailscale 사설망에 공유해 다른 컴퓨터에서 본다(6번).
 
 ## 1. EC2: 8081을 Tailscale 안에만 공유 (한 번만)
 
@@ -75,5 +76,18 @@ docker compose up -d
 | windows DOWN | `localhost:9182/metrics`가 열리는지, Windows 방화벽이 9182를 막는지 |
 | postgres DOWN | `.env`의 주소·계정, DB 컨테이너가 5432를 이 PC에 열었는지 |
 | LLM 패널이 비어 있음 | 채팅을 한 번 보낸 뒤 `/actuator/prometheus`에서 `gen_ai` 지표 이름을 확인하고 대시보드 식을 맞춘다 |
+
+## 6. 다른 컴퓨터(Mac)에서 Grafana 보기
+
+Grafana는 이 PC(127.0.0.1)에만 열려 있다. 관리자 PowerShell에서 Tailscale 사설망에만 공유한다.
+
+```powershell
+tailscale serve --bg --tcp 3000 tcp://127.0.0.1:3000
+tailscale serve status
+```
+
+같은 Tailscale에 있는 컴퓨터에서 `http://<이 PC의 Tailscale 이름>:3000`으로 연다.
+사설망의 다른 사람도 주소를 알면 로그인 화면까지는 보이므로 Grafana 비밀번호는 길게 정한다.
+Prometheus(9090)는 공유하지 않는다(인증 없음).
 
 멈추기: `docker compose down` (지표 기록은 볼륨에 남는다. 지우려면 `down -v`)
