@@ -11,13 +11,20 @@ import web.mvc.maju_back.subscription.toss.exception.TossResultUnknownException;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 //토스페이먼츠 API를 호출
 //빌링키는 URL에 들어가므로, 원본 예외(메시지에 URL이 있음)를 밖으로 넘기거나 로그에 남기지 않음!!!!!!
 @Component
 public class TossPaymentClient {
 
+    //static인 이유: TossPaymentClient를 만들때마다 항상 똑같은 값을 가지기 때문에
+    //-> 즉 인스턴스마다 값을 따로 가질 이유가 없어서 static으로 선언함
+
     private static final String IDEMPOTENCY_KEY = "Idempotency-Key"; //토스에서 정해둔 헤더 이름
+    //기존 결제가 이미 있을 수 있는 오류 코드(문자열 안에 DUPLICATE.. 문자열이 있는지만 확인하면 됨
+    //Set은 해시로 바로 찾는 O(1)이기 때문에 Set 사용
+    private static final Set<String> EXISTING_PAYMENT_CODES = Set.of("DUPLICATED_ORDER_ID");
 
     private final RestClient restClient;
 
@@ -81,10 +88,15 @@ public class TossPaymentClient {
         }
     }
 
-    //거절(4xx)과 결과 모름(타임아웃, 5xx, 409 처리 중)을 나눔
+    //거절(4xx, 실제 카드 거절)과 결과 모름(타임아웃, 5xx, 409·기존 결제 가능성 있는 코드)을 나눔
     private RuntimeException toTossException(RuntimeException e) {
         if (e instanceof HttpClientErrorException error && !(e instanceof HttpClientErrorException.Conflict)) {
-            return new TossDeclinedException(error.getResponseBodyAs(TossErrorResponse.class).code());
+            String code = error.getResponseBodyAs(TossErrorResponse.class).code();
+            //토스가 응답으로 준 code라는 변수(문자열 하나)를, 그 Set 안에 똑같은 문자열이 있는지 통째로 비교함
+            if (EXISTING_PAYMENT_CODES.contains(code)) {
+                return new TossResultUnknownException(code);
+            }
+            return new TossDeclinedException(code);
         }
         return new TossResultUnknownException(e.getClass().getSimpleName());
     }
