@@ -274,11 +274,12 @@ jobs:
             # 임베딩 서버와 같은 네트워크를 사용하고 메모리는 1g로 제한한다.
             # 이미지 폴더와 푸시 키 폴더(읽기 전용), 로그 저장용 볼륨을 연결한다.
             # 애플리케이션 로그는 INFO로 설정하고 Docker 콘솔 로그는 파일당 10MB, 최대 3개로 제한한다.
-            # 상태 확인·지표(Actuator)는 관리 포트 8081에서만 연다. 8081은 -p로 내보내지 않아 밖에서는 볼 수 없다.
+            # 상태 확인·지표(Actuator)는 관리 포트 8081에서만 연다. 8081은 EC2 안(127.0.0.1)에만 열어 인터넷에서는 볼 수 없다.
+            # 모니터링 PC는 EC2의 tailscale serve로 사설망(Tailscale) 안에서만 읽는다(monitoring/README.md).
             # 공개하는 항목은 health와 prometheus 두 개뿐이다.
             run_backend() {
               docker run -d --name maju-back --restart unless-stopped \
-                --network "$NETWORK" -p 8080:8080 --memory 1g \
+                --network "$NETWORK" -p 8080:8080 -p 127.0.0.1:8081:8081 --memory 1g \
                 --env-file "$ENV_FILE" \
                 --mount "type=volume,src=$LOG_VOLUME,dst=/app/logs" \
                 --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
