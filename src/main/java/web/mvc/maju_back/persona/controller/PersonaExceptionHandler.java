@@ -19,7 +19,7 @@ import web.mvc.maju_back.persona.exception.PreviewGenerationFailedException;
 
 // 다른 도메인 컨트롤러의 오류 응답에 영향을 주지 않도록 페르소나 컨트롤러로 범위를 제한
 @RestControllerAdvice(assignableTypes = {PersonaCategoryController.class, PersonaController.class,
-        PersonaImageController.class})
+        PersonaImageController.class, PersonaAlbumController.class})
 public class PersonaExceptionHandler implements Ordered {
 
     /** 페르소나 요청의 타입 변환 예외를 전역 이미지 예외 처리기보다 먼저 처리합니다. */

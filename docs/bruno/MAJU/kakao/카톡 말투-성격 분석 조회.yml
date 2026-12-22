@@ -6,6 +6,9 @@ info:
 http:
   method: GET
   url: "{{baseUrl}}/api/analysis-jobs/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{accessToken}}
   auth: inherit
 
 settings:
