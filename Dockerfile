@@ -8,7 +8,12 @@ WORKDIR /extract
 # 실행용 jar(-SNAPSHOT.jar)만 가져온다. 라이브러리가 빠진 -plain.jar는 이름이 달라 섞이지 않는다.
 # jar가 없으면 여기서 "파일 없음"으로 바로 실패해, 빌드를 빼먹은 것을 알 수 있다.
 COPY build/libs/*-SNAPSHOT.jar application.jar
-RUN java -Djarmode=tools -jar application.jar extract --layers --destination extracted
+# --launcher로 풀면 jar로 다시 묶지 않고 폴더(BOOT-INF/classes 등)로 풀려서, 아래에서 설정 파일 하나만 지울 수 있다.
+RUN java -Djarmode=tools -jar application.jar extract --layers --launcher --destination extracted
+# 내 컴퓨터에서 만든 jar에는 각자의 application.properties(비밀값 포함)가 들어갈 수 있어 이미지에서 뺀다.
+# 설정은 실행할 때 --env-file로 넣는다. 예시 파일(.example)은 비밀값이 없어 그대로 둔다.
+RUN rm -f extracted/application/BOOT-INF/classes/application.properties \
+    extracted/application/BOOT-INF/classes/application-*.properties
 
 # 2) 실행 단계: JRE만 있는 가벼운 이미지에 나눈 조각을 차례로 담는다
 FROM eclipse-temurin:21-jre-noble
@@ -23,4 +28,5 @@ USER maju
 EXPOSE 8080
 # 자바는 기본으로 메모리의 25%만 힙으로 써서, 남는 메모리가 있어도 부족해질 수 있다.
 # 75%까지 쓰게 하고, 나머지는 자바의 힙 밖 메모리와 Docker·Tailscale 같은 다른 프로그램 몫으로 남긴다.
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "application.jar"]
+# 폴더로 풀어 담았으므로 jar 대신 Spring Boot 실행기(JarLauncher)로 시작한다.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.launch.JarLauncher"]

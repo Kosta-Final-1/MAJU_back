@@ -2,6 +2,8 @@
 .gradle
 .idea
 build
+# Dockerfile이 Docker 밖에서 만든 실행용 jar를 복사하므로, build 폴더 중 그 jar만 넘긴다.
+!build/libs/*-SNAPSHOT.jar
 target
 logs
 docs
