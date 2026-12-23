@@ -48,15 +48,20 @@ class AnniversaryPlannerTest {
     }
 
     @Test
-    @DisplayName("오후에 보내는 사람은 해마다 바뀐다")
-    void afternoonSenderRotatesByDate() {
-        AnniversaryPlanner sameRule = new AnniversaryPlanner(new AnniversaryMessages());
-        Long thisYear = sameRule.plan(TODAY, NotificationSlot.AFTERNOON, List.of(myDay(100L)), Map.of(), PERSONAS)
-                .getFirst().personaId();
-        Long nextYear = sameRule.plan(TODAY.plusYears(1).plusDays(1), NotificationSlot.AFTERNOON,
-                List.of(myDay(100L)), Map.of(), PERSONAS).getFirst().personaId();
+    @DisplayName("같은 기념일(같은 월·일)이어도 오후에 보내는 사람은 해마다 바뀌고, 세 해면 세 명이 한 번씩 보낸다")
+    void afternoonSenderRotatesByYear() {
+        // 날짜를 하루라도 바꾸면 해마다 바뀌는지 제대로 확인할 수 없어서, 정확히 같은 월·일로만 비교한다.
+        Long thisYear = afternoonSender(TODAY);
+        Long nextYear = afternoonSender(TODAY.plusYears(1));
+        Long yearAfter = afternoonSender(TODAY.plusYears(2));
 
         assertThat(nextYear).isNotEqualTo(thisYear);
+        assertThat(List.of(thisYear, nextYear, yearAfter)).containsExactlyInAnyOrder(ZENNAM.id(), MOM.id(), PUPPY.id());
+    }
+
+    private Long afternoonSender(LocalDate date) {
+        return planner.plan(date, NotificationSlot.AFTERNOON, List.of(myDay(100L)), Map.of(), PERSONAS)
+                .getFirst().personaId();
     }
 
     @Test

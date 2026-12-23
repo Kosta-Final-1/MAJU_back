@@ -14,4 +14,7 @@ public interface NotificationDeliveryRepository extends JpaRepository<Notificati
 
     // 오늘 날짜 알림 중 아직 못 보낸 것을 다시 보낼 때 쓴다.
     List<NotificationDelivery> findAllByOccasionDateAndSentAtIsNull(LocalDate occasionDate);
+
+    // 오늘 이 시간대에 이미 정해 둔 알림을 본다. 사유 키가 ":MORNING"처럼 시간대로 끝나서 끝부분으로 고른다.
+    List<NotificationDelivery> findAllByOccasionDateAndOccasionKeyEndingWith(LocalDate occasionDate, String slotSuffix);
 }

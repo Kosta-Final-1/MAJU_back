@@ -73,7 +73,7 @@ public class AnniversaryPlanner {
 
     /**
      * 이 기억을 챙길 페르소나 중 이번 시간대에 보낼 사람을 고른다.
-     * 아침에는 모두 보내고, 오후·저녁에는 한 명씩만 보낸다. 날짜 기준으로 돌아가서 매년 보내는 사람이 바뀐다.
+     * 아침에는 모두 보내고, 오후·저녁에는 한 명씩만 보낸다. 연도 기준으로 돌아가서 매년 보내는 사람이 바뀐다.
      */
     private List<AnniversaryPersona> senders(
             LocalDate today, NotificationSlot slot, List<AnniversaryTarget> rows,
@@ -82,9 +82,10 @@ public class AnniversaryPlanner {
         if (candidates.isEmpty() || slot == NotificationSlot.MORNING) {
             return candidates;
         }
+        // 같은 기념일은 매년 월·일이 같아서, 날짜 순서(getDayOfYear)로 고르면 해마다 같은 사람이 된다. 그래서 연도로 돌린다.
         // 오후와 저녁이 같은 사람이 되지 않게 저녁은 한 칸 뒤 사람으로 고른다(두 명 이상일 때).
         int offset = slot == NotificationSlot.EVENING ? 1 : 0;
-        int index = Math.floorMod(today.getDayOfYear() + offset, candidates.size());
+        int index = Math.floorMod(today.getYear() + offset, candidates.size());
         return List.of(candidates.get(index));
     }
 

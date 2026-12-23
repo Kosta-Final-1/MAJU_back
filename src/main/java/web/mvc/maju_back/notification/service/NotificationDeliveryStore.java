@@ -1,7 +1,12 @@
 package web.mvc.maju_back.notification.service;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +47,20 @@ public class NotificationDeliveryStore {
                 planned.title(),
                 planned.content()));
         return Optional.of(saved.getId());
+    }
+
+    /**
+     * 오늘 이 시간대에 회원마다 이미 정해 둔 알림 사유 키를 모은다(보냈든 못 보냈든).
+     * 같은 시간대 안에서 기념일이 지워지거나 바뀌어도, 처음 정한 기념일 말고 다른 기념일이 또 가지 않게 하는 데 쓴다.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Set<String>> slotKeysByMember(LocalDate occasionDate, NotificationSlot slot) {
+        Map<Long, Set<String>> keysByMember = new HashMap<>();
+        for (NotificationDelivery delivery : deliveryRepository
+                .findAllByOccasionDateAndOccasionKeyEndingWith(occasionDate, ":" + slot.name())) {
+            keysByMember.computeIfAbsent(delivery.getMemberId(), key -> new HashSet<>()).add(delivery.getOccasionKey());
+        }
+        return keysByMember;
     }
 
     /** FCM 발송에 성공한 뒤 부른다. 이후 같은 시간대 실행에서는 건너뛴다. */

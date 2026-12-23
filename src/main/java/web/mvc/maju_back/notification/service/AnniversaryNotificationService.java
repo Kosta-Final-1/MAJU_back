@@ -77,8 +77,15 @@ public class AnniversaryNotificationService {
         NotificationSlot slot = NotificationSlot.at(now.getHour(), afternoonStartHour, eveningStartHour);
 
         List<PlannedNotification> planned = plan(today, slot);
+        if (planned.isEmpty()) {
+            return 0;
+        }
+        Map<Long, Set<String>> alreadyPlanned = deliveryStore.slotKeysByMember(today, slot);
         int sentCount = 0;
         for (PlannedNotification notification : planned) {
+            if (isOtherAnniversaryInSameSlot(notification, alreadyPlanned)) {
+                continue;
+            }
             if (send(notification)) {
                 sentCount++;
             }
@@ -94,12 +101,36 @@ public class AnniversaryNotificationService {
             return List.of();
         }
         Set<Long> memoryInfoIds = new HashSet<>();
-        Set<Long> memberIds = new LinkedHashSet<>();
         for (AnniversaryTarget target : targets) {
             memoryInfoIds.add(target.memoryInfoId());
+        }
+        Map<Long, Set<String>> categories = categoriesByMemory(memoryInfoIds);
+        // 대상 조회와 카테고리 조회 사이에 기억이 "비밀" 등으로 바뀌었을 수 있어, 새로 읽은 카테고리로 한 번 더 거른다.
+        List<AnniversaryTarget> allowed = targets.stream()
+                .filter(target -> !hasExcludedCategory(categories.get(target.memoryInfoId())))
+                .toList();
+        if (allowed.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> memberIds = new LinkedHashSet<>();
+        for (AnniversaryTarget target : allowed) {
             memberIds.add(target.memberId());
         }
-        return planner.plan(today, slot, targets, categoriesByMemory(memoryInfoIds), personasByMember(memberIds));
+        return planner.plan(today, slot, allowed, categories, personasByMember(memberIds));
+    }
+
+    private boolean hasExcludedCategory(Set<String> categories) {
+        return categories != null && categories.stream().anyMatch(EXCLUDED_CATEGORIES::contains);
+    }
+
+    /**
+     * 이 회원에게 오늘 이 시간대에 이미 다른 기념일 알림을 정해 뒀으면 true다.
+     * 예: 9시에 A를 보낸 뒤 A를 지우면 10시에는 목록이 [B]라 B가 또 아침 알림으로 갈 수 있다. 처음 정한 A만 유지해 시간대마다 하나를 지킨다.
+     * 같은 기념일을 여러 페르소나가 보내는 아침 알림은 사유 키가 같아서 막지 않는다.
+     */
+    private boolean isOtherAnniversaryInSameSlot(PlannedNotification notification, Map<Long, Set<String>> alreadyPlanned) {
+        Set<String> keys = alreadyPlanned.get(notification.memberId());
+        return keys != null && !keys.contains(notification.occasionKey());
     }
 
     private Map<Long, Set<String>> categoriesByMemory(Set<Long> memoryInfoIds) {
@@ -138,7 +169,7 @@ public class AnniversaryNotificationService {
                 // 받을 기기가 없거나 모두 실패했다. 보냄 표시를 하지 않아 다음 실행 때 다시 시도한다.
                 return false;
             }
-            deliveryStore.markSent(deliveryId.get(), clock.instant());
+            markSent(notification, deliveryId.get());
             return true;
         } catch (RuntimeException exception) {
             // 알림 내용이나 토큰은 남기지 않고 어느 건인지만 남긴다.
@@ -146,6 +177,21 @@ public class AnniversaryNotificationService {
                     notification.memberId(), notification.personaId(), notification.occasionKey(),
                     exception.getClass().getSimpleName());
             return false;
+        }
+    }
+
+    /**
+     * 푸시는 이미 나갔으니, 보냄 표시 저장이 실패해도 "발송 실패"로 보지 않는다.
+     * 표시가 남지 않으면 다음 정각에 같은 알림이 한 번 더 갈 수 있어, 따로 ERROR로 남겨 바로 알 수 있게 한다.
+     * 한 번 덜 가는 것보다 드물게 한 번 더 가는 쪽을 택했다(보내기 전에 표시하면 실제로 못 보낸 알림이 빠진다).
+     */
+    private void markSent(PlannedNotification notification, Long deliveryId) {
+        try {
+            deliveryStore.markSent(deliveryId, clock.instant());
+        } catch (RuntimeException exception) {
+            log.error("기념일 알림은 보냈지만 보냄 표시를 저장하지 못함. 다음 정각에 한 번 더 갈 수 있음 deliveryId={} memberId={} key={} error={}",
+                    deliveryId, notification.memberId(), notification.occasionKey(),
+                    exception.getClass().getSimpleName());
         }
     }
 

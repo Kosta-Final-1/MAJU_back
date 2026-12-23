@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -82,6 +84,24 @@ class NotificationDeliveryStoreTest {
         assertThat(store.claim(planned)).isEmpty();
         assertThat(deliveryRepository.findById(id).orElseThrow().getSentAt())
                 .isEqualTo(Instant.parse("2026-03-15T00:00:05Z"));
+    }
+
+    @Test
+    @DisplayName("오늘 이 시간대에 회원마다 정해 둔 사유 키를 보냈든 못 보냈든 모두 모은다")
+    void collectsSlotKeysByMember() {
+        Long sent = store.claim(planned).orElseThrow();
+        store.markSent(sent, Instant.now());
+        store.claim(new PlannedNotification(planned.memberId(), 101L, planned.personaId(),
+                "MEMORY:101:MORNING", TODAY, "젠남", "또 다른 기념일"));
+        store.claim(new PlannedNotification(planned.memberId(), 100L, planned.personaId(),
+                "MEMORY:100:AFTERNOON", TODAY, "젠남", "오후 인사"));
+        store.claim(new PlannedNotification(planned.memberId(), 100L, planned.personaId(),
+                "MEMORY:100:MORNING", TODAY.minusDays(1), "젠남", "어제"));
+
+        Map<Long, Set<String>> keys = store.slotKeysByMember(TODAY, NotificationSlot.MORNING);
+
+        assertThat(keys).containsOnlyKeys(planned.memberId());
+        assertThat(keys.get(planned.memberId())).containsExactlyInAnyOrder("MEMORY:100:MORNING", "MEMORY:101:MORNING");
     }
 
     @Test

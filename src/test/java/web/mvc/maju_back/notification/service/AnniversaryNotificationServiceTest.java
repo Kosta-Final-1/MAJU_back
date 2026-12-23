@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -16,7 +17,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -117,6 +120,58 @@ class AnniversaryNotificationServiceTest {
         assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(1);
 
         verify(deliveryStore, never()).markSent(eq(1L), any());
+        verify(deliveryStore).markSent(2L, MORNING_KST);
+    }
+
+    @Test
+    @DisplayName("같은 시간대에 이미 다른 기념일 알림을 정해 둔 회원에게는 새 기념일을 보내지 않는다")
+    void keepsFirstAnniversaryOfSlot() {
+        givenMyDayToday();
+        when(deliveryStore.slotKeysByMember(LocalDate.of(2026, 3, 15), NotificationSlot.MORNING))
+                .thenReturn(Map.of(MEMBER_ID, Set.of("MEMORY:999:MORNING")));
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isZero();
+
+        verify(deliveryStore, never()).claim(any());
+    }
+
+    @Test
+    @DisplayName("같은 기념일이면 이미 정해 둔 기록이 있어도 막지 않는다(아침에 여러 페르소나가 보내는 경우)")
+    void sameAnniversaryIsNotBlocked() {
+        givenMyDayToday();
+        when(deliveryStore.slotKeysByMember(LocalDate.of(2026, 3, 15), NotificationSlot.MORNING))
+                .thenReturn(Map.of(MEMBER_ID, Set.of("MEMORY:100:MORNING")));
+        when(deliveryStore.claim(any())).thenReturn(Optional.of(1L), Optional.empty());
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(1);
+
+        verify(deliveryStore, times(2)).claim(any());
+    }
+
+    @Test
+    @DisplayName("대상을 찾은 뒤 카테고리가 비밀로 바뀌었으면 새로 읽은 카테고리로 한 번 더 걸러 보내지 않는다")
+    void rechecksExcludedCategories() {
+        givenMyDayToday();
+        when(queryRepository.findCategories(anyCollection()))
+                .thenReturn(List.<Object[]>of(new Object[]{MEMORY_ID, "기념"}, new Object[]{MEMORY_ID, "비밀"}));
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isZero();
+
+        verify(deliveryStore, never()).claim(any());
+        verify(pushSender, never()).sendToMember(any(), any());
+    }
+
+    @Test
+    @DisplayName("푸시는 나갔는데 보냄 표시 저장이 실패해도 보낸 것으로 세고 다음 건을 계속 보낸다")
+    void markSentFailureStillCountsAsSent() {
+        givenMyDayToday();
+        when(deliveryStore.claim(any())).thenReturn(Optional.of(1L), Optional.of(2L));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+        doThrow(new IllegalStateException("db down")).when(deliveryStore).markSent(eq(1L), any());
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(2);
+
         verify(deliveryStore).markSent(2L, MORNING_KST);
     }
 
