@@ -118,18 +118,23 @@ class AnniversaryQueryRepositoryTest {
     }
 
     @Test
-    @DisplayName("회원의 ACTIVE 페르소나만 id 순서로 이름과 함께 가져온다")
+    @DisplayName("여러 회원의 ACTIVE 페르소나만 회원·id 순서로 이름과 함께 한 번에 가져온다")
     void findsActivePersonasInIdOrder() {
         Persona mom = saveActivePersona(member, "엄마");
         personaRepository.save(Persona.create(member, personaInfo("작성 중")));
         Persona removed = saveActivePersona(member, "지운 페르소나");
         removed.softDelete(Instant.now());
+        Member other = memberRepository.save(new Member("other@example.com", "test-hash", "다른회원"));
+        Persona otherPersona = saveActivePersona(other, "다른 회원 페르소나");
+        Member notAsked = memberRepository.save(new Member("skip@example.com", "test-hash", "안물어봄"));
+        saveActivePersona(notAsked, "조회 안 함");
         personaRepository.flush();
 
-        List<Object[]> rows = anniversaryQueryRepository.findActivePersonas(member.getId());
+        List<Object[]> rows = anniversaryQueryRepository.findActivePersonas(List.of(member.getId(), other.getId()));
 
-        assertThat(rows).extracting(row -> row[0]).containsExactly(zennam.getId(), mom.getId());
-        assertThat(rows).extracting(row -> row[1]).containsExactly("젠남", "엄마");
+        assertThat(rows).extracting(row -> row[1]).containsExactly(zennam.getId(), mom.getId(), otherPersona.getId());
+        assertThat(rows).extracting(row -> row[0]).containsExactly(member.getId(), member.getId(), other.getId());
+        assertThat(rows).extracting(row -> row[2]).containsExactly("젠남", "엄마", "다른 회원 페르소나");
     }
 
     private List<AnniversaryTarget> findToday() {

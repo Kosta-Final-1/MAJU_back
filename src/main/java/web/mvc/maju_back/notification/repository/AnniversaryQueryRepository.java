@@ -53,16 +53,16 @@ public interface AnniversaryQueryRepository extends Repository<ExactMemory, Long
     List<Object[]> findCategories(@Param("memoryInfoIds") Collection<Long> memoryInfoIds);
 
     /**
-     * 회원의 ACTIVE 페르소나를 [id, 이름] 쌍으로 가져온다. 이름은 알림 제목에 쓴다.
-     * "나의 날"에 오후·저녁에 보낼 페르소나를 돌아가며 고르려고 id 순서로 고정한다.
+     * 여러 회원의 ACTIVE 페르소나를 [회원 id, 페르소나 id, 이름]으로 한 번에 가져온다. 회원마다 따로 조회하지 않게 한다.
+     * 이름은 알림 제목에 쓴다. "나의 날"에 오후·저녁에 보낼 페르소나를 돌아가며 고르려고 id 순서로 고정한다.
      */
     @Query("""
-            select p.id, personaInfo.name
+            select p.member.id, p.id, personaInfo.name
             from Persona p join p.personaInfo personaInfo
-            where p.member.id = :memberId
+            where p.member.id in :memberIds
               and p.status = web.mvc.maju_back.persona.domain.PersonaStatus.ACTIVE
               and p.deletedAt is null
-            order by p.id
+            order by p.member.id, p.id
             """)
-    List<Object[]> findActivePersonas(@Param("memberId") Long memberId);
+    List<Object[]> findActivePersonas(@Param("memberIds") Collection<Long> memberIds);
 }
