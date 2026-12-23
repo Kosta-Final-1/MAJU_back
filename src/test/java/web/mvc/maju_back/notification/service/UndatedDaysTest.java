@@ -28,7 +28,28 @@ class UndatedDaysTest {
         LocalDate today = LocalDate.of(2027, 3, 1);
 
         assertThat(UndatedDays.candidateMonths(today)).containsExactly(2, 3);
-        assertThat(UndatedDays.candidateDays(today)).containsExactly(1, 2, 28);
+        assertThat(UndatedDays.candidateDays(today)).containsExactly(1, 2, 28, 29);
+    }
+
+    @Test
+    @DisplayName("평년 3월 1일에도 윤년 한국 3월 1일 새벽(UTC 2월 29일)에 남긴 기억을 찾는다")
+    void commonYearMarchFirstFindsLeapYearMemory() {
+        LocalDate today = LocalDate.of(2025, 3, 1);
+        Instant leapYearEarlyMorning = Instant.parse("2024-02-29T15:30:00Z");
+
+        // DB가 UTC로 꺼내는 일은 29라 후보에 있어야 하고, 한국 날짜로는 3월 1일이라 오늘이 맞다.
+        assertThat(UndatedDays.candidateDays(today)).contains(29);
+        assertThat(UndatedDays.isToday(leapYearEarlyMorning, today, KOREA)).isTrue();
+    }
+
+    @Test
+    @DisplayName("윤년 3월 1일에도 평년 한국 3월 1일 새벽(UTC 2월 28일)에 남긴 기억을 찾는다")
+    void leapYearMarchFirstFindsCommonYearMemory() {
+        LocalDate today = LocalDate.of(2028, 3, 1);
+        Instant commonYearEarlyMorning = Instant.parse("2027-02-28T16:00:00Z");
+
+        assertThat(UndatedDays.candidateDays(today)).contains(28);
+        assertThat(UndatedDays.isToday(commonYearEarlyMorning, today, KOREA)).isTrue();
     }
 
     @Test

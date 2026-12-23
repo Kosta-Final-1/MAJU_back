@@ -3,6 +3,7 @@ package web.mvc.maju_back.notification.service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -17,10 +18,13 @@ import java.util.TreeSet;
  */
 public final class UndatedDays {
 
+    // 윤년(2024) 하나와 평년(2025) 하나다. 기억을 남긴 해가 윤년인지 평년인지에 따라 3월 1일의 "어제"가 2월 29일이기도, 28일이기도 해서 둘 다 본다.
+    private static final List<Integer> LEAP_AND_COMMON_YEARS = List.of(2024, 2025);
+
     private UndatedDays() {
     }
 
-    /** DB에서 넉넉하게 찾을 월 목록이다. 어제·오늘·내일의 월이다. */
+    /** DB에서 넉넉하게 찾을 월 목록이다. 어제·오늘·내일의 월이다(윤년·평년 둘 다). */
     public static Set<Integer> candidateMonths(LocalDate today) {
         Set<Integer> months = new TreeSet<>();
         for (LocalDate date : window(today)) {
@@ -30,7 +34,8 @@ public final class UndatedDays {
     }
 
     /**
-     * DB에서 넉넉하게 찾을 일 목록이다. 어제·오늘·내일의 일이다.
+     * DB에서 넉넉하게 찾을 일 목록이다. 어제·오늘·내일의 일이다(윤년·평년 둘 다).
+     * 예: 3월 1일에는 28일과 29일을 모두 넣는다. 평년인 올해 3월 1일이라도, 윤년에 한국 3월 1일 새벽에 남긴 기억은 UTC로 2월 29일이라서다.
      * 윤년이 아닌 해의 2월 28일에는 29일도 넣는다(AnniversaryDays와 같은 규칙). 2월 29일에 남긴 기억도 찾게 한다.
      */
     public static Set<Integer> candidateDays(LocalDate today) {
@@ -59,7 +64,13 @@ public final class UndatedDays {
                 && AnniversaryDays.of(today).contains(created.getDayOfMonth());
     }
 
+    // 오늘의 월·일을 윤년과 평년에 각각 놓고 어제·오늘·내일을 모은다. 2월 29일은 평년에서 2월 28일이 된다.
     private static List<LocalDate> window(LocalDate today) {
-        return List.of(today.minusDays(1), today, today.plusDays(1));
+        List<LocalDate> dates = new ArrayList<>();
+        for (int year : LEAP_AND_COMMON_YEARS) {
+            LocalDate sameDay = today.withYear(year);
+            dates.addAll(List.of(sameDay.minusDays(1), sameDay, sameDay.plusDays(1)));
+        }
+        return dates;
     }
 }
