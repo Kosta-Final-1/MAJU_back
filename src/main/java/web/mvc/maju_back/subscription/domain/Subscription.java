@@ -87,6 +87,11 @@ public class Subscription {
         this.renewalFailureCount = 0;
     }
 
+    //카드 등록·첫 결제를 시작하기 직전에 이 구독을 선점함 -> 동시에 들어온 다른 요청이 끼어들지 못하게 막음
+    public void markProcessing() {
+        this.status = SubscriptionStatus.PROCESSING;
+    }
+
     //빌링키를 저장 -> 이 시점엔 Payment가 아직 없음
     public void applyBillingKey(String billingKeyEncrypted) {
         this.billingKeyEncrypted = billingKeyEncrypted;

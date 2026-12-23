@@ -25,6 +25,7 @@ public class SubscriptionPrepareService {
 
     private static final String ORDER_NAME_SUFFIX = " 구독"; //토스 결제창에 보여줄 단어를 상수로 정의
     private static final String RESULT_UNKNOWN_NOT_FOUND = "RESULT_UNKNOWN_NOT_FOUND"; //재조회했는데도 결제를 못찾았다는 실패사유 코드로 쓸 문자열
+    private static final String RECONCILE_UNAVAILABLE = "RECONCILE_UNAVAILABLE"; //재조회마저 실패해서 결제 여부를 확인 못했다는 실패사유 코드. orderId로 수동 확인 필요
 
     private final TossPaymentClient tossPaymentClient;
     private final BillingKeyEncryptor billingKeyEncryptor;
@@ -43,12 +44,22 @@ public class SubscriptionPrepareService {
     //구독 시작 메서드 (빌링키 발급 → 자동결제 승인 → 결과 저장)
     public SubscriptionCreateOutcome createSubscription(Long memberId, SubscriptionCreateRequest request) {
 
-        //pending 상태인지 체크하기
-        subscriptionStateService.verifyPendingCheckout(memberId, request.productId(), request.customerKey());
+        //PENDING인 구독을 선점(PROCESSING으로 전환) -> 동시 요청이 같은 구독으로 들어오지 못하게 막음
+        subscriptionStateService.claimPendingSubscription(memberId, request.productId(), request.customerKey());
 
         //토스에게 authKey를 기반으로 빌링키를 발급해달라고 요청 -> 실제로 토스와 통신함
-        var billingKeyResponse =
-                tossPaymentClient.issueBillingKey(request.authKey(), request.customerKey());
+        TossBillingKeyResponse billingKeyResponse;
+        try {
+            billingKeyResponse = tossPaymentClient.issueBillingKey(request.authKey(), request.customerKey());
+        } catch (TossDeclinedException e) {
+            //카드 등록 자체가 거절됨 -> 선점(PROCESSING)을 풀어줘야 재시도할 수 있음
+            subscriptionStateService.markBillingKeyFailed(memberId);
+            throw new PaymentDeclinedException();
+        } catch (TossResultUnknownException e) {
+            //카드 등록 결과를 모름(타임아웃 등) -> 빌링키는 orderId 같은 조회 수단이 없어 재조회가 불가능함. 선점만 풀고 재시도하게 함
+            subscriptionStateService.markBillingKeyFailed(memberId);
+            throw e;
+        }
 
         //받은 빌링키를 암호화
         String billingKeyEncrypted = billingKeyEncryptor.encrypt(billingKeyResponse.billingKey());
@@ -98,7 +109,9 @@ public class SubscriptionPrepareService {
         try {
             found = tossPaymentClient.findByOrderId(chargeInfo.orderId());
         } catch (TossResultUnknownException e) {
-            //재조회마저 실패 => 아무 것도 저장하지 않음. 필요하면 orderId로 수동 확인한다
+            //재조회마저 실패: 결제 여부를 확정할 수 없으므로 기록을 남기고 실패 처리. orderId로 수동 확인 필요
+            subscriptionStateService.markFirstPaymentFailed(
+                    memberId, chargeInfo.subscriptionProductId(), chargeInfo.orderId(), RECONCILE_UNAVAILABLE);
             return SubscriptionCreateOutcome.PENDING_CONFIRMATION;
         }
 

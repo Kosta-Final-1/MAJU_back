@@ -69,16 +69,26 @@ public class SubscriptionStateService {
                 subScriptionProduct.getId(), subScriptionProduct.getPrice());
     }
 
-    //빌링키 발급(외부 호출) 전에 구독 상태 검증
-    @Transactional(readOnly = true)
-    public void verifyPendingCheckout(Long memberId, Long productId, String customerKey) {
+    //빌링키 발급(외부 호출) 전에 구독을 선점함 -> PENDING인 구독만 PROCESSING으로 바꿔 동시 요청을 막는다
+    @Transactional
+    public void claimPendingSubscription(Long memberId, Long productId, String customerKey) {
 
-        //member에 해당하는 구독 찾기
-        var subscription = subscriptionRepository.findByMemberId(memberId)
+        //memberId에 해당하는 구독 행을 잠구면서 가져오기 -> 동시 요청이 같은 행을 선점하지 못하게 함
+        var subscription = subscriptionRepository.findForUpdateByMemberId(memberId)
                 .orElseThrow(() -> new SubscriptionNotFoundException());
 
-        //구독 검증
-        validatePending(subscription, productId, customerKey);
+        //PENDING 상태인지 검증
+        validatePending(subscription, productId, customerKey, SubscriptionStatus.PENDING);
+
+        subscription.markProcessing(); //이 구독을 선점
+    }
+
+    //빌링키 발급(카드 등록) 자체가 실패했을때 선점을 풀어줌. 이 시점엔 Payment를 만들 정보(orderId 등)가 없음
+    @Transactional
+    public void markBillingKeyFailed(Long memberId) {
+        subscriptionRepository.findForUpdateByMemberId(memberId)
+                .orElseThrow(() -> new SubscriptionNotFoundException())
+                .markFailed();
     }
 
     //빌링키 암호화 해서 저장
@@ -89,8 +99,8 @@ public class SubscriptionStateService {
         var subscription = subscriptionRepository.findForUpdateByMemberId(memberId)
                 .orElseThrow(() -> new SubscriptionNotFoundException());
 
-        //PENDING 상태인지 검증
-        validatePending(subscription, productId, customerKey);
+        //이 요청이 선점(claimPendingSubscription)한 PROCESSING 상태가 맞는지 검증
+        validatePending(subscription, productId, customerKey, SubscriptionStatus.PROCESSING);
 
         //빌링키 저장
         subscription.applyBillingKey(billingKeyEncrypted);
@@ -145,9 +155,9 @@ public class SubscriptionStateService {
     }
 
     //===================헬퍼 메서드====================//
-    private void validatePending(Subscription subscription, Long productId, String customerKey) {
-       //(1) 구독 상태가 PENDING이 맞는지 검증
-        if (subscription.getStatus() != SubscriptionStatus.PENDING
+    private void validatePending(Subscription subscription, Long productId, String customerKey, SubscriptionStatus expectedStatus) {
+       //(1) 구독 상태가 기대한 상태(PENDING 또는 PROCESSING)가 맞는지 검증
+        if (subscription.getStatus() != expectedStatus
                 || !subscription.getCustomerKey().equals(customerKey) //(2)요청으로 들어온 customerKey가 디비에 저장된 값이 맞는지 검증
                 || !subscription.getSubscriptionProduct().getId().equals(productId)) { //구독을 생성했을때 저장한 product가 맞는지 검증
             throw new SubscriptionNotFoundException(); //구독을 못찾았다는 예외
