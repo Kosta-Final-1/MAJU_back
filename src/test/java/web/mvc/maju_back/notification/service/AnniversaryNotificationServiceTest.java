@@ -54,6 +54,13 @@ class AnniversaryNotificationServiceTest {
     private static final Long MEMBER_ID = 1L;
     private static final Long ZENNAM = 10L;
     private static final Long MOM = 11L;
+    // 한국 시각 2026-12-25 09:00과 14:00, 그 다음 정각이다. 크리스마스다.
+    private static final Instant CHRISTMAS_MORNING_KST = Instant.parse("2026-12-25T00:00:00Z");
+    private static final Instant CHRISTMAS_AFTERNOON_KST = Instant.parse("2026-12-25T05:00:00Z");
+    private static final Instant CHRISTMAS_NEXT_AFTERNOON_HOUR_KST = Instant.parse("2026-12-25T06:00:00Z");
+    // 한국 시각 2026-05-08 09:00과 10:00이다. 어버이날이다.
+    private static final Instant PARENTS_DAY_MORNING_KST = Instant.parse("2026-05-08T00:00:00Z");
+    private static final Instant PARENTS_DAY_NEXT_MORNING_HOUR_KST = Instant.parse("2026-05-08T01:00:00Z");
 
     @Autowired
     private NotificationDeliveryRepository deliveryRepository;
@@ -232,7 +239,7 @@ class AnniversaryNotificationServiceTest {
 
         service(Instant.parse("2027-02-27T15:00:00Z")).sendCurrentSlot();
 
-        verify(queryRepository).findTargets(2, List.of(28, 29), AnniversaryNotificationService.EXCLUDED_CATEGORIES);
+        verify(queryRepository).findTargets(2, List.of(28, 29), TodayOccasionReader.EXCLUDED_CATEGORIES);
     }
 
     @Test
@@ -244,6 +251,139 @@ class AnniversaryNotificationServiceTest {
         assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(1);
 
         assertThat(sentPersonas()).containsExactly(MOM);
+    }
+
+    @Test
+    @DisplayName("크리스마스 아침: 기억이 없어도 기기 있는 회원의 페르소나 모두가 공휴일 알림을 보낸다")
+    void christmasMorningSendsFromPushablePersonas() {
+        givenPushablePersonas(persona(ZENNAM, "젠남", "회사 동료"), persona(MOM, "엄마", "가족"));
+
+        assertThat(service(CHRISTMAS_MORNING_KST).sendCurrentSlot()).isEqualTo(2);
+
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getOccasionKey)
+                .containsOnly("HOLIDAY:CHRISTMAS:MORNING");
+        assertThat(sentPersonas()).containsExactlyInAnyOrder(ZENNAM, MOM);
+    }
+
+    @Test
+    @DisplayName("어버이날에는 관계에 가족이 있는 페르소나만 보낸다")
+    void parentsDayOnlyFamily() {
+        givenPushablePersonas(persona(ZENNAM, "젠남", "회사 동료"), persona(MOM, "엄마", "친구, 가족"));
+
+        assertThat(service(PARENTS_DAY_MORNING_KST).sendCurrentSlot()).isEqualTo(1);
+
+        assertThat(sentPersonas()).containsExactly(MOM);
+    }
+
+    @Test
+    @DisplayName("날짜 없는 기억은 남긴 시각을 한국 날짜로 바꿔 오늘인 것만 보낸다")
+    void undatedUsesKoreanDate() {
+        // 한국 3월 15일 0시 30분에 남긴 기억은 보내고, UTC로만 3월 15일(한국 3월 16일)인 기억은 보내지 않는다.
+        givenUndatedMemories(
+                undated(300L, null, Instant.parse("2025-03-14T15:30:00Z")),
+                undated(301L, null, Instant.parse("2025-03-15T15:30:00Z")));
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(2);
+
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getOccasionKey)
+                .containsOnly("UNDATED:300:MORNING");
+    }
+
+    @Test
+    @DisplayName("기억과 공휴일이 같은 날이면 아침은 기억, 오후는 공휴일을 보낸다")
+    void datedMemoryComesBeforeHoliday() {
+        givenTodayMemories(personaMemory(100L, ZENNAM));
+        givenPushablePersonas(persona(ZENNAM, "젠남", "회사 동료"), persona(MOM, "엄마", "가족"));
+
+        service(CHRISTMAS_MORNING_KST).sendCurrentSlot();
+        service(CHRISTMAS_AFTERNOON_KST).sendCurrentSlot();
+
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getOccasionKey)
+                .containsExactly("MEMORY:100:MORNING", "HOLIDAY:CHRISTMAS:AFTERNOON");
+    }
+
+    @Test
+    @DisplayName("기억만 있고 기기가 없는 회원에게는 크리스마스여도 공휴일 계획을 만들지 않고, 그 페르소나들의 채팅방도 만들지 않는다")
+    void noHolidayPlanForMemberWithoutDevice() {
+        givenTodayMemories(personaMemory(100L, ZENNAM));
+        givenPushablePersonas();
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+
+        service(CHRISTMAS_MORNING_KST).sendCurrentSlot();
+        service(CHRISTMAS_AFTERNOON_KST).sendCurrentSlot();
+
+        // 공휴일 자리가 없으니 아침·오후 모두 기억 알림이다.
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getOccasionKey)
+                .containsExactly("MEMORY:100:MORNING", "MEMORY:100:AFTERNOON");
+        verify(chatRoomService, never()).create(MEMBER_ID, MOM);
+    }
+
+    @Test
+    @DisplayName("공휴일 알림을 정한 페르소나가 비활성화되면 재시도하지 않고 다른 페르소나로 대체하지도 않는다")
+    void holidayRetrySkipsInactivePersona() {
+        givenPushablePersonas(persona(ZENNAM, "젠남", "회사 동료"), persona(MOM, "엄마", "가족"));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+        service(CHRISTMAS_AFTERNOON_KST).sendCurrentSlot();
+        Long plannedPersona = deliveryRepository.findAll().getFirst().getPersonaId();
+
+        Long other = plannedPersona.equals(ZENNAM) ? MOM : ZENNAM;
+        givenPushablePersonas(persona(other, "남은 페르소나", "가족"));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+        assertThat(service(CHRISTMAS_NEXT_AFTERNOON_HOUR_KST).sendCurrentSlot()).isZero();
+
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getPersonaId)
+                .containsExactly(plannedPersona);
+    }
+
+    @Test
+    @DisplayName("어버이날 계획 뒤 관계에서 가족이 빠지면 재시도하지 않는다")
+    void parentsDayRetrySkipsWhenFamilyRemoved() {
+        givenPushablePersonas(persona(MOM, "엄마", "가족"));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+        service(PARENTS_DAY_MORNING_KST).sendCurrentSlot();
+
+        givenPushablePersonas(persona(MOM, "엄마", "친구"));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+        assertThat(service(PARENTS_DAY_NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isZero();
+
+        assertThat(sentPersonas()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("날짜 없는 기억이 계획 뒤 지워지면 재시도하지 않는다")
+    void undatedRetrySkipsDeletedMemory() {
+        givenUndatedMemories(undated(300L, ZENNAM, Instant.parse("2025-03-15T03:00:00Z")));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+        service(MORNING_KST).sendCurrentSlot();
+
+        givenUndatedMemories();
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isZero();
+
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getOccasionKey)
+                .containsExactly("UNDATED:300:MORNING");
+    }
+
+    @Test
+    @DisplayName("모르는 종류의 키는 보내지 않고, 다른 알림은 계속 보낸다")
+    void skipsUnknownKey() {
+        Long otherMember = 2L;
+        deliveryRepository.save(new NotificationDelivery(otherMember, ZENNAM, "BIRTHDAY:1:MORNING", TODAY, "젠남", "?"));
+        givenTodayMemories(myDay(100L));
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(2);
+
+        verify(pushSender, never()).sendToMember(eq(otherMember), any());
+    }
+
+    @Test
+    @DisplayName("공휴일이 아닌 날에는 전체 회원 페르소나를 조회하지 않는다")
+    void ordinaryDayDoesNotReadAllMembers() {
+        givenTodayMemories(myDay(100L));
+
+        service(MORNING_KST).sendCurrentSlot();
+
+        verify(queryRepository, never()).findPushablePersonas();
     }
 
     private List<Long> sentPersonas() {
@@ -264,9 +404,26 @@ class AnniversaryNotificationServiceTest {
     private void givenActivePersonas(Long... personaIds) {
         List<Object[]> rows = new ArrayList<>();
         for (Long personaId : personaIds) {
-            rows.add(new Object[]{MEMBER_ID, personaId, personaId.equals(ZENNAM) ? "젠남" : "엄마"});
+            rows.add(new Object[]{MEMBER_ID, personaId, personaId.equals(ZENNAM) ? "젠남" : "엄마", "가족", "반말"});
         }
         when(queryRepository.findActivePersonas(anyCollection())).thenReturn(rows);
+    }
+
+    private void givenUndatedMemories(UndatedTarget... targets) {
+        when(queryRepository.findUndatedTargets(anyCollection(), anyCollection(), any(), anyCollection()))
+                .thenReturn(List.of(targets));
+    }
+
+    private void givenPushablePersonas(Object[]... rows) {
+        when(queryRepository.findPushablePersonas()).thenReturn(List.of(rows));
+    }
+
+    private Object[] persona(Long personaId, String name, String relationship) {
+        return new Object[]{MEMBER_ID, personaId, name, relationship, "반말"};
+    }
+
+    private UndatedTarget undated(Long memoryInfoId, Long personaId, Instant createdAt) {
+        return new UndatedTarget(memoryInfoId * 10, memoryInfoId, MEMBER_ID, personaId, createdAt);
     }
 
     private AnniversaryTarget myDay(Long memoryInfoId) {
@@ -279,8 +436,9 @@ class AnniversaryNotificationServiceTest {
 
     private AnniversaryNotificationService service(Instant now) {
         return new AnniversaryNotificationService(
-                queryRepository,
-                new AnniversaryPlanner(new AnniversaryMessages()),
+                new TodayOccasionReader(queryRepository),
+                new OccasionCollector(new AnniversaryMessages(), new HolidayMessages()),
+                new AnniversaryPlanner(),
                 deliveryStore,
                 chatRoomService,
                 pushSender,

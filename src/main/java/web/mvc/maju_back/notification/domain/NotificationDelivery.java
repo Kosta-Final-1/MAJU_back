@@ -24,7 +24,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class NotificationDelivery {
 
-    private static final String MEMORY_PREFIX = "MEMORY:";
+    // 사유 키는 "종류:가운데 값:시간대" 세 조각이다.
+    private static final int KEY_PART_COUNT = 3;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -72,21 +73,47 @@ public class NotificationDelivery {
      * 기억으로 보내는 알림의 사유 키 예: MEMORY:12:MORNING
      * 하루 세 번 다른 문구로 보내서 시간대까지 붙여야 시간대마다 따로 중복을 막을 수 있다.
      * 기억 하나에 날짜가 여러 개여도 occasionDate로 구분된다.
+     * 운영 DB에 이미 이 모양으로 저장돼 있어서 모양을 바꾸지 않는다.
      */
     public static String memoryKey(Long memoryInfoId, String slotName) {
-        return MEMORY_PREFIX + memoryInfoId + ":" + slotName;
+        return OccasionType.MEMORY.key(String.valueOf(memoryInfoId), slotName);
+    }
+
+    /** 날짜 없는 기억으로 보내는 알림의 사유 키 예: UNDATED:7:EVENING */
+    public static String undatedKey(Long memoryInfoId, String slotName) {
+        return OccasionType.UNDATED.key(String.valueOf(memoryInfoId), slotName);
     }
 
     /**
-     * 기억으로 보낸 알림이면 사유 키에서 기억 id를 꺼낸다. 다른 종류(예: 공휴일)면 null이다.
+     * 공휴일로 보내는 알림의 사유 키 예: HOLIDAY:CHRISTMAS:AFTERNOON
+     * 공휴일 목록(service.Holiday)은 서비스 쪽 규칙이라, 도메인이 그 enum에 기대지 않게 이름만 받는다.
+     */
+    public static String holidayKey(String holidayName, String slotName) {
+        return OccasionType.HOLIDAY.key(holidayName, slotName);
+    }
+
+    /** 사유 키의 종류다. 모르는 키면 null이다. 재시도 전에 종류에 맞게 다시 확인하는 데 쓴다. */
+    public OccasionType occasionType() {
+        return OccasionType.fromKey(occasionKey);
+    }
+
+    /** 사유 키의 가운데 값이다. 기억이면 기억 id, 공휴일이면 공휴일 이름이다. 예: "12", "CHRISTMAS" */
+    public String occasionId() {
+        String[] parts = occasionKey.split(OccasionType.SEPARATOR);
+        return parts.length == KEY_PART_COUNT ? parts[1] : null;
+    }
+
+    /**
+     * 날짜 있는 기억으로 보낸 알림이면 사유 키에서 기억 id를 꺼낸다. 다른 종류(예: 공휴일)면 null이다.
      * 재시도 전에 그 기억이 아직 보낼 대상인지 확인하는 데 쓴다.
      */
     public Long memoryInfoId() {
-        if (!occasionKey.startsWith(MEMORY_PREFIX)) {
-            return null;
-        }
-        String rest = occasionKey.substring(MEMORY_PREFIX.length());
-        return Long.valueOf(rest.substring(0, rest.indexOf(':')));
+        return occasionType() == OccasionType.MEMORY ? Long.valueOf(occasionId()) : null;
+    }
+
+    /** 날짜 없는 기억으로 보낸 알림이면 기억 id, 다른 종류면 null이다. */
+    public Long undatedMemoryInfoId() {
+        return occasionType() == OccasionType.UNDATED ? Long.valueOf(occasionId()) : null;
     }
 
     /** FCM 발송에 성공했을 때 부른다. */

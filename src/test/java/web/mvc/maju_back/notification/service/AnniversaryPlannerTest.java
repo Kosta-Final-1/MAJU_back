@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
@@ -14,12 +15,14 @@ class AnniversaryPlannerTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 3, 15);
     private static final Long MEMBER_ID = 1L;
-    private static final AnniversaryPersona ZENNAM = new AnniversaryPersona(10L, "젠남");
-    private static final AnniversaryPersona MOM = new AnniversaryPersona(11L, "엄마");
-    private static final AnniversaryPersona PUPPY = new AnniversaryPersona(12L, "뭉치");
+    private static final AnniversaryPersona ZENNAM = new AnniversaryPersona(10L, "젠남", "회사 동료", "반말");
+    private static final AnniversaryPersona MOM = new AnniversaryPersona(11L, "엄마", "가족", "반말,다정한");
+    private static final AnniversaryPersona PUPPY = new AnniversaryPersona(12L, "뭉치", "반려동물", "반말");
     private static final Map<Long, List<AnniversaryPersona>> PERSONAS = Map.of(MEMBER_ID, List.of(ZENNAM, MOM, PUPPY));
 
-    private final AnniversaryPlanner planner = new AnniversaryPlanner(new AnniversaryMessages());
+    // 계획 규칙은 날짜 있는 기억 목록을 줄 세운 결과로 확인한다. 줄 세우기 자체는 OccasionCollectorTest에서 따로 본다.
+    private final OccasionCollector collector = new OccasionCollector(new AnniversaryMessages(), new HolidayMessages());
+    private final AnniversaryPlanner planner = new AnniversaryPlanner();
 
     @Test
     @DisplayName("나의 날은 아침에 ACTIVE 페르소나 모두가 보낸다")
@@ -60,7 +63,7 @@ class AnniversaryPlannerTest {
     }
 
     private Long afternoonSender(LocalDate date) {
-        return planner.plan(date, NotificationSlot.AFTERNOON, List.of(myDay(100L)), Map.of(), PERSONAS)
+        return plan(date, NotificationSlot.AFTERNOON, List.of(myDay(100L)), Map.of(), PERSONAS)
                 .getFirst().personaId();
     }
 
@@ -122,15 +125,36 @@ class AnniversaryPlannerTest {
     void contentUsesCategoryWithoutTitle() {
         AnniversaryTarget secretTitle = new AnniversaryTarget(1L, 700L, MEMBER_ID, ZENNAM.id(), "아빠 돌아가신 날", TODAY);
 
-        List<PlannedNotification> planned = planner.plan(TODAY, NotificationSlot.MORNING, List.of(secretTitle),
+        List<PlannedNotification> planned = plan(TODAY, NotificationSlot.MORNING, List.of(secretTitle),
                 Map.of(700L, Set.of("이별")), PERSONAS);
 
         assertThat(planned.getFirst().content()).isEqualTo("오늘은 마음이 좀 쓰이는 날이지. 괜찮아?");
         assertThat(planned.getFirst().content()).doesNotContain("아빠 돌아가신 날");
     }
 
+    @Test
+    @DisplayName("본문은 보내는 페르소나 말투에 맞춰, 반말 칩이 없으면 존댓말로 보낸다")
+    void contentFollowsPersonaTone() {
+        AnniversaryPersona polite = new AnniversaryPersona(13L, "선생님", "회사 동료", "짧고 담백하게");
+        AnniversaryTarget myDay = new AnniversaryTarget(1L, 800L, MEMBER_ID, null, "나의 날", TODAY);
+
+        List<PlannedNotification> planned = plan(TODAY, NotificationSlot.MORNING, List.of(myDay),
+                Map.of(800L, Set.of("이별")), Map.of(MEMBER_ID, List.of(ZENNAM, polite)));
+
+        assertThat(planned).extracting(PlannedNotification::content).containsExactly(
+                "오늘은 마음이 좀 쓰이는 날이지. 괜찮아?",
+                "오늘은 마음이 좀 쓰이는 날이죠. 괜찮으세요?");
+    }
+
     private List<PlannedNotification> plan(NotificationSlot slot, List<AnniversaryTarget> targets) {
-        return planner.plan(TODAY, slot, targets, Map.of(), PERSONAS);
+        return plan(TODAY, slot, targets, Map.of(), PERSONAS);
+    }
+
+    private List<PlannedNotification> plan(LocalDate today, NotificationSlot slot, List<AnniversaryTarget> targets,
+                                           Map<Long, Set<String>> categories,
+                                           Map<Long, List<AnniversaryPersona>> personas) {
+        return planner.plan(today, slot,
+                collector.collect(targets, categories, List.of(), Optional.empty(), personas, Map.of()));
     }
 
     private Long memoryOf(List<PlannedNotification> planned) {
