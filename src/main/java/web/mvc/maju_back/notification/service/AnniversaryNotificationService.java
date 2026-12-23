@@ -96,7 +96,7 @@ public class AnniversaryNotificationService {
         Set<Long> planned = deliveryStore.membersWithPlan(today, slot);
         Map<Long, List<Occasion>> occasions = occasionCollector.collect(
                 current.datedTargets(), current.categories(), current.undatedTargets(), current.holiday(),
-                current.personasByMember());
+                current.personasByMember(), current.holidayPersonasByMember());
         List<PlannedNotification> newPlans = planner
                 .plan(today, slot, occasions)
                 .stream()

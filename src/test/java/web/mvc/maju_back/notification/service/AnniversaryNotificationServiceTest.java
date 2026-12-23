@@ -303,6 +303,22 @@ class AnniversaryNotificationServiceTest {
     }
 
     @Test
+    @DisplayName("기억만 있고 기기가 없는 회원에게는 크리스마스여도 공휴일 계획을 만들지 않고, 그 페르소나들의 채팅방도 만들지 않는다")
+    void noHolidayPlanForMemberWithoutDevice() {
+        givenTodayMemories(personaMemory(100L, ZENNAM));
+        givenPushablePersonas();
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+
+        service(CHRISTMAS_MORNING_KST).sendCurrentSlot();
+        service(CHRISTMAS_AFTERNOON_KST).sendCurrentSlot();
+
+        // 공휴일 자리가 없으니 아침·오후 모두 기억 알림이다.
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getOccasionKey)
+                .containsExactly("MEMORY:100:MORNING", "MEMORY:100:AFTERNOON");
+        verify(chatRoomService, never()).create(MEMBER_ID, MOM);
+    }
+
+    @Test
     @DisplayName("공휴일 알림을 정한 페르소나가 비활성화되면 재시도하지 않고 다른 페르소나로 대체하지도 않는다")
     void holidayRetrySkipsInactivePersona() {
         givenPushablePersonas(persona(ZENNAM, "젠남", "회사 동료"), persona(MOM, "엄마", "가족"));

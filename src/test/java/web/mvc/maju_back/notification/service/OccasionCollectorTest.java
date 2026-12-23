@@ -32,7 +32,7 @@ class OccasionCollectorTest {
     void ordersDatedThenHolidayThenUndated() {
         Map<Long, List<Occasion>> occasions = collector.collect(
                 List.of(dated(100L, null)), Map.of(), List.of(undated(200L, null)),
-                Optional.of(Holiday.CHRISTMAS), PERSONAS);
+                Optional.of(Holiday.CHRISTMAS), PERSONAS, PERSONAS);
 
         assertThat(occasions.get(MEMBER_ID)).extracting(Occasion::type)
                 .containsExactly(OccasionType.MEMORY, OccasionType.HOLIDAY, OccasionType.UNDATED);
@@ -46,7 +46,7 @@ class OccasionCollectorTest {
     void keepsOnlyThreeOccasions() {
         Map<Long, List<Occasion>> occasions = collector.collect(
                 List.of(dated(100L, null), dated(101L, null)), Map.of(),
-                List.of(undated(200L, null), undated(201L, null)), Optional.of(Holiday.CHRISTMAS), PERSONAS);
+                List.of(undated(200L, null), undated(201L, null)), Optional.of(Holiday.CHRISTMAS), PERSONAS, PERSONAS);
 
         assertThat(occasions.get(MEMBER_ID)).extracting(Occasion::type)
                 .containsExactly(OccasionType.MEMORY, OccasionType.MEMORY, OccasionType.HOLIDAY);
@@ -56,7 +56,7 @@ class OccasionCollectorTest {
     @DisplayName("어버이날은 가족 페르소나만 보낸다")
     void parentsDayOnlyFamily() {
         Map<Long, List<Occasion>> occasions = collector.collect(
-                List.of(), Map.of(), List.of(), Optional.of(Holiday.PARENTS_DAY), PERSONAS);
+                List.of(), Map.of(), List.of(), Optional.of(Holiday.PARENTS_DAY), PERSONAS, PERSONAS);
 
         assertThat(occasions.get(MEMBER_ID).getFirst().candidates()).containsExactly(MOM);
     }
@@ -67,13 +67,14 @@ class OccasionCollectorTest {
         Map<Long, List<AnniversaryPersona>> noFamily = Map.of(MEMBER_ID, List.of(ZENNAM), 2L, List.of(MOM));
 
         Map<Long, List<Occasion>> occasions = collector.collect(
-                List.of(), Map.of(), List.of(undated(200L, null)), Optional.of(Holiday.PARENTS_DAY), noFamily);
+                List.of(), Map.of(), List.of(undated(200L, null)), Optional.of(Holiday.PARENTS_DAY), noFamily, noFamily);
 
         assertThat(occasions.get(MEMBER_ID)).extracting(Occasion::type).containsExactly(OccasionType.UNDATED);
         assertThat(occasions.get(2L)).extracting(Occasion::type).containsExactly(OccasionType.HOLIDAY);
 
         Map<Long, List<Occasion>> onlyHoliday = collector.collect(
-                List.of(), Map.of(), List.of(), Optional.of(Holiday.PARENTS_DAY), Map.of(MEMBER_ID, List.of(ZENNAM)));
+                List.of(), Map.of(), List.of(), Optional.of(Holiday.PARENTS_DAY), Map.of(),
+                Map.of(MEMBER_ID, List.of(ZENNAM)));
         assertThat(onlyHoliday).doesNotContainKey(MEMBER_ID);
     }
 
@@ -82,7 +83,7 @@ class OccasionCollectorTest {
     void memoryCandidates() {
         Map<Long, List<Occasion>> occasions = collector.collect(
                 List.of(dated(100L, null), dated(101L, MOM.id())), Map.of(),
-                List.of(undated(200L, ZENNAM.id())), Optional.empty(), PERSONAS);
+                List.of(undated(200L, ZENNAM.id())), Optional.empty(), PERSONAS, PERSONAS);
 
         List<Occasion> memberOccasions = occasions.get(MEMBER_ID);
         assertThat(memberOccasions.get(0).candidates()).containsExactly(ZENNAM, MOM, TEAM_LEADER);
@@ -94,19 +95,28 @@ class OccasionCollectorTest {
     @DisplayName("공휴일만 있는 회원도 목록이 생기고, 공휴일이 없으면 기억 없는 회원은 빠진다")
     void holidayOnlyMember() {
         Map<Long, List<Occasion>> holiday = collector.collect(
-                List.of(), Map.of(), List.of(), Optional.of(Holiday.CHRISTMAS), PERSONAS);
+                List.of(), Map.of(), List.of(), Optional.of(Holiday.CHRISTMAS), PERSONAS, PERSONAS);
         Map<Long, List<Occasion>> ordinaryDay = collector.collect(
-                List.of(), Map.of(), List.of(), Optional.empty(), PERSONAS);
+                List.of(), Map.of(), List.of(), Optional.empty(), PERSONAS, PERSONAS);
 
         assertThat(holiday.get(MEMBER_ID)).extracting(Occasion::type).containsExactly(OccasionType.HOLIDAY);
         assertThat(ordinaryDay).isEmpty();
     }
 
     @Test
+    @DisplayName("공휴일 후보는 기기 있는 회원 목록에서만 고른다. 기억만 있고 기기가 없는 회원은 기억만 남는다")
+    void holidayOnlyForPushableMembers() {
+        Map<Long, List<Occasion>> occasions = collector.collect(
+                List.of(dated(100L, null)), Map.of(), List.of(), Optional.of(Holiday.CHRISTMAS), PERSONAS, Map.of());
+
+        assertThat(occasions.get(MEMBER_ID)).extracting(Occasion::type).containsExactly(OccasionType.MEMORY);
+    }
+
+    @Test
     @DisplayName("본문은 종류에 맞는 문구를 보내는 페르소나 말투로 만든다")
     void contentByTypeAndTone() {
         Map<Long, List<Occasion>> occasions = collector.collect(
-                List.of(), Map.of(), List.of(undated(200L, null)), Optional.of(Holiday.CHRISTMAS), PERSONAS);
+                List.of(), Map.of(), List.of(undated(200L, null)), Optional.of(Holiday.CHRISTMAS), PERSONAS, PERSONAS);
 
         List<PlannedNotification> morning = planner.plan(TODAY, NotificationSlot.MORNING, occasions);
         assertThat(morning).extracting(PlannedNotification::content)

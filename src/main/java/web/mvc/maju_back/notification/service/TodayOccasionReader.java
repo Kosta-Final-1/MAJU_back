@@ -44,9 +44,9 @@ public class TodayOccasionReader {
         List<AnniversaryTarget> allowedDated = withoutExcluded(dated, categories);
         List<UndatedTarget> allowedUndated = withoutExcluded(undated, categories);
 
-        Map<Long, List<AnniversaryPersona>> personas =
-                personasByMember(allowedDated, allowedUndated, holiday.isPresent());
-        return new TodayOccasions(allowedDated, allowedUndated, holiday, categories, personas);
+        Map<Long, List<AnniversaryPersona>> personas = personasByMember(allowedDated, allowedUndated);
+        Map<Long, List<AnniversaryPersona>> holidayPersonas = holidayPersonasByMember(holiday.isPresent());
+        return new TodayOccasions(allowedDated, allowedUndated, holiday, categories, personas, holidayPersonas);
     }
 
     // DB에서 넉넉하게 찾은 뒤, 기억을 남긴 시각을 한국 날짜로 바꿔 오늘인 것만 남긴다(UndatedDays 설명 참고).
@@ -88,11 +88,9 @@ public class TodayOccasionReader {
 
     /**
      * 기억이 있는 회원은 기기와 상관없이 ACTIVE 페르소나를 읽는다. 기기를 나중에 등록해도 재시도로 받게 하려는 기존 방식이다.
-     * 공휴일에는 기기가 있는 모든 회원의 페르소나도 읽는다. 공휴일이 아닌 날에는 전체 회원 조회를 하지 않는다.
-     * 같은 회원이 양쪽에 있으면 결과가 같아서 먼저 읽은 것을 둔다.
      */
     private Map<Long, List<AnniversaryPersona>> personasByMember(
-            List<AnniversaryTarget> dated, List<UndatedTarget> undated, boolean holiday) {
+            List<AnniversaryTarget> dated, List<UndatedTarget> undated) {
         Map<Long, List<AnniversaryPersona>> personas = new LinkedHashMap<>();
         Set<Long> memberIds = new LinkedHashSet<>();
         dated.forEach(target -> memberIds.add(target.memberId()));
@@ -100,10 +98,18 @@ public class TodayOccasionReader {
         if (!memberIds.isEmpty()) {
             groupByMember(queryRepository.findActivePersonas(memberIds), personas);
         }
+        return personas;
+    }
+
+    /**
+     * 공휴일 알림은 기기가 있는 회원만 받는다. 기억용 목록과 따로 둔다.
+     * 섞으면 기억만 있고 기기가 없는 회원에게도 공휴일 계획이 생기고, 보낼 때마다 채팅방부터 만들게 된다.
+     * 공휴일이 아닌 날에는 전체 회원 조회를 하지 않는다.
+     */
+    private Map<Long, List<AnniversaryPersona>> holidayPersonasByMember(boolean holiday) {
+        Map<Long, List<AnniversaryPersona>> personas = new LinkedHashMap<>();
         if (holiday) {
-            Map<Long, List<AnniversaryPersona>> pushable = new LinkedHashMap<>();
-            groupByMember(queryRepository.findPushablePersonas(), pushable);
-            pushable.forEach(personas::putIfAbsent);
+            groupByMember(queryRepository.findPushablePersonas(), personas);
         }
         return personas;
     }

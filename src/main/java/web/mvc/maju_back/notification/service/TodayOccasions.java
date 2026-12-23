@@ -16,14 +16,16 @@ import web.mvc.maju_back.notification.domain.OccasionType;
  * @param undatedTargets 오늘이 기억을 남긴 날인 날짜 없는 기억 줄. 한국 날짜로 이미 걸렀다
  * @param holiday 오늘 공휴일. 없으면 빈 값이다
  * @param categories 두 종류 기억의 id별 카테고리
- * @param personasByMember 회원 id별 ACTIVE 페르소나. id 순서다
+ * @param personasByMember 기억이 있는 회원의 회원 id별 ACTIVE 페르소나. 기기와 상관없이 읽는다. id 순서다
+ * @param holidayPersonasByMember 공휴일에 기기가 있는 회원의 회원 id별 ACTIVE 페르소나. 공휴일이 아니면 비어 있다. id 순서다
  */
 public record TodayOccasions(
         List<AnniversaryTarget> datedTargets,
         List<UndatedTarget> undatedTargets,
         Optional<Holiday> holiday,
         Map<Long, Set<String>> categories,
-        Map<Long, List<AnniversaryPersona>> personasByMember) {
+        Map<Long, List<AnniversaryPersona>> personasByMember,
+        Map<Long, List<AnniversaryPersona>> holidayPersonasByMember) {
 
     /** 오늘 챙길 것이 하나도 없으면 true다. 그러면 새 계획을 만들지 않는다. */
     public boolean isEmpty() {
@@ -71,12 +73,13 @@ public record TodayOccasions(
     /**
      * 오늘이 아직 그 공휴일이고, 그 페르소나가 아직 ACTIVE이며 관계도 그날 대상에 맞으면 true다.
      * 아침에 계획한 뒤 관계에서 "가족"을 뺐다면, 오후 재시도 때 어버이날 알림을 보내지 않게 한다.
+     * 공휴일 목록만 본다. 기억용 목록을 섞으면 먼저 읽은 오래된 관계로 판단할 수 있어서다.
      */
     private boolean isHolidayStillValid(NotificationDelivery delivery) {
         if (holiday.isEmpty() || !holiday.get().name().equals(delivery.occasionId())) {
             return false;
         }
-        return personasByMember.getOrDefault(delivery.getMemberId(), List.of()).stream()
+        return holidayPersonasByMember.getOrDefault(delivery.getMemberId(), List.of()).stream()
                 .anyMatch(persona -> persona.id().equals(delivery.getPersonaId())
                         && persona.matches(holiday.get().audience()));
     }

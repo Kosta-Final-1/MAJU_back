@@ -154,7 +154,7 @@ class AnniversaryPlannerTest {
                                            Map<Long, Set<String>> categories,
                                            Map<Long, List<AnniversaryPersona>> personas) {
         return planner.plan(today, slot,
-                collector.collect(targets, categories, List.of(), Optional.empty(), personas));
+                collector.collect(targets, categories, List.of(), Optional.empty(), personas, Map.of()));
     }
 
     private Long memoryOf(List<PlannedNotification> planned) {

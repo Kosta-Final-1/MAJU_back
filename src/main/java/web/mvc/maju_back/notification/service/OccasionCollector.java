@@ -34,7 +34,8 @@ public class OccasionCollector {
      * @param categoriesByMemory 날짜 있는 기억 id별 카테고리(한글 이름)
      * @param undatedTargets 오늘이 기억을 남긴 날인 날짜 없는 기억 줄. 한국 날짜로 이미 거른 것이다
      * @param holiday 오늘 공휴일. 없으면 빈 값이다
-     * @param personasByMember 회원 id별 ACTIVE 페르소나. id 순서로 정렬돼 있다
+     * @param personasByMember 기억이 있는 회원의 회원 id별 ACTIVE 페르소나. id 순서로 정렬돼 있다
+     * @param holidayPersonasByMember 기기가 있는 회원의 회원 id별 ACTIVE 페르소나. 공휴일 후보는 여기서만 고른다
      * @return 회원 id 순서로, 회원마다 보낼 사람이 있는 일만 최대 세 개
      */
     public Map<Long, List<Occasion>> collect(
@@ -42,23 +43,25 @@ public class OccasionCollector {
             Map<Long, Set<String>> categoriesByMemory,
             List<UndatedTarget> undatedTargets,
             Optional<Holiday> holiday,
-            Map<Long, List<AnniversaryPersona>> personasByMember) {
+            Map<Long, List<AnniversaryPersona>> personasByMember,
+            Map<Long, List<AnniversaryPersona>> holidayPersonasByMember) {
         Map<Long, Map<Long, List<Long>>> dated = personaIdsByMemberAndMemory(datedTargets);
         Map<Long, Map<Long, List<Long>>> undated = personaIdsByMemberAndMemory(undatedTargets);
 
         Set<Long> memberIds = new TreeSet<>(dated.keySet());
         memberIds.addAll(undated.keySet());
         if (holiday.isPresent()) {
-            memberIds.addAll(personasByMember.keySet());
+            memberIds.addAll(holidayPersonasByMember.keySet());
         }
 
         Map<Long, List<Occasion>> occasionsByMember = new TreeMap<>();
         for (Long memberId : memberIds) {
             List<AnniversaryPersona> personas = personasByMember.getOrDefault(memberId, List.of());
+            List<AnniversaryPersona> holidayPersonas = holidayPersonasByMember.getOrDefault(memberId, List.of());
             List<Occasion> occasions = new ArrayList<>();
             dated.getOrDefault(memberId, Map.of()).forEach((memoryInfoId, personaIds) ->
                     occasions.add(datedOccasion(memoryInfoId, personaIds, personas, categoriesByMemory)));
-            holiday.ifPresent(day -> occasions.add(holidayOccasion(day, personas)));
+            holiday.ifPresent(day -> occasions.add(holidayOccasion(day, holidayPersonas)));
             undated.getOrDefault(memberId, Map.of()).forEach((memoryInfoId, personaIds) ->
                     occasions.add(undatedOccasion(memoryInfoId, personaIds, personas)));
 
