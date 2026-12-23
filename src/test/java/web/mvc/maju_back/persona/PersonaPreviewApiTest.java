@@ -42,6 +42,7 @@ import web.mvc.maju_back.persona.repository.PersonaRepository;
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 @Transactional
+@web.mvc.maju_back.auth.MockSignupVerification
 class PersonaPreviewApiTest {
 
     @Autowired
@@ -218,7 +219,7 @@ class PersonaPreviewApiTest {
         mvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"%s","password":"test1234","nickname":"tester"}
+                                {"email":"%s","password":"test1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"tester"}
                                 """.formatted(email)))
                 .andExpect(status().isCreated());
 

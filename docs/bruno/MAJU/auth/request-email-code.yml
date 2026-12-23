@@ -1,26 +1,28 @@
 info:
-  name: signup
+  name: request-email-code
   type: http
-  seq: 4
+  seq: 1
 
 http:
   method: POST
-  url: "{{baseUrl}}/api/auth/signup"
+  url: "{{baseUrl}}/api/auth/email-verifications"
   body:
     type: json
     data: |-
       {
-        "email": "tester@maju.com",
-        "password": "test1234",
-        "nickname": "tester"
+        "email": "{{signupEmail}}"
       }
   auth: inherit
 
 runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("verificationToken", "");
   assertions:
     - expression: res.status
       operator: eq
-      value: "201"
+      value: "200"
 
 settings:
   encodeUrl: true

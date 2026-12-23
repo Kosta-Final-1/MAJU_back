@@ -24,7 +24,7 @@ class EmailVerificationServiceTest {
 
     @Test
     void deliveryFailureCancelsOnlyThisIssue() {
-        when(store.tryIssue(eq(EMAIL), any(), anyString())).thenReturn(true);
+        when(store.tryIssue(eq(EMAIL), any(), anyString())).thenReturn(Duration.ZERO);
         doThrow(new MailDeliveryException()).when(mail).send(eq(EMAIL), anyString());
         assertThatThrownBy(() -> service.issue(" USER@example.com ")).hasMessage("VERIFICATION_UNAVAILABLE");
         var id = ArgumentCaptor.forClass(UUID.class);
@@ -35,7 +35,7 @@ class EmailVerificationServiceTest {
 
     @Test
     void cooldownReturnsRemainingSecondsWithoutSending() {
-        when(store.retryAfter(EMAIL)).thenReturn(Duration.ofSeconds(42));
+        when(store.tryIssue(eq(EMAIL), any(), anyString())).thenReturn(Duration.ofSeconds(42));
         assertThatThrownBy(() -> service.issue(EMAIL))
                 .isInstanceOfSatisfying(EmailVerificationException.class, e -> {
                     assertThat(e.reason().name()).isEqualTo("VERIFICATION_RATE_LIMITED");
@@ -64,7 +64,7 @@ class EmailVerificationServiceTest {
 
     @Test
     void expiredDuringDeliveryDoesNotReturnFreshTimers() {
-        when(store.tryIssue(eq(EMAIL), any(), anyString())).thenReturn(true);
+        when(store.tryIssue(eq(EMAIL), any(), anyString())).thenReturn(Duration.ZERO);
         assertThatThrownBy(() -> service.issue(EMAIL)).hasMessage("VERIFICATION_EXPIRED");
         verify(mail).send(eq(EMAIL), anyString());
     }

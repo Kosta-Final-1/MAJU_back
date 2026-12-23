@@ -8,7 +8,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
@@ -30,6 +29,7 @@ public class EmailVerificationRepository {
     public enum Consumption { CONSUMED, MISMATCH, MISSING }
 
     private static final RedisScript<Long> ISSUE = script("issue");
+    private static final RedisScript<Long> REQUEST_LIMIT = script("request-limit");
     private static final RedisScript<List> REMAINING = RedisScript.of(
             new ClassPathResource("redis/signup/remaining.lua"), List.class);
     private static final RedisScript<Long> CANCEL = script("cancel");
@@ -68,18 +68,22 @@ public class EmailVerificationRepository {
         return "email:signup:verified:" + digest(token);
     }
 
-    /** 발급마다 새 UUID를 생성하고 이메일과 UUID를 포함해 계산한 HMAC만 전달한다. */
-    public boolean tryIssue(String email, UUID issueId, String codeHmac) {
+    /** 발급마다 새 UUID를 생성하고 이메일과 UUID를 포함해 계산한 HMAC만 전달한다. 발급 성공 시 0, 제한 시 대기 시간을 반환한다. */
+    public Duration tryIssue(String email, UUID issueId, String codeHmac) {
         String id = emailId(email);
         Assert.hasText(codeHmac, "Missing code HMAC");
-        return redis.execute(ISSUE, List.of(codeKey(id), cooldownKey(id)),
+        long millis = redis.execute(ISSUE, List.of(codeKey(id), cooldownKey(id),
+                        "email:signup:issues:address:" + id),
                 issueId.toString(), codeHmac, Long.toString(CODE_TTL.toSeconds()),
-                Long.toString(COOLDOWN.toSeconds())) == 1;
+                Long.toString(COOLDOWN.toSeconds()), Integer.toString(ISSUES_PER_EMAIL),
+                Long.toString(REQUEST_WINDOW.toSeconds()));
+        return Duration.ofSeconds(ceilSeconds(millis));
     }
 
-    public Duration retryAfter(String email) {
-        long millis = redis.getExpire(cooldownKey(emailId(email)), TimeUnit.MILLISECONDS);
-        return Duration.ofSeconds(ceilSeconds(millis));
+    public Duration countIpRequest(String ip) {
+        long seconds = redis.execute(REQUEST_LIMIT, List.of("email:signup:requests:ip:" + digest(ip)),
+                Integer.toString(REQUESTS_PER_IP), Long.toString(REQUEST_WINDOW.toSeconds()));
+        return Duration.ofSeconds(seconds);
     }
 
     private static long ceilSeconds(long millis) {

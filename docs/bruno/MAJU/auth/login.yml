@@ -1,7 +1,7 @@
 info:
   name: login
   type: http
-  seq: 2
+  seq: 4
 
 http:
   method: POST
@@ -10,8 +10,8 @@ http:
     type: json
     data: |-
       {
-        "id": "tester@maju.com",
-        "password": "test1234"
+        "id": "{{signupEmail}}",
+        "password": "{{signupPassword}}"
       }
   auth: inherit
 

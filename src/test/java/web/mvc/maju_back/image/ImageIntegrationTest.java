@@ -66,6 +66,7 @@ import web.mvc.maju_back.image.storage.LocalImageStorage;
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 @Transactional
+@web.mvc.maju_back.auth.MockSignupVerification
 class ImageIntegrationTest {
 
     @TempDir
@@ -132,7 +133,7 @@ class ImageIntegrationTest {
     private void verifyImageLifecycle(String ownerEmail, String otherEmail) throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"%s","password":"1234","nickname":"Test"}
+                        {"email":"%s","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Test"}
                         """.formatted(ownerEmail)))
                 .andExpect(status().isCreated());
         String authorization = "Bearer " + loginForSessionTest(mvc, ownerEmail);
@@ -179,7 +180,7 @@ class ImageIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_IMAGE"));
 
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"%s","password":"1234","nickname":"Test"}
+                        {"email":"%s","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Test"}
                         """.formatted(otherEmail)))
                 .andExpect(status().isCreated());
         String otherAuthorization = "Bearer " + loginForSessionTest(mvc, otherEmail);

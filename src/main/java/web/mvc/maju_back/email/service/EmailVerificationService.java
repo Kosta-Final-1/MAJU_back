@@ -16,6 +16,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 import web.mvc.maju_back.common.mail.MailDeliveryException;
+import web.mvc.maju_back.email.dto.EmailVerificationResponse;
+import web.mvc.maju_back.email.dto.EmailVerificationConfirmResponse;
 import web.mvc.maju_back.email.exception.EmailVerificationException;
 import web.mvc.maju_back.email.repository.EmailVerificationRepository;
 import web.mvc.maju_back.member.domain.MemberInputRules;
@@ -26,15 +28,6 @@ import static web.mvc.maju_back.email.policy.EmailVerificationPolicy.TOKEN_TTL;
 @Service
 @Slf4j
 public class EmailVerificationService {
-
-    public record Issued(long expiresInSeconds, long resendAfterSeconds) {}
-
-    public record Verified(String verificationToken, long expiresInSeconds) {
-        @Override
-        public String toString() {
-            return "Verified[token withheld]";
-        }
-    }
 
     private final SecureRandom random = new SecureRandom();
     private final EmailVerificationRepository repository;
@@ -66,14 +59,15 @@ public class EmailVerificationService {
     }
 
     /** 호출자는 이메일 형식과 가입 가능 여부를 먼저 확인한다. */
-    public Issued issue(String email) {
+    public EmailVerificationResponse issue(String email) {
         String address = normalized(email);
         UUID issueId = UUID.randomUUID();
         String code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
         String digest = hmac(address, issueId, code);
         try {
-            if (!repository.tryIssue(address, issueId, digest)) {
-                throw new EmailVerificationException(VERIFICATION_RATE_LIMITED, repository.retryAfter(address));
+            var wait = repository.tryIssue(address, issueId, digest);
+            if (wait.isPositive()) {
+                throw new EmailVerificationException(VERIFICATION_RATE_LIMITED, wait);
             }
             try {
                 mail.send(address, code);
@@ -83,14 +77,14 @@ public class EmailVerificationService {
             }
             var remaining = repository.remaining(address, issueId)
                     .orElseThrow(() -> new EmailVerificationException(VERIFICATION_EXPIRED));
-            return new Issued(remaining.codeSeconds(), remaining.cooldownSeconds());
+            return new EmailVerificationResponse(remaining.codeSeconds(), remaining.cooldownSeconds());
         } catch (DataAccessException failure) {
             log.warn("Redis verification issue failed errorType={}", failure.getClass().getSimpleName());
             throw new EmailVerificationException(VERIFICATION_UNAVAILABLE);
         }
     }
 
-    public Verified confirm(String email, String code) {
+    public EmailVerificationConfirmResponse confirm(String email, String code) {
         String address = normalized(email);
         if (code == null || !code.matches("[0-9]{6}")) {
             throw new EmailVerificationException(INVALID_VERIFICATION_CODE);
@@ -102,7 +96,7 @@ public class EmailVerificationService {
             random.nextBytes(bytes);
             String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
             return switch (repository.confirm(address, issueId, hmac(address, issueId, code), token)) {
-                case VERIFIED -> new Verified(token, TOKEN_TTL.toSeconds());
+                case VERIFIED -> new EmailVerificationConfirmResponse(token, TOKEN_TTL.toSeconds());
                 case INVALID -> throw new EmailVerificationException(INVALID_VERIFICATION_CODE);
                 case EXPIRED -> throw new EmailVerificationException(VERIFICATION_EXPIRED);
             };

@@ -10,8 +10,9 @@ import web.mvc.maju_back.auth.exception.DuplicateEmailException;
 import web.mvc.maju_back.auth.exception.LoginFailedException;
 import web.mvc.maju_back.auth.exception.SessionStoreUnavailableException;
 import web.mvc.maju_back.common.api.ApiError;
+import web.mvc.maju_back.email.controller.EmailVerificationController;
 
-@RestControllerAdvice(assignableTypes = AuthController.class)
+@RestControllerAdvice(assignableTypes = {AuthController.class, EmailVerificationController.class})
 public class AuthExceptionHandler {
 
     /** 인증 실패의 상세 사유를 숨기고 공통 401 응답을 반환합니다. */

@@ -16,6 +16,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import web.mvc.maju_back.auth.dto.SignupRequest;
 import web.mvc.maju_back.auth.exception.DuplicateEmailException;
+import web.mvc.maju_back.email.service.EmailVerificationService;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.security.JwtTokenService;
@@ -27,10 +28,11 @@ class AuthServiceTest {
             repository,
             mock(PasswordEncoder.class),
             mock(AuthenticationManager.class),
-            mock(JwtTokenService.class)
+            mock(JwtTokenService.class),
+            mock(EmailVerificationService.class)
     );
     private final SignupRequest request =
-            new SignupRequest("member@example.com", "test1234", "member");
+            new SignupRequest("member@example.com", "test1234", "member", "a".repeat(43));
 
     @ParameterizedTest
     @ValueSource(strings = {Member.EMAIL_UNIQUE_CONSTRAINT, "members_email_key"})
@@ -48,6 +50,7 @@ class AuthServiceTest {
     }
 
     private DataIntegrityViolationException failInsert(String constraintName) {
+        when(repository.isEmailAvailable(request.email())).thenReturn(true);
         var violation = mock(ConstraintViolationException.class);
         when(violation.getConstraintName()).thenReturn(constraintName);
         var failure = new DataIntegrityViolationException("Insert failed", violation);

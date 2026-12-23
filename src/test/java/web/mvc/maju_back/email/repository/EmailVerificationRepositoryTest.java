@@ -56,10 +56,10 @@ class EmailVerificationRepositoryTest {
 
     @Test
     void confirmsAndConsumesOnlyForNormalizedOwner() throws Exception {
-        assertThat(store.tryIssue(email, issue, "mac")).isTrue();
+        assertThat(store.tryIssue(email, issue, "mac")).isZero();
         assertThat(store.currentIssue(" " + email.toUpperCase(java.util.Locale.ROOT))).contains(issue);
         assertThat(redis.getExpire(key("code", email))).isBetween(295L, 300L);
-        assertThat(store.retryAfter(email).toSeconds()).isBetween(55L, 60L);
+        assertThat(store.remaining(email, issue).orElseThrow().cooldownSeconds()).isBetween(55L, 60L);
         assertThat(store.confirm(email, issue, "mac", token)).isEqualTo(VERIFIED);
         assertThat(store.currentIssue(email)).isEmpty();
         assertThat(redis.getExpire(key("verified", token))).isBetween(1795L, 1800L);
@@ -79,7 +79,7 @@ class EmailVerificationRepositoryTest {
         assertThat(store.confirm(email, issue, "wrong", token)).isEqualTo(EXPIRED);
         assertThat(store.confirm(email, issue, "mac", token)).isEqualTo(EXPIRED);
         assertThat(store.consume(email, token)).isEqualTo(MISSING);
-        assertThat(store.tryIssue(email, UUID.randomUUID(), "new")).isFalse();
+        assertThat(store.tryIssue(email, UUID.randomUUID(), "new")).isPositive();
     }
 
     @Test
@@ -87,15 +87,15 @@ class EmailVerificationRepositoryTest {
         store.tryIssue(email, issue, "old");
         redis.expire(key("cooldown", email), Duration.ZERO);
         UUID next = UUID.randomUUID();
-        assertThat(store.tryIssue(email, next, "new")).isTrue();
+        assertThat(store.tryIssue(email, next, "new")).isZero();
         store.cancelIssue(email, issue);
         assertThat(store.remaining(email, issue)).isEmpty();
         assertThat(store.confirm(email, issue, "old", token)).isEqualTo(EXPIRED);
         assertThat(store.currentIssue(email)).contains(next);
-        assertThat(store.retryAfter(email)).isPositive();
+        assertThat(store.remaining(email, next).orElseThrow().cooldownSeconds()).isPositive();
         store.cancelIssue(email, next);
         assertThat(store.currentIssue(email)).isEmpty();
-        assertThat(store.retryAfter(email)).isZero();
+        assertThat(store.tryIssue(email, UUID.randomUUID(), "retry")).isZero();
     }
 
     @Test
@@ -113,7 +113,7 @@ class EmailVerificationRepositoryTest {
 
     @Test
     void concurrentRequestsHaveOneWinnerAtEachStep() throws Exception {
-        assertOneWinner(() -> store.tryIssue(email, UUID.randomUUID(), "mac"));
+        assertOneWinner(() -> store.tryIssue(email, UUID.randomUUID(), "mac").isZero());
         UUID current = store.currentIssue(email).orElseThrow();
         assertOneWinner(() -> store.confirm(email, current, "mac", token) == VERIFIED);
         assertOneWinner(() -> store.consume(email, token) == CONSUMED);
@@ -160,6 +160,25 @@ class EmailVerificationRepositoryTest {
         redis.expire(cooldownKey, Duration.ZERO);
         assertThat(store.remaining(email, store.currentIssue(email).orElseThrow()).orElseThrow()
                 .cooldownSeconds()).isZero();
+    }
+
+    @Test
+    void onlyAcceptedIssuesCountAgainstTheHourlyQuota() throws Exception {
+        String cooldown = key("cooldown", email);
+        assertThat(store.tryIssue(email, issue, "mac")).isZero();
+        for (int i = 0; i < 8; i++) {
+            assertThat(store.tryIssue(email, UUID.randomUUID(), "blocked").toSeconds()).isBetween(1L, 60L);
+        }
+        for (int i = 1; i < 5; i++) {
+            redis.expire(cooldown, Duration.ZERO);
+            assertThat(store.tryIssue(email, UUID.randomUUID(), "allowed")).isZero();
+        }
+        var last = store.currentIssue(email);
+        redis.expire(cooldown, Duration.ZERO);
+        assertThat(store.tryIssue(email, UUID.randomUUID(), "blocked").toSeconds()).isBetween(3500L, 3600L);
+        assertThat(store.currentIssue(email)).isEqualTo(last);
+        redis.expire(key("issues:address", email), Duration.ZERO);
+        assertThat(store.tryIssue(email, UUID.randomUUID(), "new window")).isZero();
     }
 
     private void assertOneWinner(Callable<Boolean> operation) throws Exception {

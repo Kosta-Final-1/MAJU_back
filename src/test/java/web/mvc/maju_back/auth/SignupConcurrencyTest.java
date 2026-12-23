@@ -40,6 +40,7 @@ import web.mvc.maju_back.member.repository.MemberRepository;
         "spring.jpa.hibernate.ddl-auto=validate",
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
+@web.mvc.maju_back.auth.MockSignupVerification
 class SignupConcurrencyTest {
 
     private static final int REQUEST_COUNT = 8;
@@ -111,7 +112,7 @@ class SignupConcurrencyTest {
                 .timeout(Duration.ofSeconds(30))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("""
-                        {"email":"%s","password":"test1234","nickname":"Member"}
+                        {"email":"%s","password":"test1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Member"}
                         """.formatted(email)))
                 .build();
 

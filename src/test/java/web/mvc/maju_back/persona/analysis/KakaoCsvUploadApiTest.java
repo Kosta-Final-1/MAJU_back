@@ -46,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.ai.openai.api-key=test-key",
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
+@web.mvc.maju_back.auth.MockSignupVerification
 class KakaoCsvUploadApiTest {
 
     private static final KakaoAnalysisResult RESULT = new KakaoAnalysisResult(
@@ -142,7 +143,7 @@ class KakaoCsvUploadApiTest {
         mvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"%s","password":"test1234","nickname":"tester"}
+                                {"email":"%s","password":"test1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"tester"}
                                 """.formatted(email)))
                 .andExpect(status().isCreated());
 

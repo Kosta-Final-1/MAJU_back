@@ -20,7 +20,7 @@ import web.mvc.maju_back.auth.exception.DuplicateEmailException;
 import web.mvc.maju_back.auth.exception.LoginFailedException;
 import web.mvc.maju_back.common.logging.support.LoggingContext;
 import web.mvc.maju_back.member.domain.Member;
-import web.mvc.maju_back.member.domain.MemberStatus;
+import web.mvc.maju_back.email.service.EmailVerificationService;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.security.JwtTokenService;
 import web.mvc.maju_back.security.MemberUserDetailsService.MemberPrincipal;
@@ -35,9 +35,10 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtTokenService jwtTokenService;
+    private final EmailVerificationService emailVerificationService;
 
     public boolean isEmailAvailable(String email) {
-        return !memberRepository.existsByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE);
+        return memberRepository.isEmailAvailable(email);
     }
 
     /** 이메일과 비밀번호를 검증한 뒤 인증된 회원 ID로 Access Token을 발급합니다. */
@@ -62,6 +63,7 @@ public class AuthService {
             throw new DuplicateEmailException();
         }
 
+        emailVerificationService.consume(request.email(), request.verificationToken());
         Member member = new Member(
                 request.email(),
                 passwordEncoder.encode(request.password()),
