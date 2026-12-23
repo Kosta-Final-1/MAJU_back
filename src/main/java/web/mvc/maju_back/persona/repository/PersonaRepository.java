@@ -19,6 +19,9 @@ public interface PersonaRepository extends JpaRepository<Persona, Long> {
 
     long countByMemberIdAndStatusNotAndDeletedAtIsNull(Long memberId, PersonaStatus status);
 
+    //회원이 사용하고 있는 페르소나가 몇개인지 세는 메서드(ex. active인 페르소나, DRAFT인 페르소나 등)
+    long countByMemberIdAndStatusAndDeletedAtIsNull(Long memberId, PersonaStatus status);
+
     /** 목록에 이름을 보여 줘야 해서 상세정보도 한 번에 같이 가져온다. 페르소나마다 쿼리가 한 번씩 더 나가는 것을 막는다. */
     @EntityGraph(attributePaths = "personaInfo")
     List<Persona> findByMemberIdAndStatusNotAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
