@@ -19,7 +19,7 @@ class HolidayTest {
     @Test
     @DisplayName("공휴일이 아닌 날은 빈 값이다")
     void ordinaryDay() {
-        assertThat(Holiday.on(LocalDate.of(2026, 12, 24))).isEmpty();
+        assertThat(Holiday.on(LocalDate.of(2026, 12, 23))).isEmpty();
     }
 
     @Test
