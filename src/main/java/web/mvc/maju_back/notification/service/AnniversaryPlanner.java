@@ -54,7 +54,7 @@ public class AnniversaryPlanner {
                         NotificationDelivery.memoryKey(memoryInfoId, slot.name()),
                         today,
                         persona.name(),
-                        messages.content(categories, slot)));
+                        messages.content(categories, slot, persona.tone())));
             }
         });
         return planned;

@@ -129,6 +129,20 @@ class AnniversaryPlannerTest {
         assertThat(planned.getFirst().content()).doesNotContain("아빠 돌아가신 날");
     }
 
+    @Test
+    @DisplayName("본문은 보내는 페르소나 말투에 맞춰, 반말 칩이 없으면 존댓말로 보낸다")
+    void contentFollowsPersonaTone() {
+        AnniversaryPersona polite = new AnniversaryPersona(13L, "선생님", "회사 동료", "짧고 담백하게");
+        AnniversaryTarget myDay = new AnniversaryTarget(1L, 800L, MEMBER_ID, null, "나의 날", TODAY);
+
+        List<PlannedNotification> planned = planner.plan(TODAY, NotificationSlot.MORNING, List.of(myDay),
+                Map.of(800L, Set.of("이별")), Map.of(MEMBER_ID, List.of(ZENNAM, polite)));
+
+        assertThat(planned).extracting(PlannedNotification::content).containsExactly(
+                "오늘은 마음이 좀 쓰이는 날이지. 괜찮아?",
+                "오늘은 마음이 좀 쓰이는 날이죠. 괜찮으세요?");
+    }
+
     private List<PlannedNotification> plan(NotificationSlot slot, List<AnniversaryTarget> targets) {
         return planner.plan(TODAY, slot, targets, Map.of(), PERSONAS);
     }
