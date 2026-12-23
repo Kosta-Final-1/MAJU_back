@@ -14,9 +14,9 @@ class AnniversaryPlannerTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 3, 15);
     private static final Long MEMBER_ID = 1L;
-    private static final AnniversaryPersona ZENNAM = new AnniversaryPersona(10L, "젠남");
-    private static final AnniversaryPersona MOM = new AnniversaryPersona(11L, "엄마");
-    private static final AnniversaryPersona PUPPY = new AnniversaryPersona(12L, "뭉치");
+    private static final AnniversaryPersona ZENNAM = new AnniversaryPersona(10L, "젠남", "회사 동료");
+    private static final AnniversaryPersona MOM = new AnniversaryPersona(11L, "엄마", "가족");
+    private static final AnniversaryPersona PUPPY = new AnniversaryPersona(12L, "뭉치", "반려동물");
     private static final Map<Long, List<AnniversaryPersona>> PERSONAS = Map.of(MEMBER_ID, List.of(ZENNAM, MOM, PUPPY));
 
     private final AnniversaryPlanner planner = new AnniversaryPlanner(new AnniversaryMessages());

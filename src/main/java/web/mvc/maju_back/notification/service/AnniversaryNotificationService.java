@@ -157,7 +157,7 @@ public class AnniversaryNotificationService {
         Map<Long, List<AnniversaryPersona>> personas = new LinkedHashMap<>();
         for (Object[] row : queryRepository.findActivePersonas(memberIds)) {
             personas.computeIfAbsent((Long) row[0], key -> new ArrayList<>())
-                    .add(new AnniversaryPersona((Long) row[1], (String) row[2]));
+                    .add(new AnniversaryPersona((Long) row[1], (String) row[2], (String) row[3]));
         }
         return personas;
     }

@@ -53,11 +53,11 @@ public interface AnniversaryQueryRepository extends Repository<ExactMemory, Long
     List<Object[]> findCategories(@Param("memoryInfoIds") Collection<Long> memoryInfoIds);
 
     /**
-     * 여러 회원의 ACTIVE 페르소나를 [회원 id, 페르소나 id, 이름]으로 한 번에 가져온다. 회원마다 따로 조회하지 않게 한다.
+     * 여러 회원의 ACTIVE 페르소나를  [회원 id, 페르소나 id, 이름, 관계]으로 한 번에 가져온다. 회원마다 따로 조회하지 않게 한다.
      * 이름은 알림 제목에 쓴다. "나의 날"에 오후·저녁에 보낼 페르소나를 돌아가며 고르려고 id 순서로 고정한다.
      */
     @Query("""
-            select p.member.id, p.id, personaInfo.name
+            select p.member.id, p.id, personaInfo.name, personaInfo.relationshipDescription
             from Persona p join p.personaInfo personaInfo
             where p.member.id in :memberIds
               and p.status = web.mvc.maju_back.persona.domain.PersonaStatus.ACTIVE
@@ -65,4 +65,24 @@ public interface AnniversaryQueryRepository extends Repository<ExactMemory, Long
             order by p.member.id, p.id
             """)
     List<Object[]> findActivePersonas(@Param("memberIds") Collection<Long> memberIds);
+
+    /**
+     * 공휴일 알림을 받을 수 있는 회원의 ACTIVE 페르소나를 [회원 id, 페르소나 id, 이름, 관계]로 가져온다.
+     * 공휴일은 기억과 상관없이 모든 회원이 대상이다.
+     * 푸시 기기가 없는 회원은 보내지도 못할 계획만 쌓이므로 뺀다.
+     * findActivePersonas와 같은 순서(회원, id)라 묶는 코드를 같이 쓴다.
+     */
+    @Query("""
+            select m.id, p.id, personaInfo.name, personaInfo.relationshipDescription
+            from Persona p
+                join p.member m
+                join p.personaInfo personaInfo
+            where m.status = web.mvc.maju_back.member.domain.MemberStatus.ACTIVE
+              and p.status = web.mvc.maju_back.persona.domain.PersonaStatus.ACTIVE
+              and p.deletedAt is null
+              and exists (
+                  select 1 from PushDevice device where device.memberId = m.id)
+            order by m.id, p.id
+            """)
+    List<Object[]> findPushablePersonas();
 }

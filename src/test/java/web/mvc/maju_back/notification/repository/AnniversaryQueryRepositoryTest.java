@@ -21,6 +21,7 @@ import web.mvc.maju_back.memory.domain.ExactMemory;
 import web.mvc.maju_back.memory.domain.MemoryInfo;
 import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
 import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
+import web.mvc.maju_back.notification.domain.PushDevice;
 import web.mvc.maju_back.notification.service.AnniversaryTarget;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaInfo;
@@ -43,6 +44,8 @@ class AnniversaryQueryRepositoryTest {
     private MemoryInfoRepository memoryInfoRepository;
     @Autowired
     private ExactMemoryRepository exactMemoryRepository;
+    @Autowired
+    private PushDeviceRepository pushDeviceRepository;
 
     private Member member;
     private Persona zennam;
@@ -135,6 +138,34 @@ class AnniversaryQueryRepositoryTest {
         assertThat(rows).extracting(row -> row[1]).containsExactly(zennam.getId(), mom.getId(), otherPersona.getId());
         assertThat(rows).extracting(row -> row[0]).containsExactly(member.getId(), member.getId(), other.getId());
         assertThat(rows).extracting(row -> row[2]).containsExactly("젠남", "엄마", "다른 회원 페르소나");
+        assertThat(rows).extracting(row -> row[3]).containsOnly("가족");
+    }
+
+    @Test
+    @DisplayName("공휴일 대상은 기기가 있는 회원의 ACTIVE 페르소나만 관계와 함께 회원·id 순서로 가져오고, 기기가 여러 대여도 한 번만 나온다")
+    void findsPushablePersonas() {
+        pushDeviceRepository.save(new PushDevice(member.getId(), "token-member-1"));
+        pushDeviceRepository.save(new PushDevice(member.getId(), "token-member-2"));
+        Persona coworker = saveActivePersona(member, "팀장님", "회사 동료");
+        personaRepository.save(Persona.create(member, personaInfo("작성 중")));
+        Persona removed = saveActivePersona(member, "지운 페르소나");
+        removed.softDelete(Instant.now());
+
+        Member noDevice = memberRepository.save(new Member("nodevice@example.com", "test-hash", "기기없음"));
+        saveActivePersona(noDevice, "기기 없는 회원 페르소나");
+
+        Member withdrawn = memberRepository.save(new Member("gone@example.com", "test-hash", "탈퇴"));
+        pushDeviceRepository.save(new PushDevice(withdrawn.getId(), "token-withdrawn"));
+        saveActivePersona(withdrawn, "탈퇴 회원 페르소나");
+        withdrawn.withdraw(Instant.now());
+        memberRepository.flush();
+
+        List<Object[]> rows = anniversaryQueryRepository.findPushablePersonas();
+
+        assertThat(rows).extracting(row -> row[1]).containsExactly(zennam.getId(), coworker.getId());
+        assertThat(rows).extracting(row -> row[0]).containsOnly(member.getId());
+        assertThat(rows).extracting(row -> row[2]).containsExactly("젠남", "팀장님");
+        assertThat(rows).extracting(row -> row[3]).containsExactly("가족", "회사 동료");
     }
 
     private List<AnniversaryTarget> findToday() {
@@ -144,13 +175,21 @@ class AnniversaryQueryRepositoryTest {
     }
 
     private Persona saveActivePersona(Member owner, String name) {
-        Persona persona = Persona.create(owner, personaInfo(name));
+        return saveActivePersona(owner, name, "가족");
+    }
+
+    private Persona saveActivePersona(Member owner, String name, String relationship) {
+        Persona persona = Persona.create(owner, personaInfo(name, relationship));
         persona.activate();
         return personaRepository.save(persona);
     }
 
     private PersonaInfo personaInfo(String name) {
-        return new PersonaInfo(name, "강아지", "가족", null, null, null);
+        return personaInfo(name, "가족");
+    }
+
+    private PersonaInfo personaInfo(String name, String relationship) {
+        return new PersonaInfo(name, "강아지", relationship, null, null, null);
     }
 
     private MemoryInfo saveMemory(Member owner, String title, Set<String> categories) {
