@@ -166,6 +166,34 @@ class AnniversaryNotificationServiceTest {
     }
 
     @Test
+    @DisplayName("기억의 연결이 젠남에서 엄마로 바뀌면, 젠남 계획은 재시도하지 않고 엄마로 대체하지도 않는다")
+    void skipsWhenMemoryIsRelinkedToOtherPersona() {
+        givenTodayMemories(personaMemory(100L, ZENNAM));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+        service(MORNING_KST).sendCurrentSlot();
+
+        // 기억 수정으로 연결 대상이 엄마로 바뀌었다. 젠남·엄마 모두 ACTIVE이고 기억도 남아 있다.
+        givenTodayMemories(personaMemory(100L, MOM));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isZero();
+
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getPersonaId).containsExactly(ZENNAM);
+        assertThat(sentPersonas()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("나의 날이면 계획한 페르소나가 ACTIVE인 한 다시 보낸다")
+    void myDayRetriesForActivePersona() {
+        givenTodayMemories(myDay(100L));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0, 0, 1, 1);
+        service(MORNING_KST).sendCurrentSlot();
+
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isEqualTo(2);
+
+        assertThat(sentPersonas()).containsExactlyInAnyOrder(ZENNAM, MOM);
+    }
+
+    @Test
     @DisplayName("받을 기기가 없으면 보냄 표시를 하지 않아 다음 정각에 다시 보낸다")
     void retriesWithoutDevices() {
         givenTodayMemories(personaMemory(100L, ZENNAM));

@@ -210,20 +210,34 @@ public class AnniversaryNotificationService {
 
     /**
      * 지금 시점에 읽은 오늘 기념일과 회원별 ACTIVE 페르소나다.
-     * 저장된 계획을 보내기 직전에, 그 기억이 아직 보낼 대상이고 페르소나가 아직 ACTIVE인지 확인하는 데 쓴다.
+     * 저장된 계획을 보내기 직전에, 그 기억이 지금도 그 페르소나가 보낼 기념일인지 확인하는 데 쓴다.
      */
     private record TodayAnniversaries(
             List<AnniversaryTarget> targets,
             Map<Long, Set<String>> categories,
             Map<Long, List<AnniversaryPersona>> personasByMember) {
 
+        /**
+         * 기억이 아직 오늘 대상이고, 지금도 그 페르소나와 연결돼 있으면 true다.
+         * 기억과 페르소나를 따로 보면, 기억의 연결이 젠남에서 엄마로 바뀌어도 둘 다 남아 있어 젠남이 다시 보내게 된다.
+         * - "나의 날"(페르소나 없는 줄이 있음)이면 회원의 ACTIVE 페르소나 누구나 보낼 수 있다.
+         * - 특정 페르소나와 연결된 기억이면 지금 연결된 페르소나만 보낼 수 있다. 대상 조회가 ACTIVE 페르소나 줄만 남겨서 비활성도 걸러진다.
+         */
         private boolean isStillValid(NotificationDelivery delivery) {
             Long memoryInfoId = delivery.memoryInfoId();
-            boolean memoryStillToday = targets.stream().anyMatch(target ->
-                    target.memberId().equals(delivery.getMemberId()) && target.memoryInfoId().equals(memoryInfoId));
-            boolean personaStillActive = personasByMember.getOrDefault(delivery.getMemberId(), List.of()).stream()
-                    .anyMatch(persona -> persona.id().equals(delivery.getPersonaId()));
-            return memoryStillToday && personaStillActive;
+            List<AnniversaryTarget> rows = targets.stream()
+                    .filter(target -> target.memberId().equals(delivery.getMemberId())
+                            && target.memoryInfoId().equals(memoryInfoId))
+                    .toList();
+            if (rows.isEmpty()) {
+                return false;
+            }
+            boolean forAllPersonas = rows.stream().anyMatch(row -> row.personaId() == null);
+            if (forAllPersonas) {
+                return personasByMember.getOrDefault(delivery.getMemberId(), List.of()).stream()
+                        .anyMatch(persona -> persona.id().equals(delivery.getPersonaId()));
+            }
+            return rows.stream().anyMatch(row -> delivery.getPersonaId().equals(row.personaId()));
         }
     }
 }
