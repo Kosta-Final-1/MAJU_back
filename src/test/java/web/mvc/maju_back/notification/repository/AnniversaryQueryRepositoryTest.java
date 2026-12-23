@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 
@@ -14,15 +15,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 
+import jakarta.persistence.EntityManager;
+
 import web.mvc.maju_back.common.config.JpaAuditingConfig;
 import web.mvc.maju_back.member.domain.Member;
 import web.mvc.maju_back.member.repository.MemberRepository;
+import web.mvc.maju_back.memory.domain.ApproxMemory;
 import web.mvc.maju_back.memory.domain.ExactMemory;
 import web.mvc.maju_back.memory.domain.MemoryInfo;
+import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
 import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
 import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
 import web.mvc.maju_back.notification.domain.PushDevice;
 import web.mvc.maju_back.notification.service.AnniversaryTarget;
+import web.mvc.maju_back.notification.service.UndatedDays;
+import web.mvc.maju_back.notification.service.UndatedTarget;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaInfo;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
@@ -33,6 +40,9 @@ class AnniversaryQueryRepositoryTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 3, 15);
     private static final Set<String> EXCLUDED = Set.of("비밀", "후회", "흑역사");
+    private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
+    // 한국 낮 12시라 어느 시간대로 계산해도 같은 날짜가 된다.
+    private static final Instant LAST_YEAR_TODAY_NOON = Instant.parse("2025-03-15T03:00:00Z");
 
     @Autowired
     private AnniversaryQueryRepository anniversaryQueryRepository;
@@ -46,6 +56,10 @@ class AnniversaryQueryRepositoryTest {
     private ExactMemoryRepository exactMemoryRepository;
     @Autowired
     private PushDeviceRepository pushDeviceRepository;
+    @Autowired
+    private ApproxMemoryRepository approxMemoryRepository;
+    @Autowired
+    private EntityManager entityManager;
 
     private Member member;
     private Persona zennam;
@@ -168,6 +182,81 @@ class AnniversaryQueryRepositoryTest {
         assertThat(rows).extracting(row -> row[2]).containsExactly("젠남", "팀장님");
         assertThat(rows).extracting(row -> row[3]).containsExactly("가족", "회사 동료");
         assertThat(rows).extracting(row -> row[4]).containsExactly("반말", "짧고 담백하게\n존댓말로 말해요");
+    }
+
+    @Test
+    @DisplayName("날짜 없는 기억은 작년 이전에 남긴 날이 오늘쯤인 것만 찾고, 날짜 있는 기억·올해 남긴 기억·다른 날은 뺀다")
+    void findsUndatedMemoriesCreatedOnThisDay() {
+        MemoryInfo lastYear = saveMemory(member, "작년 오늘 남긴 기억", Set.of("일상"));
+        saveApprox(zennam, lastYear);
+        createdAt(lastYear, LAST_YEAR_TODAY_NOON);
+
+        MemoryInfo thisYear = saveMemory(member, "올해 남긴 기억", Set.of("일상"));
+        saveApprox(zennam, thisYear);
+        createdAt(thisYear, Instant.parse("2026-03-15T03:00:00Z"));
+
+        MemoryInfo otherDay = saveMemory(member, "다른 날 남긴 기억", Set.of("일상"));
+        saveApprox(zennam, otherDay);
+        createdAt(otherDay, Instant.parse("2025-03-20T03:00:00Z"));
+
+        MemoryInfo dated = saveMemory(member, "날짜 있는 기억", Set.of("일상"));
+        saveExact(zennam, dated, LocalDate.of(2020, 5, 1));
+        createdAt(dated, LAST_YEAR_TODAY_NOON);
+
+        List<UndatedTarget> targets = findUndatedToday();
+
+        assertThat(targets).extracting(UndatedTarget::memoryInfoId).containsExactly(lastYear.getId());
+        assertThat(targets.getFirst().personaId()).isEqualTo(zennam.getId());
+        assertThat(targets.getFirst().memberId()).isEqualTo(member.getId());
+        assertThat(targets.getFirst().createdAt()).isEqualTo(LAST_YEAR_TODAY_NOON);
+    }
+
+    @Test
+    @DisplayName("날짜 없는 기억도 삭제한 기억, 보내지 않을 카테고리, 쓰지 않는 페르소나는 빼고 나의 날은 남긴다")
+    void undatedExcludesLikeDatedMemories() {
+        MemoryInfo myDay = saveMemory(member, "나의 날", Set.of());
+        saveApprox(null, myDay);
+        createdAt(myDay, LAST_YEAR_TODAY_NOON);
+
+        MemoryInfo deleted = saveMemory(member, "삭제한 기억", Set.of("일상"));
+        saveApprox(zennam, deleted);
+        createdAt(deleted, LAST_YEAR_TODAY_NOON);
+        deleted.markDeleted(Instant.now());
+
+        MemoryInfo secret = saveMemory(member, "비밀", Set.of("비밀"));
+        saveApprox(zennam, secret);
+        createdAt(secret, LAST_YEAR_TODAY_NOON);
+
+        Persona removed = saveActivePersona(member, "지운 페르소나");
+        MemoryInfo removedPersonaMemory = saveMemory(member, "지운 페르소나 기억", Set.of("일상"));
+        saveApprox(removed, removedPersonaMemory);
+        createdAt(removedPersonaMemory, LAST_YEAR_TODAY_NOON);
+        removed.softDelete(Instant.now());
+
+        List<UndatedTarget> targets = findUndatedToday();
+
+        assertThat(targets).extracting(UndatedTarget::memoryInfoId).containsExactly(myDay.getId());
+        assertThat(targets.getFirst().personaId()).isNull();
+    }
+
+    private List<UndatedTarget> findUndatedToday() {
+        memberRepository.flush();
+        return anniversaryQueryRepository.findUndatedTargets(
+                UndatedDays.candidateMonths(TODAY), UndatedDays.candidateDays(TODAY),
+                UndatedDays.startOfYear(TODAY, KOREA), EXCLUDED);
+    }
+
+    private void saveApprox(Persona persona, MemoryInfo memoryInfo) {
+        approxMemoryRepository.save(ApproxMemory.create(persona, memoryInfo, "USER", "오래전 봄 언젠가"));
+    }
+
+    // 생성 시각은 저장할 때 자동으로 지금 시각이 들어가서, 테스트에서는 DB 값을 직접 바꾼다.
+    private void createdAt(MemoryInfo memoryInfo, Instant createdAt) {
+        entityManager.flush();
+        entityManager.createNativeQuery("update memory_info set created_at = :createdAt where id = :id")
+                .setParameter("createdAt", createdAt)
+                .setParameter("id", memoryInfo.getId())
+                .executeUpdate();
     }
 
     private List<AnniversaryTarget> findToday() {
