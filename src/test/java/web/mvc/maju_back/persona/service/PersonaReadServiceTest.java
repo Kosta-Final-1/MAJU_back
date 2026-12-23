@@ -23,6 +23,7 @@ import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
+import web.mvc.maju_back.subscription.service.PersonaLimitService;
 
 class PersonaReadServiceTest {
 
@@ -30,7 +31,8 @@ class PersonaReadServiceTest {
 
     private final PersonaService personaService = new PersonaServiceImpl(
             mock(MemberRepository.class), personaRepository, mock(PersonaCategoryRepository.class),
-            mock(MemoryInfoRepository.class), mock(ExactMemoryRepository.class), mock(ApproxMemoryRepository.class));
+            mock(MemoryInfoRepository.class), mock(ExactMemoryRepository.class), mock(ApproxMemoryRepository.class),
+            mock(PersonaLimitService.class));
 
     @Test
     void returnsSummariesInRepositoryOrder() {
