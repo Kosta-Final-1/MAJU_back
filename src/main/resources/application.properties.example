@@ -59,3 +59,17 @@ app.toss.secret-key=${APP_TOSS_SECRET_KEY:}
 
 # 빌링키 암호화 키(32바이트를 Base64로)입니다. 바꾸면 저장된 빌링키를 풀 수 없습니다.
 app.billing.encryption-key=${APP_BILLING_ENCRYPTION_KEY:}
+
+# Gmail 사용 시 SPRING_MAIL_USERNAME, SPRING_MAIL_PASSWORD 환경변수 설정
+# 발신 주소가 로그인 계정과 다르면 APP_MAIL_FROM 설정
+spring.mail.host=smtp.gmail.com
+spring.mail.port=${SPRING_MAIL_PORT:587}
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.starttls.enable=true
+spring.mail.properties.mail.smtp.starttls.required=true
+spring.mail.properties.mail.smtp.connectiontimeout=5000
+spring.mail.properties.mail.smtp.timeout=5000
+spring.mail.properties.mail.smtp.writetimeout=5000
+
+# 회원가입 인증 전용 키 (32바이트 난수를 Base64로 인코딩, 모든 서버에서 동일한 값 사용)
+app.email.verification.hmac-key=${APP_EMAIL_VERIFICATION_HMAC_KEY:}
