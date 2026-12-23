@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -41,6 +42,7 @@ public class AnniversaryNotificationService {
             MemoryCategory.DARK_HISTORY.getCategoryName());
 
     private final AnniversaryQueryRepository queryRepository;
+    private final OccasionCollector occasionCollector;
     private final AnniversaryPlanner planner;
     private final NotificationDeliveryStore deliveryStore;
     private final ChatRoomService chatRoomService;
@@ -53,6 +55,7 @@ public class AnniversaryNotificationService {
     // 설정값은 코드에 기본값을 둬서, 공용 application.properties를 고치지 않아도 동작한다. 바꿀 때만 환경변수로 넣는다.
     public AnniversaryNotificationService(
             AnniversaryQueryRepository queryRepository,
+            OccasionCollector occasionCollector,
             AnniversaryPlanner planner,
             NotificationDeliveryStore deliveryStore,
             ChatRoomService chatRoomService,
@@ -62,6 +65,7 @@ public class AnniversaryNotificationService {
             @Value("${app.notification.anniversary.evening-start-hour:20}") int eveningStartHour,
             @Value("${app.notification.front-base-url:https://majuhada.xyz}") String frontBaseUrl) {
         this.queryRepository = queryRepository;
+        this.occasionCollector = occasionCollector;
         this.planner = planner;
         this.deliveryStore = deliveryStore;
         this.chatRoomService = chatRoomService;
@@ -103,8 +107,11 @@ public class AnniversaryNotificationService {
             return 0;
         }
         Set<Long> planned = deliveryStore.membersWithPlan(today, slot);
+        // 공휴일과 날짜 없는 기억은 다음 단계에서 넘긴다. 지금은 날짜 있는 기억만 넘겨 운영 동작을 그대로 둔다.
+        Map<Long, List<Occasion>> occasions = occasionCollector.collect(
+                current.targets(), current.categories(), List.of(), Optional.empty(), current.personasByMember());
         List<PlannedNotification> newPlans = planner
-                .plan(today, slot, current.targets(), current.categories(), current.personasByMember())
+                .plan(today, slot, occasions)
                 .stream()
                 .filter(plan -> !planned.contains(plan.memberId()))
                 .toList();

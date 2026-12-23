@@ -280,7 +280,8 @@ class AnniversaryNotificationServiceTest {
     private AnniversaryNotificationService service(Instant now) {
         return new AnniversaryNotificationService(
                 queryRepository,
-                new AnniversaryPlanner(new AnniversaryMessages()),
+                new OccasionCollector(new AnniversaryMessages(), new HolidayMessages()),
+                new AnniversaryPlanner(),
                 deliveryStore,
                 chatRoomService,
                 pushSender,
