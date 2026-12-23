@@ -54,6 +54,7 @@ class EmailVerificationApiTest {
     @MockitoBean SignupVerificationMail mail;
     private MockMvc mvc;
     private final String email = UUID.randomUUID() + "@example.com";
+    private UUID verificationId;
     private final AtomicReference<String> code = new AtomicReference<>();
 
     @BeforeEach
@@ -73,13 +74,23 @@ class EmailVerificationApiTest {
     private ResultActions issue() throws Exception {
         return send(ISSUE, """
                 {"email":" %s "}
-                """.formatted(email.toUpperCase(java.util.Locale.ROOT)));
+                """.formatted(email.toUpperCase(java.util.Locale.ROOT))).andDo(result -> {
+            if (result.getResponse().getStatus() == 200) {
+                String body = result.getResponse().getContentAsString();
+                verificationId = UUID.fromString(JsonMapper.builder().build().readTree(body)
+                        .path("verificationId").asText());
+            }
+        });
     }
 
     private ResultActions confirm(String value) throws Exception {
+        return confirm(verificationId, value);
+    }
+
+    private ResultActions confirm(UUID id, String value) throws Exception {
         return send(CONFIRM, """
-                {"email":"%s","verificationCode":"%s"}
-                """.formatted(email, value));
+                {"email":"%s","verificationId":"%s","verificationCode":"%s"}
+                """.formatted(email, id, value));
     }
 
     private ResultActions signup(String address, String token) throws Exception {
@@ -119,7 +130,7 @@ class EmailVerificationApiTest {
         signup(email, "a".repeat(43)).andExpect(status().isGone())
                 .andExpect(jsonPath("$.code").value("VERIFICATION_TOKEN_EXPIRED"));
         send(ISSUE, "{\"email\":\"invalid\"}").andExpect(status().isBadRequest());
-        confirm("12").andExpect(status().isBadRequest());
+        confirm(UUID.randomUUID(), "12").andExpect(status().isBadRequest());
         assertThat(members.isEmailAvailable(email)).isTrue();
         verifyNoInteractions(mail);
     }
@@ -144,6 +155,20 @@ class EmailVerificationApiTest {
                 .andExpect(result -> assertThat(Long.parseLong(
                         result.getResponse().getHeader("Retry-After"))).isGreaterThan(60));
         verify(mail).send(eq(email), anyString());
+    }
+
+    @Test
+    void missingOrUnrelatedIdCannotSpendAnotherIssuesAttempts() throws Exception {
+        issue().andExpect(status().isOk());
+        send(CONFIRM, """
+                {"email":"%s","verificationCode":"%s"}
+                """.formatted(email, code.get())).andExpect(status().isBadRequest());
+        UUID other = UUID.randomUUID();
+        for (int i = 0; i < 5; i++) {
+            confirm(other, code.get()).andExpect(status().isGone())
+                    .andExpect(jsonPath("$.code").value("VERIFICATION_EXPIRED"));
+        }
+        confirm(code.get()).andExpect(status().isOk());
     }
 
     private String verifiedToken() throws Exception {

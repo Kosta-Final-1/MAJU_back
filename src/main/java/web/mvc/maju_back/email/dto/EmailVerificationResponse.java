@@ -1,3 +1,10 @@
 package web.mvc.maju_back.email.dto;
 
-public record EmailVerificationResponse(long expiresInSeconds, long resendAfterSeconds) {}
+import java.util.UUID;
+
+public record EmailVerificationResponse(UUID verificationId, long expiresInSeconds, long resendAfterSeconds) {
+    @Override
+    public String toString() {
+        return "EmailVerificationResponse[verificationId withheld]";
+    }
+}

@@ -36,6 +36,6 @@ public class EmailVerificationController {
     public ResponseEntity<EmailVerificationConfirmResponse> confirm(
             @Valid @RequestBody EmailVerificationConfirmRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(verification.confirm(request.email(), request.verificationCode()));
+                .body(verification.confirm(request.email(), request.verificationId(), request.verificationCode()));
     }
 }

@@ -18,7 +18,10 @@ runtime:
   scripts:
     - type: after-response
       code: |-
-        bru.setVar("verificationToken", "");
+        if (res.status === 200) {
+          bru.setVar("verificationId", res.body.verificationId);
+          bru.setVar("verificationToken", "");
+        }
   assertions:
     - expression: res.status
       operator: eq

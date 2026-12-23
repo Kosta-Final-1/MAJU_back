@@ -11,6 +11,7 @@ http:
     data: |-
       {
         "email": "{{signupEmail}}",
+        "verificationId": "{{verificationId}}",
         "verificationCode": "{{verificationCode}}"
       }
   auth: inherit

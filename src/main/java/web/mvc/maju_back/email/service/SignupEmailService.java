@@ -34,6 +34,6 @@ public class SignupEmailService {
             log.warn("Signup precheck failed errorType={}", failure.getClass().getSimpleName());
             throw new EmailVerificationException(VERIFICATION_UNAVAILABLE);
         }
-        return verification.issue(email);
+        return verification.issue(email, ip);
     }
 }

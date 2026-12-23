@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import web.mvc.maju_back.email.support.VerificationCodeGenerator;
 import web.mvc.maju_back.email.exception.EmailVerificationException;
 import web.mvc.maju_back.email.repository.EmailVerificationRepository;
 import web.mvc.maju_back.email.service.EmailVerificationService;
@@ -44,15 +45,15 @@ class GmailDeliverySmokeTest {
         try {
             var store = new EmailVerificationRepository(new StringRedisTemplate(factory));
             var verification = new EmailVerificationService(store, mail,
-                    System.getenv("APP_EMAIL_VERIFICATION_HMAC_KEY"));
-            verification.issue(address);
+                    new VerificationCodeGenerator(System.getenv("APP_EMAIL_VERIFICATION_HMAC_KEY")));
+            var issued = verification.issue(address, "127.0.0.1");
             String code = sentCode.getAndSet(null);
             String wrong = "000000".equals(code) ? "111111" : "000000";
-            assertThatThrownBy(() -> verification.confirm(address, wrong))
+            assertThatThrownBy(() -> verification.confirm(address, issued.verificationId(), wrong))
                     .isInstanceOf(EmailVerificationException.class).hasMessage("INVALID_VERIFICATION_CODE");
-            var result = verification.confirm(address, code);
+            var result = verification.confirm(address, issued.verificationId(), code);
             assertThat(result.expiresInSeconds()).isEqualTo(1800);
-            assertThatThrownBy(() -> verification.confirm(address, code)).hasMessage("VERIFICATION_EXPIRED");
+            assertThatThrownBy(() -> verification.confirm(address, issued.verificationId(), code)).hasMessage("VERIFICATION_EXPIRED");
             verification.consume(address, result.verificationToken());
             assertThatThrownBy(() -> verification.consume(address, result.verificationToken()))
                     .hasMessage("VERIFICATION_TOKEN_EXPIRED");

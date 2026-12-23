@@ -1,7 +1,7 @@
 info:
   name: signup-test-member
   type: http
-  seq: 1
+  seq: 3
 
 http:
   method: POST
@@ -11,16 +11,13 @@ http:
     data: |-
       {
         "email": "{{birthdayTestEmail}}",
-        "password": "majuTest1234",
+        "password": "{{birthdayTestPassword}}",
+        "verificationToken": "{{birthdayVerificationToken}}",
         "nickname": "생일테스트"
       }
   auth: inherit
 
 runtime:
-  scripts:
-    - type: before-request
-      code: |-
-        bru.setVar("birthdayTestEmail", "birthday-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "@example.com");
   assertions:
     - expression: res.status
       operator: eq
