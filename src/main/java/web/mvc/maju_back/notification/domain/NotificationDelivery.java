@@ -65,9 +65,13 @@ public class NotificationDelivery {
         this.content = content;
     }
 
-    /** 기억으로 보내는 알림의 사유 키다. 기억 하나에 날짜가 여러 개여도 occasionDate로 구분된다. */
-    public static String memoryKey(Long memoryInfoId) {
-        return "MEMORY:" + memoryInfoId;
+    /**
+     * 기억으로 보내는 알림의 사유 키 예: MEMORY:12:MORNING
+     * 하루 세 번 다른 문구로 보내서 시간대까지 붙여야 시간대마다 따로 중복을 막을 수 있다.
+     * 기억 하나에 날짜가 여러 개여도 occasionDate로 구분된다.
+     */
+    public static String memoryKey(Long memoryInfoId, String slotName) {
+        return "MEMORY:" + memoryInfoId + ":" + slotName;
     }
 
     /** FCM 발송에 성공했을 때 부른다. */
