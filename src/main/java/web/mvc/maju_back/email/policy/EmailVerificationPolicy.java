@@ -1,0 +1,12 @@
+package web.mvc.maju_back.email.policy;
+
+import java.time.Duration;
+
+public final class EmailVerificationPolicy {
+    public static final Duration CODE_TTL = Duration.ofMinutes(5);
+    public static final Duration COOLDOWN = Duration.ofSeconds(60);
+    public static final Duration TOKEN_TTL = Duration.ofMinutes(30);
+    public static final int MAX_FAILURES = 5;
+
+    private EmailVerificationPolicy() {}
+}

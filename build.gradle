@@ -21,6 +21,7 @@ repositories {
 def querydslVersion = '5.0.0'
 
 dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
     implementation 'org.aspectj:aspectjweaver'
     implementation 'org.springframework.boot:spring-boot-starter-actuator' // 서버 상태·지표 공개(MAJU-182)
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus' // 지표를 Prometheus 형식으로 내보내기
