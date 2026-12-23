@@ -20,7 +20,7 @@ public interface AnniversaryQueryRepository extends Repository<ExactMemory, Long
 
     /**
      * 오늘과 월·일이 같은 기억을 찾는다. 연도는 보지 않아 매년 반복된다.
-     * 삭제한 기억, 탈퇴한 회원, 쓰지 않는 페르소나의 기억은 뺀다. "나의 날"(페르소나 없음)은 그대로 둔다.
+     * 삭제한 기억, 탈퇴한 회원, 쓰지 않는 페르소나의 기억은 뺀다. 나에 대한 기억(페르소나 없음)은 그대로 둔다.
      * 보내지 않을 카테고리가 하나라도 붙은 기억은 뺀다. 카테고리가 없거나 직접 입력한 카테고리만 있으면 보낸다.
      */
     @Query("""
@@ -56,7 +56,7 @@ public interface AnniversaryQueryRepository extends Repository<ExactMemory, Long
 
     /**
      * 여러 회원의 ACTIVE 페르소나를 [회원 id, 페르소나 id, 이름, 관계, 말투]로 한 번에 가져온다. 회원마다 따로 조회하지 않게 한다.
-     * 이름은 알림 제목에 쓴다. "나의 날"에 오후·저녁에 보낼 페르소나를 돌아가며 고르려고 id 순서로 고정한다.
+     * 이름은 알림 제목에 쓴다. 나에 대한 기억(페르소나 없음)이면 오후·저녁에 보낼 페르소나를 돌아가며 고르려고 id 순서로 고정한다.
      */
     @Query("""
             select p.member.id, p.id, personaInfo.name, personaInfo.relationshipDescription, personaInfo.speechStyle
