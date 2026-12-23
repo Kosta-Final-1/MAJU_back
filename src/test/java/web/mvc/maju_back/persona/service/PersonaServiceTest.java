@@ -30,6 +30,7 @@ import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
+import web.mvc.maju_back.subscription.service.PersonaLimitService;
 
 class PersonaServiceTest {
 
@@ -40,7 +41,7 @@ class PersonaServiceTest {
     private final PersonaService personaService =
             new PersonaServiceImpl(memberRepository, personaRepository, personaCategoryRepository,
                     mock(MemoryInfoRepository.class), mock(ExactMemoryRepository.class),
-                    mock(ApproxMemoryRepository.class));
+                    mock(ApproxMemoryRepository.class), mock(PersonaLimitService.class));
 
     @Test
     void createsDraftPersonaWithSubmittedDescriptionStrings() {

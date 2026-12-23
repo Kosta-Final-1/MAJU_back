@@ -14,6 +14,7 @@ import web.mvc.maju_back.persona.exception.AnalysisNotCompletedException;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaErrorCode;
+import web.mvc.maju_back.persona.exception.PersonaLimitExceededException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.exception.PreviewGenerationFailedException;
 
@@ -52,6 +53,11 @@ public class PersonaExceptionHandler implements Ordered {
     @ExceptionHandler(PersonaNotFoundException.class)
     public ResponseEntity<ApiError> handlePersonaNotFound() {
         return toErrorResponse(PersonaErrorCode.PERSONA_NOT_FOUND);
+    }
+
+    @ExceptionHandler(PersonaLimitExceededException.class)
+    public ResponseEntity<ApiError> handlePersonaLimitExceeded() {
+        return toErrorResponse(PersonaErrorCode.PERSONA_LIMIT_EXCEEDED);
     }
 
     /**

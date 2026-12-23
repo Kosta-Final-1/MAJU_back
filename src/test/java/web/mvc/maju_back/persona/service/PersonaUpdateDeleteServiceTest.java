@@ -27,6 +27,7 @@ import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
+import web.mvc.maju_back.subscription.service.PersonaLimitService;
 
 class PersonaUpdateDeleteServiceTest {
 
@@ -38,7 +39,8 @@ class PersonaUpdateDeleteServiceTest {
 
     private final PersonaService personaService = new PersonaServiceImpl(
             memberRepository, personaRepository, mock(PersonaCategoryRepository.class),
-            mock(MemoryInfoRepository.class), mock(ExactMemoryRepository.class), mock(ApproxMemoryRepository.class));
+            mock(MemoryInfoRepository.class), mock(ExactMemoryRepository.class), mock(ApproxMemoryRepository.class),
+            mock(PersonaLimitService.class));
 
     /** 대부분의 테스트는 탈퇴하지 않은 회원이 요청한 상황이라, 회원 잠금은 기본으로 성공하게 해 둔다. */
     @BeforeEach

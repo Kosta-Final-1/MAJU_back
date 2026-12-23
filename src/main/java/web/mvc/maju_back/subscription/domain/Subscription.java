@@ -18,6 +18,8 @@ import java.util.UUID;
 @NoArgsConstructor
 public class Subscription {
 
+    public static final int FREE_PERSONA_LIMIT = 3; //무료 회원의 페르소나 한도
+
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Id
