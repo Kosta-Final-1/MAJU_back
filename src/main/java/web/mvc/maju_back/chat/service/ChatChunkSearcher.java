@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -12,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import web.mvc.maju_back.chat.domain.ChatMessage;
+import web.mvc.maju_back.chat.domain.ChatPromptTime;
 import web.mvc.maju_back.chat.dto.ChatContextChunk;
 import web.mvc.maju_back.chat.dto.ChatContextMessage;
 import web.mvc.maju_back.chat.repository.ChatEmbbedRepository;
@@ -110,11 +110,20 @@ public class ChatChunkSearcher {
         return chatSelectedContentResolver.resolve(next);
     }
 
-    // "발신자: 내용" 줄을 이어 붙인다. M-02 임베딩 텍스트와 같은 모양이다.
+    // "발신자: 내용" 줄을 이어 붙이고, 날짜가 바뀔 때마다 "[날짜]" 줄을 넣는다.
+    // 날짜 줄은 LLM에 넘기는 글에만 있고 M-02 임베딩 텍스트에는 없다.
     private String toContent(List<ChatContextMessage> messages) {
-        return messages.stream()
-                .map(message -> message.senderType() + SENDER_SEPARATOR + message.content())
-                .collect(Collectors.joining(LINE_SEPARATOR));
+        List<String> lines = new ArrayList<>();
+        String previousDate = null;
+        for (ChatContextMessage message : messages) {
+            String date = message.createdAt() == null ? null : ChatPromptTime.formatDate(message.createdAt());
+            if (date != null && !date.equals(previousDate)) {
+                lines.add("[" + date + "]");
+                previousDate = date;
+            }
+            lines.add(message.senderType() + SENDER_SEPARATOR + message.content());
+        }
+        return String.join(LINE_SEPARATOR, lines);
     }
 
     // pgvector가 읽을 수 있는 "[0.1,0.2,...]" 문자열로 바꾼다.

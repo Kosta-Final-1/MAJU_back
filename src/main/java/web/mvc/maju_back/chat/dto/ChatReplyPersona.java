@@ -9,7 +9,8 @@ public record ChatReplyPersona(
         String relationship,
         String personality,
         String speechStyle,
-        String background
+        String background,
+        ChatSpeechHabit speechHabit
 ) {
     /** 트랜잭션 안에서 페르소나 설정 값을 꺼내 담습니다. */
     public static ChatReplyPersona from(PersonaInfo info) {
@@ -19,6 +20,7 @@ public record ChatReplyPersona(
                 info.getRelationshipDescription(),
                 info.getPersonalityDescription(),
                 info.getSpeechStyle(),
-                info.getBackgroundRules());
+                info.getBackgroundRules(),
+                ChatSpeechHabit.from(info));
     }
 }

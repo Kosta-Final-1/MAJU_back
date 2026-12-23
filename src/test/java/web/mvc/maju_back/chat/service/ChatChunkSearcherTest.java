@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -70,6 +71,22 @@ class ChatChunkSearcherTest {
         assertEquals("104", chunk.endMessageId());
         assertEquals(0.83, chunk.score());
         assertEquals("USER: 질문 101\nPERSONA: 답변 102\nUSER: 질문 103\nPERSONA: 답변 104", chunk.content());
+    }
+
+    /** 보낸 시각이 있으면 한국 날짜가 바뀔 때만 날짜 줄을 넣는다. */
+    @Test
+    void addsDateLineWhenKoreanDateChanges() {
+        givenRows(row(7, 101L, 103L, 0.8));
+        List<ChatMessage> messages = conversation(101L, 103L);
+        when(messages.get(0).getCreatedAt()).thenReturn(Instant.parse("2026-12-23T14:00:00Z"));
+        when(messages.get(1).getCreatedAt()).thenReturn(Instant.parse("2026-12-23T14:01:00Z"));
+        when(messages.get(2).getCreatedAt()).thenReturn(Instant.parse("2026-12-23T15:00:00Z"));
+        givenRange(101L, 103L, messages);
+
+        String content = searcher.search(ROOM_ID, QUESTION_ID, QUERY, 5, Set.of()).getFirst().content();
+
+        assertEquals("[2026년 12월 23일 수요일]\nUSER: 질문 101\nPERSONA: 답변 102\n"
+                + "[2026년 12월 24일 목요일]\nUSER: 질문 103", content);
     }
 
     /** 앞뒤로 2개씩 붙이고, 앞 메시지는 오래된 순서로 바꾼다. */
