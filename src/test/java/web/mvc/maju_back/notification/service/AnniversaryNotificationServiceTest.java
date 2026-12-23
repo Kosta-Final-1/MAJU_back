@@ -127,8 +127,8 @@ class AnniversaryNotificationServiceTest {
     @DisplayName("같은 시간대에 이미 다른 기념일 알림을 정해 둔 회원에게는 새 기념일을 보내지 않는다")
     void keepsFirstAnniversaryOfSlot() {
         givenMyDayToday();
-        when(deliveryStore.slotKeysByMember(LocalDate.of(2026, 3, 15), NotificationSlot.MORNING))
-                .thenReturn(Map.of(MEMBER_ID, Set.of("MEMORY:999:MORNING")));
+        when(deliveryStore.slotPlansByMember(LocalDate.of(2026, 3, 15), NotificationSlot.MORNING))
+                .thenReturn(Map.of(MEMBER_ID, Set.of("MEMORY:999:MORNING#10")));
 
         assertThat(service(MORNING_KST).sendCurrentSlot()).isZero();
 
@@ -136,17 +136,47 @@ class AnniversaryNotificationServiceTest {
     }
 
     @Test
-    @DisplayName("같은 기념일이면 이미 정해 둔 기록이 있어도 막지 않는다(아침에 여러 페르소나가 보내는 경우)")
-    void sameAnniversaryIsNotBlocked() {
+    @DisplayName("아침에 처음 정해 둔 페르소나들은 그대로 다시 보낼 수 있고, 나중에 생긴 페르소나는 그 시간대에 보내지 않는다")
+    void morningKeepsFirstPlannedPersonas() {
         givenMyDayToday();
-        when(deliveryStore.slotKeysByMember(LocalDate.of(2026, 3, 15), NotificationSlot.MORNING))
-                .thenReturn(Map.of(MEMBER_ID, Set.of("MEMORY:100:MORNING")));
-        when(deliveryStore.claim(any())).thenReturn(Optional.of(1L), Optional.empty());
+        when(deliveryStore.slotPlansByMember(LocalDate.of(2026, 3, 15), NotificationSlot.MORNING))
+                .thenReturn(Map.of(MEMBER_ID, Set.of("MEMORY:100:MORNING#10")));
+        when(deliveryStore.claim(any())).thenReturn(Optional.of(1L));
         when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
 
         assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(1);
 
+        ArgumentCaptor<PlannedNotification> claimed = ArgumentCaptor.forClass(PlannedNotification.class);
+        verify(deliveryStore).claim(claimed.capture());
+        assertThat(claimed.getValue().personaId()).isEqualTo(10L);
+    }
+
+    @Test
+    @DisplayName("아침 첫 실행에서는 여러 페르소나가 모두 보낸다")
+    void morningFirstRunSendsFromAll() {
+        givenMyDayToday();
+        when(deliveryStore.claim(any())).thenReturn(Optional.of(1L), Optional.of(2L));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(2);
+
         verify(deliveryStore, times(2)).claim(any());
+    }
+
+    @Test
+    @DisplayName("오후에 처음 보낸 페르소나가 비활성화돼 후보가 바뀌어도, 다른 페르소나가 대신 보내지 않는다")
+    void afternoonDoesNotSwitchPersona() {
+        // 한국 시각 14시, 오후 시간대다. 지금 후보는 젠남(10)·엄마(11)이고 규칙상 젠남이 뽑힌다.
+        Instant afternoonKst = Instant.parse("2026-03-15T05:00:00Z");
+        givenMyDayToday();
+        // 이 시간대에 처음 정한 알림은 다른 페르소나(12번, 지금은 비활성화되어 후보에 없음)였다.
+        when(deliveryStore.slotPlansByMember(LocalDate.of(2026, 3, 15), NotificationSlot.AFTERNOON))
+                .thenReturn(Map.of(MEMBER_ID, Set.of("MEMORY:100:AFTERNOON#12")));
+
+        assertThat(service(afternoonKst).sendCurrentSlot()).isZero();
+
+        verify(deliveryStore, never()).claim(any());
+        verify(pushSender, never()).sendToMember(any(), any());
     }
 
     @Test

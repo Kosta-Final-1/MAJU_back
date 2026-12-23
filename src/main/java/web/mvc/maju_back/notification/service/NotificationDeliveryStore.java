@@ -50,17 +50,24 @@ public class NotificationDeliveryStore {
     }
 
     /**
-     * 오늘 이 시간대에 회원마다 이미 정해 둔 알림 사유 키를 모은다(보냈든 못 보냈든).
-     * 같은 시간대 안에서 기념일이 지워지거나 바뀌어도, 처음 정한 기념일 말고 다른 기념일이 또 가지 않게 하는 데 쓴다.
+     * 오늘 이 시간대에 회원마다 처음 정해 둔 알림(기념일 + 보낸 페르소나)을 모은다. 보냈든 못 보냈든 모두 넣는다.
+     * 같은 시간대 안에서 기념일이 지워지거나 페르소나가 비활성화돼도, 다른 기념일이나 다른 페르소나로 바꿔 한 번 더 보내지 않게 한다.
+     * 값은 plan(사유 키, 페르소나 id) 형태다.
      */
     @Transactional(readOnly = true)
-    public Map<Long, Set<String>> slotKeysByMember(LocalDate occasionDate, NotificationSlot slot) {
-        Map<Long, Set<String>> keysByMember = new HashMap<>();
+    public Map<Long, Set<String>> slotPlansByMember(LocalDate occasionDate, NotificationSlot slot) {
+        Map<Long, Set<String>> plansByMember = new HashMap<>();
         for (NotificationDelivery delivery : deliveryRepository
                 .findAllByOccasionDateAndOccasionKeyEndingWith(occasionDate, ":" + slot.name())) {
-            keysByMember.computeIfAbsent(delivery.getMemberId(), key -> new HashSet<>()).add(delivery.getOccasionKey());
+            plansByMember.computeIfAbsent(delivery.getMemberId(), key -> new HashSet<>())
+                    .add(plan(delivery.getOccasionKey(), delivery.getPersonaId()));
         }
-        return keysByMember;
+        return plansByMember;
+    }
+
+    /** 기념일(사유 키)과 보낸 페르소나를 하나로 묶은 값이다. 예: MEMORY:12:AFTERNOON#5 */
+    public static String plan(String occasionKey, Long personaId) {
+        return occasionKey + "#" + personaId;
     }
 
     /** FCM 발송에 성공한 뒤 부른다. 이후 같은 시간대 실행에서는 건너뛴다. */

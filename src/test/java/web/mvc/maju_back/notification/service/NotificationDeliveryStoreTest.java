@@ -87,8 +87,8 @@ class NotificationDeliveryStoreTest {
     }
 
     @Test
-    @DisplayName("오늘 이 시간대에 회원마다 정해 둔 사유 키를 보냈든 못 보냈든 모두 모은다")
-    void collectsSlotKeysByMember() {
+    @DisplayName("오늘 이 시간대에 회원마다 정해 둔 기념일과 페르소나를 보냈든 못 보냈든 모두 모은다")
+    void collectsSlotPlansByMember() {
         Long sent = store.claim(planned).orElseThrow();
         store.markSent(sent, Instant.now());
         store.claim(new PlannedNotification(planned.memberId(), 101L, planned.personaId(),
@@ -98,10 +98,12 @@ class NotificationDeliveryStoreTest {
         store.claim(new PlannedNotification(planned.memberId(), 100L, planned.personaId(),
                 "MEMORY:100:MORNING", TODAY.minusDays(1), "젠남", "어제"));
 
-        Map<Long, Set<String>> keys = store.slotKeysByMember(TODAY, NotificationSlot.MORNING);
+        Map<Long, Set<String>> plans = store.slotPlansByMember(TODAY, NotificationSlot.MORNING);
 
-        assertThat(keys).containsOnlyKeys(planned.memberId());
-        assertThat(keys.get(planned.memberId())).containsExactlyInAnyOrder("MEMORY:100:MORNING", "MEMORY:101:MORNING");
+        Long personaId = planned.personaId();
+        assertThat(plans).containsOnlyKeys(planned.memberId());
+        assertThat(plans.get(planned.memberId())).containsExactlyInAnyOrder(
+                "MEMORY:100:MORNING#" + personaId, "MEMORY:101:MORNING#" + personaId);
     }
 
     @Test

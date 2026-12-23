@@ -80,10 +80,10 @@ public class AnniversaryNotificationService {
         if (planned.isEmpty()) {
             return 0;
         }
-        Map<Long, Set<String>> alreadyPlanned = deliveryStore.slotKeysByMember(today, slot);
+        Map<Long, Set<String>> firstPlans = deliveryStore.slotPlansByMember(today, slot);
         int sentCount = 0;
         for (PlannedNotification notification : planned) {
-            if (isOtherAnniversaryInSameSlot(notification, alreadyPlanned)) {
+            if (isOutsideFirstPlan(notification, firstPlans)) {
                 continue;
             }
             if (send(notification)) {
@@ -124,13 +124,15 @@ public class AnniversaryNotificationService {
     }
 
     /**
-     * 이 회원에게 오늘 이 시간대에 이미 다른 기념일 알림을 정해 뒀으면 true다.
-     * 예: 9시에 A를 보낸 뒤 A를 지우면 10시에는 목록이 [B]라 B가 또 아침 알림으로 갈 수 있다. 처음 정한 A만 유지해 시간대마다 하나를 지킨다.
-     * 같은 기념일을 여러 페르소나가 보내는 아침 알림은 사유 키가 같아서 막지 않는다.
+     * 이 회원에게 오늘 이 시간대에 처음 정해 둔 알림(기념일 + 페르소나)이 있고, 이번 알림이 그중 하나가 아니면 true다.
+     * 처음 정한 것 중 못 보낸 건만 다시 보내고, 다른 기념일이나 다른 페르소나로 바꿔 보내지 않는다.
+     * 예: 9시에 A를 보낸 뒤 A를 지우면 10시에는 B가 뽑혀도 보내지 않는다. 오후에 젠남이 보낸 뒤 젠남을 비활성화해도 엄마가 대신 보내지 않는다.
+     * 아침에 여러 페르소나가 보내는 알림은 첫 실행 때 모두 기록돼서 그대로 다시 보낼 수 있다.
      */
-    private boolean isOtherAnniversaryInSameSlot(PlannedNotification notification, Map<Long, Set<String>> alreadyPlanned) {
-        Set<String> keys = alreadyPlanned.get(notification.memberId());
-        return keys != null && !keys.contains(notification.occasionKey());
+    private boolean isOutsideFirstPlan(PlannedNotification notification, Map<Long, Set<String>> firstPlans) {
+        Set<String> plans = firstPlans.get(notification.memberId());
+        return plans != null
+                && !plans.contains(NotificationDeliveryStore.plan(notification.occasionKey(), notification.personaId()));
     }
 
     private Map<Long, Set<String>> categoriesByMemory(Set<Long> memoryInfoIds) {
