@@ -20,6 +20,6 @@ CREATE TABLE public.notification_deliveries (
 );
 
 CREATE INDEX idx_notification_deliveries_member_id ON public.notification_deliveries (member_id);
--- 보내기 전에 "이 사유·페르소나·날짜로 이미 기록이 있나"를 조회할 때 쓴다. 중복 방지는 서비스 코드가 맡는다.
-CREATE INDEX idx_notification_deliveries_occasion
-    ON public.notification_deliveries (occasion_key, persona_id, occasion_date);
+-- 매 정각 "오늘 이 시간대의 계획·못 보낸 알림"을 조회할 때 쓴다. 날짜로 오늘 행만 먼저 좁힌다.
+-- 시간대는 사유 키 끝부분(:MORNING 등)으로 고르는데, 끝부분 비교는 인덱스를 못 써서 날짜로 좁힌 뒤 거른다.
+CREATE INDEX idx_notification_deliveries_occasion_date ON public.notification_deliveries (occasion_date);
