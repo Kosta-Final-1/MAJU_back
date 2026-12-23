@@ -13,5 +13,5 @@ public record UndatedTarget(
         Long memberId,
         Long personaId,
         Instant createdAt
-) {
+) implements MemoryRow {
 }

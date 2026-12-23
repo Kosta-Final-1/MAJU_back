@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Function;
 
 import org.springframework.stereotype.Component;
 
@@ -44,12 +43,8 @@ public class OccasionCollector {
             List<UndatedTarget> undatedTargets,
             Optional<Holiday> holiday,
             Map<Long, List<AnniversaryPersona>> personasByMember) {
-        Map<Long, Map<Long, List<Long>>> dated =
-                personaIdsByMemberAndMemory(datedTargets, AnniversaryTarget::memberId,
-                        AnniversaryTarget::memoryInfoId, AnniversaryTarget::personaId);
-        Map<Long, Map<Long, List<Long>>> undated =
-                personaIdsByMemberAndMemory(undatedTargets, UndatedTarget::memberId,
-                        UndatedTarget::memoryInfoId, UndatedTarget::personaId);
+        Map<Long, Map<Long, List<Long>>> dated = personaIdsByMemberAndMemory(datedTargets);
+        Map<Long, Map<Long, List<Long>>> undated = personaIdsByMemberAndMemory(undatedTargets);
 
         Set<Long> memberIds = new TreeSet<>(dated.keySet());
         memberIds.addAll(undated.keySet());
@@ -113,13 +108,12 @@ public class OccasionCollector {
     }
 
     // 회원별, 그 안에서 기억별로 연결된 페르소나 id를 모은다. 기억 하나가 페르소나마다 한 줄씩 있을 수 있어서다. 들어온 순서를 지킨다.
-    private <T> Map<Long, Map<Long, List<Long>>> personaIdsByMemberAndMemory(
-            List<T> rows, Function<T, Long> memberId, Function<T, Long> memoryInfoId, Function<T, Long> personaId) {
+    private Map<Long, Map<Long, List<Long>>> personaIdsByMemberAndMemory(List<? extends MemoryRow> rows) {
         Map<Long, Map<Long, List<Long>>> grouped = new LinkedHashMap<>();
-        for (T row : rows) {
-            grouped.computeIfAbsent(memberId.apply(row), key -> new LinkedHashMap<>())
-                    .computeIfAbsent(memoryInfoId.apply(row), key -> new ArrayList<>())
-                    .add(personaId.apply(row));
+        for (MemoryRow row : rows) {
+            grouped.computeIfAbsent(row.memberId(), key -> new LinkedHashMap<>())
+                    .computeIfAbsent(row.memoryInfoId(), key -> new ArrayList<>())
+                    .add(row.personaId());
         }
         return grouped;
     }

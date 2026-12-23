@@ -13,5 +13,5 @@ public record AnniversaryTarget(
         Long personaId,
         String title,
         LocalDate memoryDate
-) {
+) implements MemoryRow {
 }
