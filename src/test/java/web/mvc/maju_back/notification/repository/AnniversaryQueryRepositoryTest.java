@@ -139,14 +139,15 @@ class AnniversaryQueryRepositoryTest {
         assertThat(rows).extracting(row -> row[0]).containsExactly(member.getId(), member.getId(), other.getId());
         assertThat(rows).extracting(row -> row[2]).containsExactly("젠남", "엄마", "다른 회원 페르소나");
         assertThat(rows).extracting(row -> row[3]).containsOnly("가족");
+        assertThat(rows).extracting(row -> row[4]).containsOnly("반말");
     }
 
     @Test
-    @DisplayName("공휴일 대상은 기기가 있는 회원의 ACTIVE 페르소나만 관계와 함께 회원·id 순서로 가져오고, 기기가 여러 대여도 한 번만 나온다")
+    @DisplayName("공휴일 대상은 기기가 있는 회원의 ACTIVE 페르소나만 관계·말투와 함께 회원·id 순서로 가져오고, 기기가 여러 대여도 한 번만 나온다")
     void findsPushablePersonas() {
         pushDeviceRepository.save(new PushDevice(member.getId(), "token-member-1"));
         pushDeviceRepository.save(new PushDevice(member.getId(), "token-member-2"));
-        Persona coworker = saveActivePersona(member, "팀장님", "회사 동료");
+        Persona coworker = saveActivePersona(member, "팀장님", "회사 동료", "짧고 담백하게\n존댓말로 말해요");
         personaRepository.save(Persona.create(member, personaInfo("작성 중")));
         Persona removed = saveActivePersona(member, "지운 페르소나");
         removed.softDelete(Instant.now());
@@ -166,6 +167,7 @@ class AnniversaryQueryRepositoryTest {
         assertThat(rows).extracting(row -> row[0]).containsOnly(member.getId());
         assertThat(rows).extracting(row -> row[2]).containsExactly("젠남", "팀장님");
         assertThat(rows).extracting(row -> row[3]).containsExactly("가족", "회사 동료");
+        assertThat(rows).extracting(row -> row[4]).containsExactly("반말", "짧고 담백하게\n존댓말로 말해요");
     }
 
     private List<AnniversaryTarget> findToday() {
@@ -175,21 +177,21 @@ class AnniversaryQueryRepositoryTest {
     }
 
     private Persona saveActivePersona(Member owner, String name) {
-        return saveActivePersona(owner, name, "가족");
+        return saveActivePersona(owner, name, "가족", "반말");
     }
 
-    private Persona saveActivePersona(Member owner, String name, String relationship) {
-        Persona persona = Persona.create(owner, personaInfo(name, relationship));
+    private Persona saveActivePersona(Member owner, String name, String relationship, String speechStyle) {
+        Persona persona = Persona.create(owner, personaInfo(name, relationship, speechStyle));
         persona.activate();
         return personaRepository.save(persona);
     }
 
     private PersonaInfo personaInfo(String name) {
-        return personaInfo(name, "가족");
+        return personaInfo(name, "가족", "반말");
     }
 
-    private PersonaInfo personaInfo(String name, String relationship) {
-        return new PersonaInfo(name, "강아지", relationship, null, null, null);
+    private PersonaInfo personaInfo(String name, String relationship, String speechStyle) {
+        return new PersonaInfo(name, "강아지", relationship, null, speechStyle, null);
     }
 
     private MemoryInfo saveMemory(Member owner, String title, Set<String> categories) {

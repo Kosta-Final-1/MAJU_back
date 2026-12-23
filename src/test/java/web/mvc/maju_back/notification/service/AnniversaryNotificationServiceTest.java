@@ -264,7 +264,7 @@ class AnniversaryNotificationServiceTest {
     private void givenActivePersonas(Long... personaIds) {
         List<Object[]> rows = new ArrayList<>();
         for (Long personaId : personaIds) {
-            rows.add(new Object[]{MEMBER_ID, personaId, personaId.equals(ZENNAM) ? "젠남" : "엄마", "가족"});
+            rows.add(new Object[]{MEMBER_ID, personaId, personaId.equals(ZENNAM) ? "젠남" : "엄마", "가족", "반말"});
         }
         when(queryRepository.findActivePersonas(anyCollection())).thenReturn(rows);
     }

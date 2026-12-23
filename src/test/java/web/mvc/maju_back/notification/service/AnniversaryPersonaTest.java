@@ -42,7 +42,41 @@ class AnniversaryPersonaTest {
         assertThat(persona(null).matches(HolidayAudience.ALL)).isTrue();
     }
 
+    @Test
+    @DisplayName("말투 칩에 반말이 있으면 반말이다")
+    void casualChip() {
+        assertThat(speech("반말").tone()).isEqualTo(SpeechTone.CASUAL);
+        assertThat(speech("짧고 담백하게, 반말").tone()).isEqualTo(SpeechTone.CASUAL);
+        assertThat(speech("반말\n밥은 먹었어?를 자주 말해요").tone()).isEqualTo(SpeechTone.CASUAL);
+    }
+
+    @Test
+    @DisplayName("반말 칩이 없으면 존댓말이다")
+    void politeWithoutCasualChip() {
+        assertThat(speech("짧고 담백하게").tone()).isEqualTo(SpeechTone.POLITE);
+        assertThat(speech("반말투").tone()).isEqualTo(SpeechTone.POLITE);
+    }
+
+    @Test
+    @DisplayName("메모에만 반말이라는 글자가 있으면 칩이 아니라서 존댓말이다")
+    void casualOnlyInMemo() {
+        assertThat(speech("짧고 담백하게\n반말은 안 써요").tone()).isEqualTo(SpeechTone.POLITE);
+        assertThat(speech("\n반말로 해줘").tone()).isEqualTo(SpeechTone.POLITE);
+    }
+
+    @Test
+    @DisplayName("말투가 비어 있으면 존댓말이다")
+    void politeWhenEmpty() {
+        assertThat(speech(null).tone()).isEqualTo(SpeechTone.POLITE);
+        assertThat(speech("").tone()).isEqualTo(SpeechTone.POLITE);
+        assertThat(speech("  ").tone()).isEqualTo(SpeechTone.POLITE);
+    }
+
     private AnniversaryPersona persona(String relationship) {
-        return new AnniversaryPersona(1L, "젠남", relationship);
+        return new AnniversaryPersona(1L, "젠남", relationship, null);
+    }
+
+    private AnniversaryPersona speech(String speechStyle) {
+        return new AnniversaryPersona(1L, "젠남", "가족", speechStyle);
     }
 }
