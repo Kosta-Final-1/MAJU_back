@@ -32,7 +32,7 @@ CREATE TABLE public.subscriptions (
     CONSTRAINT uq_subscriptions_member_id UNIQUE (member_id),
     CONSTRAINT uq_subscriptions_customer_key UNIQUE (customer_key),
     CONSTRAINT ck_subscriptions_status CHECK (
-        status IN ('PENDING', 'ACTIVE', 'PAST_DUE', 'CANCEL_SCHEDULED', 'EXPIRED', 'FAILED'))
+        status IN ('PENDING', 'PROCESSING', 'ACTIVE', 'PAST_DUE', 'CANCEL_SCHEDULED', 'EXPIRED', 'FAILED'))
 );
 CREATE INDEX idx_subscriptions_next_billing ON public.subscriptions (next_billing_at);
 

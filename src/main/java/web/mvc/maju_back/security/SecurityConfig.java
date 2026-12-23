@@ -45,7 +45,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST,
-                                "/api/auth/signup", "/api/auth/login", "/api/auth/email-availability")
+                                "/api/auth/signup", "/api/auth/login", "/api/auth/email-availability",
+                                "/api/auth/email-verifications", "/api/auth/email-verifications/confirm")
                         .permitAll()
                         // 운영에서는 밖으로 열지 않은 관리 포트(8081)에서만 열리는 상태 확인·지표 주소입니다(MAJU-182)
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/prometheus")

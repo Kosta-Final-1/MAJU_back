@@ -1,0 +1,292 @@
+package web.mvc.maju_back.notification.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+
+import web.mvc.maju_back.chat.dto.ChatRoomCreateResponse;
+import web.mvc.maju_back.chat.service.ChatRoomService;
+import web.mvc.maju_back.common.config.JpaAuditingConfig;
+import web.mvc.maju_back.notification.domain.NotificationDelivery;
+import web.mvc.maju_back.notification.repository.AnniversaryQueryRepository;
+import web.mvc.maju_back.notification.repository.NotificationDeliveryRepository;
+import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
+
+/**
+ * 발송 계획표(notification_deliveries)는 실제 DB(H2)에 쓰고, 기억 조회·채팅방·FCM은 가짜로 바꿔 흐름을 확인한다.
+ * 정각마다 실행되는 상황을 sendCurrentSlot()을 여러 번 불러 흉내 낸다.
+ */
+@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@Import(JpaAuditingConfig.class)
+class AnniversaryNotificationServiceTest {
+
+    // 한국 시각 2026-03-15 09:00(UTC 00:00)은 아침, 14:00(UTC 05:00)은 오후다.
+    private static final Instant MORNING_KST = Instant.parse("2026-03-15T00:00:00Z");
+    private static final Instant NEXT_MORNING_HOUR_KST = Instant.parse("2026-03-15T01:00:00Z");
+    private static final Instant AFTERNOON_KST = Instant.parse("2026-03-15T05:00:00Z");
+    private static final Instant NEXT_AFTERNOON_HOUR_KST = Instant.parse("2026-03-15T06:00:00Z");
+    private static final LocalDate TODAY = LocalDate.of(2026, 3, 15);
+    private static final Long MEMBER_ID = 1L;
+    private static final Long ZENNAM = 10L;
+    private static final Long MOM = 11L;
+
+    @Autowired
+    private NotificationDeliveryRepository deliveryRepository;
+
+    private final AnniversaryQueryRepository queryRepository = mock(AnniversaryQueryRepository.class);
+    private final ChatRoomService chatRoomService = mock(ChatRoomService.class);
+    private final PushSender pushSender = mock(PushSender.class);
+    private NotificationDeliveryStore deliveryStore;
+
+    @BeforeEach
+    void setUp() {
+        // 보냄 표시 실패를 흉내 낼 수 있게 실제 저장소를 감싸서 쓴다.
+        deliveryStore = spy(new NotificationDeliveryStore(deliveryRepository));
+        givenActivePersonas(ZENNAM, MOM);
+        givenCategories();
+        when(chatRoomService.create(eq(MEMBER_ID), any()))
+                .thenAnswer(call -> new ChatRoomCreateResponse("7" + call.getArgument(1), call.getArgument(1).toString(), false));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+    }
+
+    @Test
+    @DisplayName("나의 날 아침: 계획을 모두 저장한 뒤 페르소나 이름과 채팅방 링크로 보내고 보냄 표시를 한다")
+    void sendsMorningFromAllPersonas() {
+        givenTodayMemories(myDay(100L));
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(2);
+
+        ArgumentCaptor<PushMessage> messages = ArgumentCaptor.forClass(PushMessage.class);
+        verify(pushSender, times(2)).sendToMember(eq(MEMBER_ID), messages.capture());
+        assertThat(messages.getAllValues()).extracting(PushMessage::title).containsExactly("젠남", "엄마");
+        assertThat(messages.getAllValues()).extracting(PushMessage::link).containsExactly(
+                "https://majuhada.xyz/chat-rooms/710", "https://majuhada.xyz/chat-rooms/711");
+        assertThat(messages.getAllValues()).extracting(PushMessage::body).doesNotContain("제목");
+        assertThat(deliveryRepository.findAll()).allSatisfy(delivery ->
+                assertThat(delivery.getSentAt()).isEqualTo(MORNING_KST));
+    }
+
+    @Test
+    @DisplayName("이미 보낸 알림은 다음 정각에 다시 보내지 않는다")
+    void doesNotResendSent() {
+        givenTodayMemories(myDay(100L));
+        service(MORNING_KST).sendCurrentSlot();
+
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isZero();
+
+        assertThat(deliveryRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("아침 발송이 중간에 끊겨도 저장된 계획이 남아, 다음 정각에 못 보낸 페르소나만 보낸다")
+    void morningResumesFromSavedPlan() {
+        givenTodayMemories(myDay(100L));
+        // 엄마 알림을 보낼 때 오류가 나 첫 실행이 중간에 끊긴 상황이다.
+        when(chatRoomService.create(MEMBER_ID, MOM)).thenThrow(new IllegalStateException("중단"))
+                .thenReturn(new ChatRoomCreateResponse("711", "11", false));
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(1);
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isEqualTo(1);
+
+        assertThat(sentPersonas()).containsExactlyInAnyOrder(ZENNAM, MOM);
+        assertThat(deliveryRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("오후에 B를 정했다가 못 보낸 뒤 A가 지워져도, 다시 계산한 C가 아니라 저장된 B를 다시 보낸다")
+    void retriesSavedPlanEvenIfTargetsChange() {
+        // A, B, C 세 기념일이면 오후는 두 번째인 B다.
+        givenTodayMemories(personaMemory(100L, ZENNAM), personaMemory(200L, ZENNAM), personaMemory(300L, ZENNAM));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0, 1);
+        assertThat(service(AFTERNOON_KST).sendCurrentSlot()).isZero();
+
+        // A가 지워져 [B, C]가 되면 다시 계산한 오후는 C지만, 저장된 계획 B를 보내야 한다.
+        givenTodayMemories(personaMemory(200L, ZENNAM), personaMemory(300L, ZENNAM));
+        assertThat(service(NEXT_AFTERNOON_HOUR_KST).sendCurrentSlot()).isEqualTo(1);
+
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getOccasionKey)
+                .containsExactly("MEMORY:200:AFTERNOON");
+    }
+
+    @Test
+    @DisplayName("저장된 계획의 기억이 지워졌으면 보내지 않고 다른 기념일로 대체하지도 않는다")
+    void skipsDeletedMemoryWithoutReplacing() {
+        givenTodayMemories(personaMemory(100L, ZENNAM), personaMemory(200L, ZENNAM));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+        service(MORNING_KST).sendCurrentSlot();
+
+        givenTodayMemories(personaMemory(200L, ZENNAM));
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isZero();
+
+        verify(pushSender, times(1)).sendToMember(eq(MEMBER_ID), any());
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getOccasionKey)
+                .containsExactly("MEMORY:100:MORNING");
+    }
+
+    @Test
+    @DisplayName("오후에 정한 페르소나가 비활성화되면 보내지 않고 다른 페르소나로 대체하지도 않는다")
+    void skipsInactivePersonaWithoutReplacing() {
+        givenTodayMemories(myDay(100L));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+        service(AFTERNOON_KST).sendCurrentSlot();
+        Long plannedPersona = deliveryRepository.findAll().getFirst().getPersonaId();
+
+        Long other = plannedPersona.equals(ZENNAM) ? MOM : ZENNAM;
+        givenActivePersonas(other);
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+        assertThat(service(NEXT_AFTERNOON_HOUR_KST).sendCurrentSlot()).isZero();
+
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getPersonaId)
+                .containsExactly(plannedPersona);
+    }
+
+    @Test
+    @DisplayName("기억의 연결이 젠남에서 엄마로 바뀌면, 젠남 계획은 재시도하지 않고 엄마로 대체하지도 않는다")
+    void skipsWhenMemoryIsRelinkedToOtherPersona() {
+        givenTodayMemories(personaMemory(100L, ZENNAM));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+        service(MORNING_KST).sendCurrentSlot();
+
+        // 기억 수정으로 연결 대상이 엄마로 바뀌었다. 젠남·엄마 모두 ACTIVE이고 기억도 남아 있다.
+        givenTodayMemories(personaMemory(100L, MOM));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isZero();
+
+        assertThat(deliveryRepository.findAll()).extracting(NotificationDelivery::getPersonaId).containsExactly(ZENNAM);
+        assertThat(sentPersonas()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("나의 날이면 계획한 페르소나가 ACTIVE인 한 다시 보낸다")
+    void myDayRetriesForActivePersona() {
+        givenTodayMemories(myDay(100L));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0, 0, 1, 1);
+        service(MORNING_KST).sendCurrentSlot();
+
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isEqualTo(2);
+
+        assertThat(sentPersonas()).containsExactlyInAnyOrder(ZENNAM, MOM);
+    }
+
+    @Test
+    @DisplayName("받을 기기가 없으면 보냄 표시를 하지 않아 다음 정각에 다시 보낸다")
+    void retriesWithoutDevices() {
+        givenTodayMemories(personaMemory(100L, ZENNAM));
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0, 1);
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isZero();
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("대상을 찾은 뒤 카테고리가 비밀로 바뀌었으면 새로 읽은 카테고리로 한 번 더 걸러 계획하지 않는다")
+    void rechecksExcludedCategories() {
+        givenTodayMemories(personaMemory(100L, ZENNAM));
+        givenCategories(new Object[]{100L, "기념"}, new Object[]{100L, "비밀"});
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isZero();
+
+        assertThat(deliveryRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("푸시는 나갔는데 보냄 표시 저장이 실패해도 보낸 것으로 세고 다음 건을 계속 보낸다")
+    void markSentFailureStillCountsAsSent() {
+        givenTodayMemories(myDay(100L));
+        doThrow(new IllegalStateException("db down")).doCallRealMethod()
+                .when(deliveryStore).markSent(anyLong(), any());
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("오늘 날짜는 한국 날짜로 보고, 윤년이 아닌 2월 28일에는 29일 기념일도 찾는다")
+    void usesKoreanDate() {
+        // UTC로는 2월 27일 15시지만 한국은 2월 28일 0시다.
+        when(queryRepository.findTargets(anyInt(), anyCollection(), anyCollection())).thenReturn(List.of());
+
+        service(Instant.parse("2027-02-27T15:00:00Z")).sendCurrentSlot();
+
+        verify(queryRepository).findTargets(2, List.of(28, 29), AnniversaryNotificationService.EXCLUDED_CATEGORIES);
+    }
+
+    @Test
+    @DisplayName("한 건에서 오류가 나도 나머지는 계속 보낸다")
+    void continuesAfterOneFailure() {
+        givenTodayMemories(myDay(100L));
+        when(chatRoomService.create(MEMBER_ID, ZENNAM)).thenThrow(new PersonaNotFoundException());
+
+        assertThat(service(MORNING_KST).sendCurrentSlot()).isEqualTo(1);
+
+        assertThat(sentPersonas()).containsExactly(MOM);
+    }
+
+    private List<Long> sentPersonas() {
+        return deliveryRepository.findAll().stream()
+                .filter(delivery -> delivery.getSentAt() != null)
+                .map(NotificationDelivery::getPersonaId)
+                .toList();
+    }
+
+    private void givenTodayMemories(AnniversaryTarget... targets) {
+        when(queryRepository.findTargets(anyInt(), anyCollection(), anyCollection())).thenReturn(List.of(targets));
+    }
+
+    private void givenCategories(Object[]... rows) {
+        when(queryRepository.findCategories(anyCollection())).thenReturn(List.of(rows));
+    }
+
+    private void givenActivePersonas(Long... personaIds) {
+        List<Object[]> rows = new ArrayList<>();
+        for (Long personaId : personaIds) {
+            rows.add(new Object[]{MEMBER_ID, personaId, personaId.equals(ZENNAM) ? "젠남" : "엄마"});
+        }
+        when(queryRepository.findActivePersonas(anyCollection())).thenReturn(rows);
+    }
+
+    private AnniversaryTarget myDay(Long memoryInfoId) {
+        return personaMemory(memoryInfoId, null);
+    }
+
+    private AnniversaryTarget personaMemory(Long memoryInfoId, Long personaId) {
+        return new AnniversaryTarget(memoryInfoId * 10, memoryInfoId, MEMBER_ID, personaId, "제목", TODAY.minusYears(3));
+    }
+
+    private AnniversaryNotificationService service(Instant now) {
+        return new AnniversaryNotificationService(
+                queryRepository,
+                new AnniversaryPlanner(new AnniversaryMessages()),
+                deliveryStore,
+                chatRoomService,
+                pushSender,
+                Clock.fixed(now, ZoneOffset.UTC),
+                14,
+                20,
+                "https://majuhada.xyz");
+    }
+}

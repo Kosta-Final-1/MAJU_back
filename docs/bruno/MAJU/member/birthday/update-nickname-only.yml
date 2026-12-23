@@ -1,7 +1,7 @@
 info:
   name: update-nickname-only
   type: http
-  seq: 8
+  seq: 10
 
 http:
   method: PATCH

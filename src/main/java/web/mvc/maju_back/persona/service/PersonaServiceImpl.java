@@ -36,6 +36,7 @@ import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
+import web.mvc.maju_back.subscription.service.PersonaLimitService;
 
 @Service
 @RequiredArgsConstructor
@@ -49,6 +50,7 @@ public class PersonaServiceImpl implements PersonaService {
     private final MemoryInfoRepository memoryInfoRepository;
     private final ExactMemoryRepository exactMemoryRepository;
     private final ApproxMemoryRepository approxMemoryRepository;
+    private final PersonaLimitService personaLimitService;
 
     /** 조회와 정리에서 같은 보관 기간을 쓰도록 설정을 공유합니다. */
     @Value("${app.persona.draft.retention:7d}")
@@ -130,6 +132,7 @@ public class PersonaServiceImpl implements PersonaService {
     public PersonaCreateResponse createPersona(Long memberId, PersonaCreateRequest request) {
         // 탈퇴·프로필 수정과 같은 회원 행 잠금을 잡아, 탈퇴가 먼저 커밋되면 생성이 저장되지 않게 한다
         Member member = lockActiveMember(memberId);
+        personaLimitService.checkCanAdd(memberId); //다 작성한 뒤에야 막히지 않도록 생성 때도 검사
         Persona persona = personaRepository.save(Persona.create(member, toPersonaInfo(request)));
         return PersonaCreateResponse.from(persona);
     }
@@ -167,7 +170,8 @@ public class PersonaServiceImpl implements PersonaService {
     @Override
     @Transactional
     public PersonaDraftResponse activateDraft(Long memberId, Long personaId) {
-        Persona persona = lockDraft(memberId, personaId);
+        Persona persona = lockDraft(memberId, personaId); //회원 행을 잠그므로 동시에 눌러도 한도를 넘지 않는다
+        personaLimitService.checkCanAdd(memberId);
         persona.activate();
         personaRepository.flush();
         return PersonaDraftResponse.from(persona);
