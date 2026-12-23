@@ -16,6 +16,10 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     boolean existsByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
 
+    default boolean isEmailAvailable(String email) {
+        return !existsByEmailAndStatusAndDeletedAtIsNull(email, MemberStatus.ACTIVE);
+    }
+
     Optional<Member> findByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
 
     /** 영속성 컨텍스트의 엔티티 대신 잠긴 DB 행에서 현재 비밀번호 해시를 읽습니다. */

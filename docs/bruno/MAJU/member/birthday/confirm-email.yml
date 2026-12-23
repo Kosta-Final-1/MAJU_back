@@ -1,0 +1,34 @@
+info:
+  name: birthday-confirm-email
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/auth/email-verifications/confirm"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{birthdayTestEmail}}",
+        "verificationId": "{{birthdayVerificationId}}",
+        "verificationCode": "{{birthdayVerificationCode}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("birthdayVerificationToken", res.status === 200 ? res.body.verificationToken : "");
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

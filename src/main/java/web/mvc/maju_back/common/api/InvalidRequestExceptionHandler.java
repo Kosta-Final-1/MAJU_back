@@ -7,9 +7,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import web.mvc.maju_back.auth.controller.AuthController;
+import web.mvc.maju_back.email.controller.EmailVerificationController;
 import web.mvc.maju_back.member.controller.MemberController;
 
-@RestControllerAdvice(assignableTypes = {AuthController.class, MemberController.class})
+@RestControllerAdvice(assignableTypes = {AuthController.class, MemberController.class, EmailVerificationController.class})
 public class InvalidRequestExceptionHandler {
 
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})

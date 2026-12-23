@@ -48,6 +48,7 @@ import web.mvc.maju_back.common.logging.filter.RequestLoggingFilter;
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 @Transactional
+@web.mvc.maju_back.auth.MockSignupVerification
 class AccessLoggingIntegrationTest {
     @MockitoBean
     private LoginSessionService sessions;
@@ -56,7 +57,7 @@ class AccessLoggingIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void duplicateSignupRollsBackOuterTransaction(@Autowired AuthService auth,
             @Autowired TransactionTemplate transaction) {
-        var signup = new SignupRequest("rollback-log@example.com", "1234", "Test");
+        var signup = new SignupRequest("rollback-log@example.com", "1234", "Test", "a".repeat(43));
         assertThrows(DuplicateEmailException.class, () -> transaction.executeWithoutResult(status -> {
             auth.signup(signup);
             assertThat(auth.isEmailAvailable(signup.email())).isFalse();
@@ -90,7 +91,7 @@ class AccessLoggingIntegrationTest {
         try {
             var signup = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
                     .content("""
-                            {"email":"log@example.com","password":"1234","nickname":"Test"}
+                            {"email":"log@example.com","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Test"}
                             """)).andExpect(status().isCreated()).andReturn().getResponse();
             String id = mapper.readTree(signup.getContentAsString()).path("id").asText();
             var login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)

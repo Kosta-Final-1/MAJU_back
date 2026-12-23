@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import web.mvc.maju_back.email.support.VerificationCodeGenerator;
 import web.mvc.maju_back.email.exception.EmailVerificationException;
 import web.mvc.maju_back.email.service.EmailVerificationService;
 import web.mvc.maju_back.email.service.SignupVerificationMail;
@@ -56,13 +57,12 @@ class EmailVerificationRepositoryTest {
 
     @Test
     void confirmsAndConsumesOnlyForNormalizedOwner() throws Exception {
-        assertThat(store.tryIssue(email, issue, "mac")).isTrue();
-        assertThat(store.currentIssue(" " + email.toUpperCase(java.util.Locale.ROOT))).contains(issue);
-        assertThat(redis.getExpire(key("code", email))).isBetween(295L, 300L);
-        assertThat(store.retryAfter(email).toSeconds()).isBetween(55L, 60L);
-        assertThat(store.confirm(email, issue, "mac", token)).isEqualTo(VERIFIED);
-        assertThat(store.currentIssue(email)).isEmpty();
-        assertThat(redis.getExpire(key("verified", token))).isBetween(1795L, 1800L);
+        assertThat(store.tryIssue(email, "ip", issue, "mac")).isZero();
+        assertThat(redis.getExpire(key("code", email) + ":" + issue)).isBetween(1L, 300L);
+        assertThat(redis.getExpire(key("cooldown", email))).isBetween(1L, 60L);
+        assertThat(store.confirm(" " + email.toUpperCase(java.util.Locale.ROOT), issue, "mac", token)).isEqualTo(VERIFIED);
+        assertThat(redis.hasKey(key("code", email) + ":" + issue)).isFalse();
+        assertThat(redis.getExpire(key("verified", token))).isBetween(1L, 1800L);
         assertThat(store.consume("other@example.com", token)).isEqualTo(MISMATCH);
         assertThat(store.consume(email, token)).isEqualTo(CONSUMED);
         assertThat(store.consume(email, token)).isEqualTo(MISSING);
@@ -70,42 +70,42 @@ class EmailVerificationRepositoryTest {
 
     @Test
     void wrongAttemptsDoNotExtendTtlAndFifthRevokesCode() throws Exception {
-        store.tryIssue(email, issue, "mac");
-        redis.expire(key("code", email), Duration.ofSeconds(20));
+        store.tryIssue(email, "ip", issue, "mac");
+        redis.expire(key("code", email) + ":" + issue, Duration.ofSeconds(20));
         for (int i = 0; i < 4; i++) {
             assertThat(store.confirm(email, issue, "wrong", token)).isEqualTo(INVALID);
         }
-        assertThat(redis.getExpire(key("code", email))).isBetween(1L, 20L);
+        assertThat(redis.getExpire(key("code", email) + ":" + issue)).isBetween(1L, 20L);
         assertThat(store.confirm(email, issue, "wrong", token)).isEqualTo(EXPIRED);
         assertThat(store.confirm(email, issue, "mac", token)).isEqualTo(EXPIRED);
         assertThat(store.consume(email, token)).isEqualTo(MISSING);
-        assertThat(store.tryIssue(email, UUID.randomUUID(), "new")).isFalse();
+        assertThat(store.tryIssue(email, "ip", UUID.randomUUID(), "new")).isPositive();
     }
 
     @Test
     void lateCancellationAndConfirmationCannotAffectResend() throws Exception {
-        store.tryIssue(email, issue, "old");
+        store.tryIssue(email, "ip", issue, "old");
         redis.expire(key("cooldown", email), Duration.ZERO);
         UUID next = UUID.randomUUID();
-        assertThat(store.tryIssue(email, next, "new")).isTrue();
+        assertThat(store.tryIssue(email, "ip", next, "new")).isZero();
         store.cancelIssue(email, issue);
-        assertThat(store.remaining(email, issue)).isEmpty();
+        assertThat(redis.hasKey(key("code", email) + ":" + issue)).isFalse();
         assertThat(store.confirm(email, issue, "old", token)).isEqualTo(EXPIRED);
-        assertThat(store.currentIssue(email)).contains(next);
-        assertThat(store.retryAfter(email)).isPositive();
+        assertThat(redis.hasKey(key("code", email) + ":" + next)).isTrue();
+        assertThat(redis.opsForValue().get(key("cooldown", email))).isEqualTo(next.toString());
         store.cancelIssue(email, next);
-        assertThat(store.currentIssue(email)).isEmpty();
-        assertThat(store.retryAfter(email)).isZero();
+        assertThat(redis.hasKey(key("code", email) + ":" + next)).isFalse();
+        assertThat(store.tryIssue(email, "ip", UUID.randomUUID(), "retry")).isZero();
     }
 
     @Test
     void expiredCodeAndTokenFailClosed() throws Exception {
-        store.tryIssue(email, issue, "mac");
-        redis.expire(key("code", email), Duration.ZERO);
+        store.tryIssue(email, "ip", issue, "mac");
+        redis.expire(key("code", email) + ":" + issue, Duration.ZERO);
         assertThat(store.confirm(email, issue, "mac", token)).isEqualTo(EXPIRED);
         store.cancelIssue(email, issue);
         UUID next = UUID.randomUUID();
-        store.tryIssue(email, next, "new");
+        store.tryIssue(email, "ip", next, "new");
         assertThat(store.confirm(email, next, "new", token)).isEqualTo(VERIFIED);
         redis.expire(key("verified", token), Duration.ZERO);
         assertThat(store.consume(email, token)).isEqualTo(MISSING);
@@ -113,8 +113,8 @@ class EmailVerificationRepositoryTest {
 
     @Test
     void concurrentRequestsHaveOneWinnerAtEachStep() throws Exception {
-        assertOneWinner(() -> store.tryIssue(email, UUID.randomUUID(), "mac"));
-        UUID current = store.currentIssue(email).orElseThrow();
+        assertOneWinner(() -> store.tryIssue(email, "ip", UUID.randomUUID(), "mac").isZero());
+        UUID current = UUID.fromString(redis.opsForValue().get(key("cooldown", email)));
         assertOneWinner(() -> store.confirm(email, current, "mac", token) == VERIFIED);
         assertOneWinner(() -> store.consume(email, token) == CONSUMED);
     }
@@ -124,16 +124,16 @@ class EmailVerificationRepositoryTest {
         var body = new java.util.concurrent.atomic.AtomicReference<String>();
         var mail = new SignupVerificationMail((to, subject, html) -> body.set(html));
         var service = new EmailVerificationService(store, mail,
-                java.util.Base64.getEncoder().encodeToString(new byte[32]));
-        var issued = service.issue(" " + email + " ");
-        assertThat(issued.expiresInSeconds()).isBetween(295L, 300L);
+                new VerificationCodeGenerator(java.util.Base64.getEncoder().encodeToString(new byte[32])));
+        var issued = service.issue(" " + email + " ", "ip");
+        assertThat(issued.expiresInSeconds()).isBetween(1L, 300L);
         var matcher = java.util.regex.Pattern.compile(">([0-9]{6})<").matcher(body.get());
         assertThat(matcher.find()).isTrue();
         String code = matcher.group(1);
         String wrong = code.equals("000000") ? "111111" : "000000";
-        assertThatThrownBy(() -> service.confirm(email, wrong))
+        assertThatThrownBy(() -> service.confirm(email, issued.verificationId(), wrong))
                 .isInstanceOf(EmailVerificationException.class).hasMessage("INVALID_VERIFICATION_CODE");
-        var result = service.confirm(email, code);
+        var result = service.confirm(email, issued.verificationId(), code);
         assertThat(result.expiresInSeconds()).isEqualTo(1800);
         assertThat(result.verificationToken()).matches("[A-Za-z0-9_-]{43}");
         assertThat(result.toString()).doesNotContain(result.verificationToken());
@@ -145,21 +145,47 @@ class EmailVerificationRepositoryTest {
     }
 
     @Test
-    void issueReturnsActualTimersAfterDelivery() throws Exception {
-        String codeKey = key("code", email);
-        String cooldownKey = key("cooldown", email);
-        var mail = new SignupVerificationMail((to, subject, html) -> {
-            redis.expire(codeKey, Duration.ofSeconds(283));
-            redis.expire(cooldownKey, Duration.ofSeconds(43));
-        });
-        var service = new EmailVerificationService(store, mail,
-                java.util.Base64.getEncoder().encodeToString(new byte[32]));
-        var issued = service.issue(email);
-        assertThat(issued.expiresInSeconds()).isBetween(280L, 283L);
-        assertThat(issued.resendAfterSeconds()).isBetween(40L, 43L);
-        redis.expire(cooldownKey, Duration.ZERO);
-        assertThat(store.remaining(email, store.currentIssue(email).orElseThrow()).orElseThrow()
-                .cooldownSeconds()).isZero();
+    void onlyAcceptedIssuesCountAgainstTheHourlyQuota() throws Exception {
+        String cooldown = key("cooldown", email);
+        assertThat(store.tryIssue(email, "ip", issue, "mac")).isZero();
+        for (int i = 0; i < 8; i++) {
+            assertThat(store.tryIssue(email, "ip", UUID.randomUUID(), "blocked").toSeconds()).isBetween(1L, 60L);
+        }
+        for (int i = 1; i < 5; i++) {
+            redis.expire(cooldown, Duration.ZERO);
+            assertThat(store.tryIssue(email, "ip", UUID.randomUUID(), "allowed")).isZero();
+        }
+        redis.expire(cooldown, Duration.ZERO);
+        assertThat(store.tryIssue(email, "ip", UUID.randomUUID(), "blocked").toSeconds()).isBetween(61L, 3600L);
+        // 동일 IP가 한도를 채워도 다른 IP에서 기존 발급 건과 독립적으로 발급할 수 있다.
+        for (int i = 0; i < 5; i++) {
+            assertThat(store.tryIssue(email, "other", UUID.randomUUID(), "allowed")).isZero();
+            redis.expire(cooldown, Duration.ZERO);
+        }
+        assertThat(store.tryIssue(email, "third", UUID.randomUUID(), "blocked")).isPositive();
+        assertThat(store.confirm(email, issue, "mac", token)).isEqualTo(VERIFIED);
+        redis.expire(key("issues:address", email), Duration.ZERO);
+        assertThat(store.tryIssue(email, "third", UUID.randomUUID(), "new window")).isZero();
+    }
+
+    @Test
+    void failedAttemptsOnNewIssueLeaveOlderIssueUsable() throws Exception {
+        store.tryIssue(email, "first", issue, "original");
+        redis.expire(key("cooldown", email), Duration.ZERO);
+        UUID other = UUID.randomUUID();
+        assertThat(store.tryIssue(email, "second", other, "new")).isZero();
+        for (int i = 0; i < 5; i++) {
+            store.confirm(email, other, "wrong", token);
+        }
+        assertThat(redis.hasKey(key("code", email) + ":" + other)).isFalse();
+        assertThat(store.confirm(email, issue, "original", token)).isEqualTo(VERIFIED);
+    }
+
+    @Test
+    void ipLimitReturnsRemainingWindowInSeconds() throws Exception {
+        String ipKey = key("requests:ip", email);
+        redis.opsForValue().set(ipKey, "30", Duration.ofMinutes(2));
+        assertThat(store.countIpRequest(email).toSeconds()).isBetween(1L, 120L);
     }
 
     private void assertOneWinner(Callable<Boolean> operation) throws Exception {

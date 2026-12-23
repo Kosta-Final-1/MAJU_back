@@ -54,6 +54,7 @@ import web.mvc.maju_back.security.JwtTokenService;
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 @Transactional
+@web.mvc.maju_back.auth.MockSignupVerification
 class MemberIntegrationTest {
 
     @Autowired
@@ -82,7 +83,7 @@ class MemberIntegrationTest {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         String email = "withdraw@example.com";
         String signup = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"%s","password":"1234","nickname":"Test"}
+                        {"email":"%s","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Test"}
                         """.formatted(email)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -118,7 +119,7 @@ class MemberIntegrationTest {
                 .andExpect(jsonPath("$.available").value(true));
 
         String newSignup = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"%s","password":"test5678","nickname":"New member"}
+                        {"email":"%s","password":"test5678","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"New member"}
                         """.formatted(email)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -157,7 +158,7 @@ class MemberIntegrationTest {
     void memberInfoUsesTheAuthenticatedMemberAndOmitsCredentials() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         String signup = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"info@example.com","password":"1234","nickname":"Test"}
+                        {"email":"info@example.com","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Test"}
                         """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -193,7 +194,7 @@ class MemberIntegrationTest {
     void memberCanUpdateNicknameAndBirthday() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"update@example.com","password":"1234","nickname":"Before"}
+                        {"email":"update@example.com","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Before"}
                         """))
                 .andExpect(status().isCreated());
         String authorization = "Bearer " + loginForSessionTest(mvc, "update@example.com");
@@ -255,7 +256,7 @@ class MemberIntegrationTest {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"password@example.com","password":"1234","nickname":"Before"}
+                                {"email":"password@example.com","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Before"}
                                 """))
                 .andExpect(status().isCreated());
         String otherAuthorization = "Bearer " + loginForSessionTest(mvc, "password@example.com");
@@ -308,7 +309,7 @@ class MemberIntegrationTest {
         String email = "password-logout@example.com";
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"password-logout@example.com","password":"1234","nickname":"Member"}
+                                {"email":"password-logout@example.com","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Member"}
                                 """))
                 .andExpect(status().isCreated());
         String token = loginForSessionTest(mvc, email);
@@ -352,7 +353,7 @@ class MemberIntegrationTest {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         String email = "stale-" + UUID.randomUUID() + "@example.com";
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                {"email":"%s","password":"1234","nickname":"Member"}
+                {"email":"%s","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Member"}
                 """.formatted(email))).andExpect(status().isCreated());
         String token = loginForSessionTest(mvc, email);
         var jwt = jwtDecoder.decode(token);

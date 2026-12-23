@@ -37,6 +37,7 @@ import org.springframework.web.context.WebApplicationContext;
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
+@web.mvc.maju_back.auth.MockSignupVerification
 class SessionOutageTest {
 
     // TCP 연결은 허용하되 Redis 응답을 주지 않아 실제 Lettuce 타임아웃을 유도합니다.
@@ -84,7 +85,7 @@ class SessionOutageTest {
     @Test
     void loginReturns503WhenRedisIsUnavailable() throws Exception {
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                {"email":"outage@example.com","password":"1234","nickname":"Test"}
+                {"email":"outage@example.com","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Test"}
                 """)).andExpect(status().isCreated());
 
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""

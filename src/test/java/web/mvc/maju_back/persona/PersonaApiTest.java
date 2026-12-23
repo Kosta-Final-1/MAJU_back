@@ -45,6 +45,7 @@ import web.mvc.maju_back.persona.service.PersonaDraftCleanupScheduler;
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 @Transactional
+@web.mvc.maju_back.auth.MockSignupVerification
 class PersonaApiTest {
 
     @Autowired
@@ -324,7 +325,7 @@ class PersonaApiTest {
         mvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"persona@example.com","password":"test1234",
+                                {"email":"persona@example.com","password":"test1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                                  "nickname":"tester","timezone":"Asia/Seoul"}
                                 """))
                 .andExpect(status().isCreated());

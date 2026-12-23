@@ -1,7 +1,7 @@
 info:
   name: login-test-member
   type: http
-  seq: 2
+  seq: 4
 
 http:
   method: POST
@@ -11,7 +11,7 @@ http:
     data: |-
       {
         "id": "{{birthdayTestEmail}}",
-        "password": "majuTest1234"
+        "password": "{{birthdayTestPassword}}"
       }
   auth: inherit
 
@@ -19,6 +19,7 @@ runtime:
   scripts:
     - type: after-response
       code: |-
+        bru.setVar("birthdayAccessToken", "");
         if (res.status === 200 && res.body && res.body.accessToken) {
           bru.setVar("birthdayAccessToken", res.body.accessToken);
         }

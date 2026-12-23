@@ -55,6 +55,7 @@ import web.mvc.maju_back.security.MemberUserDetailsService;
         "app.security.jwt.secret-base64=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 })
 @Transactional
+@web.mvc.maju_back.auth.MockSignupVerification
 class AuthIntegrationTest {
 
     @Autowired
@@ -130,7 +131,7 @@ class AuthIntegrationTest {
         String signup = mvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"login@example.com","password":"1234","nickname":"Test"}
+                                {"email":"login@example.com","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Test"}
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -186,7 +187,7 @@ class AuthIntegrationTest {
     void latestLoginInvalidatesPreviousTokenAndAllowsLogout() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"email":"logout@example.com","password":"1234","nickname":"Test"}
+                        {"email":"logout@example.com","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Test"}
                         """))
                 .andExpect(status().isCreated());
 
@@ -214,7 +215,7 @@ class AuthIntegrationTest {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilterChain).build();
         String email = "failed-login-" + UUID.randomUUID() + "@example.com";
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
-                {"email":"%s","password":"1234","nickname":"Member"}
+                {"email":"%s","password":"1234","verificationToken":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","nickname":"Member"}
                 """.formatted(email))).andExpect(status().isCreated());
         try {
             doThrow(new JwtEncodingException("internal signing error")).when(jwtEncoder).encode(any());

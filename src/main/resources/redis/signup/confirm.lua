@@ -1,12 +1,19 @@
--- KEYS: code, token. ARGV: issue, candidate HMAC, limit, email digest, token TTL.
-if redis.call('HGET', KEYS[1], 'issue') ~= ARGV[1] then return -1 end
-if redis.call('HGET', KEYS[1], 'hmac') ~= ARGV[2] then
-    if redis.call('HINCRBY', KEYS[1], 'failures', 1) >= tonumber(ARGV[3]) then
-        redis.call('DEL', KEYS[1])
-        return -1
+local codeKey, tokenKey = KEYS[1], KEYS[2]
+local issueId, candidateHmac = ARGV[1], ARGV[2]
+local failureLimit, emailHash, tokenTtl = tonumber(ARGV[3]), ARGV[4], ARGV[5]
+local verified, invalid, expired, collision = 1, 0, -1, -2
+
+if redis.call('HGET', codeKey, 'issue') ~= issueId then return expired end
+if redis.call('HGET', codeKey, 'hmac') ~= candidateHmac then
+    if redis.call('HINCRBY', codeKey, 'failures', 1) >= failureLimit then
+        redis.call('DEL', codeKey)
+        return expired
     end
-    return 0
+    return invalid
 end
-if not redis.call('SET', KEYS[2], ARGV[4], 'EX', ARGV[5], 'NX') then return -2 end
-redis.call('DEL', KEYS[1])
-return 1
+
+if not redis.call('SET', tokenKey, emailHash, 'EX', tokenTtl, 'NX') then
+    return collision
+end
+redis.call('DEL', codeKey)
+return verified
