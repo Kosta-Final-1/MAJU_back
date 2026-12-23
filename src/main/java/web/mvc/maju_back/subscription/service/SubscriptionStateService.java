@@ -3,6 +3,7 @@ package web.mvc.maju_back.subscription.service;
 import java.time.Instant;
 import java.util.Optional;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,7 @@ import web.mvc.maju_back.subscription.dto.SubscriptionInfo;
 import web.mvc.maju_back.subscription.exception.SubscriptionAlreadyExistsException;
 import web.mvc.maju_back.subscription.exception.SubscriptionNotFoundException;
 import web.mvc.maju_back.subscription.exception.SubscriptionProductNotFoundException;
+import web.mvc.maju_back.subscription.mail.PaymentCompletedEvent;
 import web.mvc.maju_back.subscription.repository.MemberPaymentRepository;
 import web.mvc.maju_back.subscription.repository.PaymentRepository;
 import web.mvc.maju_back.subscription.repository.SubscriptionProductRepository;
@@ -35,6 +37,7 @@ public class SubscriptionStateService {
     private final MemberRepository memberRepository;
     private final PaymentRepository paymentRepository;
     private final MemberPaymentRepository memberPaymentRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     //구독을 생성하는 메서드 -> 실제 결제되어서 구독이 활성화되기 전 상태를 만든다
     //디비에 구독 내용이 없으면 PENDING으로 만들고, FAILED/EXPIRED면 PENDING으로 되돌림. 이용 중이면 거부한다
@@ -134,9 +137,15 @@ public class SubscriptionStateService {
         memberPaymentRepository.save(MemberPayment.create(member, payment, PaymentStatus.PAID));
 
         //구독을 못찾으면 예외를 던지고 찾으면 active로 상태 바꾸면서 다음 결제일 계산하기
-        subscriptionRepository.findForUpdateByMemberId(memberId)
-                .orElseThrow(() -> new SubscriptionNotFoundException())
-                .activateFirstPayment(approvedAt);
+        var subscription = subscriptionRepository.findForUpdateByMemberId(memberId)
+                .orElseThrow(() -> new SubscriptionNotFoundException());
+        subscription.activateFirstPayment(approvedAt);
+
+        //커밋이 끝난 뒤 결제 완료 메일이 나감
+        eventPublisher.publishEvent(new PaymentCompletedEvent(
+                member.getEmail(), member.getNickname(),
+                subscriptionProduct.getName(), subscriptionProduct.getPersonaLimit(),
+                payment.getAmount(), orderId, approvedAt, subscription.getNextBillingAt()));
     }
 
     //토스가 결제를 거절했을때 호출됨
