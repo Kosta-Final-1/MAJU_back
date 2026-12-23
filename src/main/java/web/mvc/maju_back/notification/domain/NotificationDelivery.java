@@ -23,6 +23,9 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class NotificationDelivery {
+
+    private static final String MEMORY_PREFIX = "MEMORY:";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -71,7 +74,19 @@ public class NotificationDelivery {
      * 기억 하나에 날짜가 여러 개여도 occasionDate로 구분된다.
      */
     public static String memoryKey(Long memoryInfoId, String slotName) {
-        return "MEMORY:" + memoryInfoId + ":" + slotName;
+        return MEMORY_PREFIX + memoryInfoId + ":" + slotName;
+    }
+
+    /**
+     * 기억으로 보낸 알림이면 사유 키에서 기억 id를 꺼낸다. 다른 종류(예: 공휴일)면 null이다.
+     * 재시도 전에 그 기억이 아직 보낼 대상인지 확인하는 데 쓴다.
+     */
+    public Long memoryInfoId() {
+        if (!occasionKey.startsWith(MEMORY_PREFIX)) {
+            return null;
+        }
+        String rest = occasionKey.substring(MEMORY_PREFIX.length());
+        return Long.valueOf(rest.substring(0, rest.indexOf(':')));
     }
 
     /** FCM 발송에 성공했을 때 부른다. */
