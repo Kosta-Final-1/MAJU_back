@@ -24,7 +24,7 @@ public class TossPaymentClient {
     private static final String IDEMPOTENCY_KEY = "Idempotency-Key"; //토스에서 정해둔 헤더 이름
     //기존 결제가 이미 있을 수 있는 오류 코드(문자열 안에 DUPLICATE.. 문자열이 있는지만 확인하면 됨
     //Set은 해시로 바로 찾는 O(1)이기 때문에 Set 사용
-    private static final Set<String> EXISTING_PAYMENT_CODES = Set.of("DUPLICATED_ORDER_ID");
+    private static final Set<String> EXISTING_PAYMENT_CODES = Set.of("DUPLICATED_ORDER_ID", "ALREADY_CANCELED_PAYMENT");
 
     private final RestClient restClient;
 
@@ -66,6 +66,21 @@ public class TossPaymentClient {
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of("customerKey", customerKey, "amount", amount,
                             "orderId", orderId, "orderName", orderName))
+                    .retrieve()
+                    .body(TossPaymentResponse.class);
+        } catch (RuntimeException e) {
+            throw toTossException(e);
+        }
+    }
+
+    //전액 환불. 같은 중복 방지 키로 다시 보내면 한 번만 취소됨
+    public TossPaymentResponse cancel(String paymentKey, String reason, String idempotencyKey) {
+        try {
+            return restClient.post()
+                    .uri("/v1/payments/{paymentKey}/cancel", paymentKey)
+                    .header(IDEMPOTENCY_KEY, idempotencyKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("cancelReason", reason))
                     .retrieve()
                     .body(TossPaymentResponse.class);
         } catch (RuntimeException e) {
