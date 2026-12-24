@@ -55,6 +55,28 @@ class RequestLoggingFilterTest {
         assertThat(MDC.get("clientIp")).isNull();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "10.0.1.5, /api/health, ELB-HealthChecker/2.0, false, 200, 0",
+            "10.0.1.5, /api/health, ELB-HealthChecker/2.0, false, 503, 1",
+            "10.0.1.5, /api/health, ELB-HealthChecker/2.0, true, 200, 1",
+            "10.0.1.5, /api/health, browser, false, 200, 1",
+            "192.0.2.1, /api/health, ELB-HealthChecker/2.0, false, 200, 1",
+            "10.0.1.5, /api/personas, ELB-HealthChecker/2.0, false, 200, 1"
+    })
+    void skipsOnlySuccessfulAlbHealthChecks(String peer, String path, String agent,
+            boolean forwarded, int status, int count) throws Exception {
+        var request = new MockHttpServletRequest("GET", path);
+        request.setRemoteAddr(peer);
+        request.addHeader("User-Agent", agent);
+        if (forwarded) {
+            request.addHeader("X-Forwarded-For", "203.0.113.9");
+        }
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> response.setStatus(status));
+        assertThat(events.list).hasSize(count);
+    }
+
     @BeforeEach
     void capture() {
         events.start();
