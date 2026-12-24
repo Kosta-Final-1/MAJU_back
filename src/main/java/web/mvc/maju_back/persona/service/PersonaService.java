@@ -49,6 +49,9 @@ public interface PersonaService {
     /** 최종 생성 요청에서 초안을 활성화된 페르소나로 전환합니다. */
     PersonaDraftResponse activateDraft(Long memberId, Long personaId);
 
+    /** 고른 페르소나만 ACTIVE로 두고 나머지 완성된 페르소나는 INACTIVE로 바꿉니다. */
+    List<PersonaSummaryResponse> selectActivePersonas(Long memberId, List<Long> personaIds);
+
     /** 만료 후보를 한 묶음씩 정리하고, 스케줄러가 다음 묶음을 처리할지 판단할 수 있도록 조회 건수를 반환합니다. */
     int deleteExpiredDrafts();
 }
