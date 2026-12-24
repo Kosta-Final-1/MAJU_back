@@ -48,6 +48,6 @@ public record PersonaCreateRequest(
 
     static final int NAME_MAX_LENGTH = 30;
     static final int USER_CALL_NAME_MAX_LENGTH = 30;
-    // 설명 설정 최댓 값
-    static final int DESCRIPTION_MAX_LENGTH = 1000;
+    // 설명 설정 최댓 값. 예시 대화 의견 반영(PersonaPreviewService)도 같은 한도로 검사한다
+    public static final int DESCRIPTION_MAX_LENGTH = 1000;
 }
