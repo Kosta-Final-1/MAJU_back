@@ -1,5 +1,8 @@
 package web.mvc.maju_back.common.logging.filter;
 
+import io.netty.util.NetUtil;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.web.util.matcher.IpAddressMatcher;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
@@ -27,8 +30,34 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     private static final Logger LOG = LoggerFactory.getLogger(RequestLoggingFilter.class);
     private final RequestLogExtractor extractor;
 
-    public RequestLoggingFilter(RequestLogExtractor extractor) {
+    private final java.util.List<IpAddressMatcher> proxies;
+
+    public RequestLoggingFilter(RequestLogExtractor extractor,
+            @Value("${MAJU_LOG_PROXY_CIDRS:}") String cidrs) {
         this.extractor = extractor;
+        proxies = java.util.Arrays.stream(cidrs.split(",")).map(String::trim)
+                .filter(s -> !s.isEmpty()).map(IpAddressMatcher::new).toList();
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String peer = request.getRemoteAddr();
+        if (proxies.stream().noneMatch(proxy -> proxy.matches(peer))) {
+            return peer;
+        }
+        // ALB append 모드에서는 마지막 헤더의 마지막 값만 ALB가 추가한 주소다.
+        var headers = request.getHeaders("X-Forwarded-For");
+        String last = "";
+        while (headers.hasMoreElements()) {
+            last = headers.nextElement();
+        }
+        String ip = last.substring(last.lastIndexOf(',') + 1).trim();
+        if (ip.startsWith("[") && ip.matches("\\[[0-9a-fA-F:.]+\\]:[0-9]{1,5}")) {
+            ip = ip.substring(1, ip.indexOf(']'));
+        } else if (ip.matches("[0-9.]+:[0-9]{1,5}")) {
+            ip = ip.substring(0, ip.indexOf(':'));
+        }
+        return ip.length() <= 45 && ip.matches("[0-9a-fA-F:.]+")
+                && (NetUtil.isValidIpV4Address(ip) || NetUtil.isValidIpV6Address(ip)) ? ip : peer;
     }
 
     @Override
@@ -62,6 +91,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         try {
             MDC.put("duration", Long.toString(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)));
             Level level = status >= 500 ? Level.ERROR : (status == 401 || status == 403 ? Level.WARN : Level.INFO);
+            MDC.put("clientIp", clientIp(request));
             var event = ACCESS.atLevel(level);
             String path = extractor.path(request, event, status);
             if (request.getAttribute(ResponseLoggingAdvice.JOB_ID) instanceof Long jobId) {

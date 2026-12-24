@@ -303,6 +303,7 @@ jobs:
                 --env-file "$ENV_FILE" \
                 --mount "type=volume,src=$LOG_VOLUME,dst=/app/logs" \
                 --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
+                -e MAJU_LOG_PROXY_CIDRS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16 \
                 -e LOG_PATH=/app/logs -e MAJU_LOG_LEVEL=INFO \
                 -e LOGGING_LEVEL_ORG_HIBERNATE=WARN -e SPRING_JPA_SHOW_SQL=false \
                 -e MANAGEMENT_SERVER_PORT=8081 \

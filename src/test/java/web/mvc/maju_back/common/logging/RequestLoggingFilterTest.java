@@ -28,7 +28,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 class RequestLoggingFilterTest {
     private final RequestLoggingFilter filter = new RequestLoggingFilter(
-            new RequestLogExtractor(RequestMappingHandlerMapping::new));
+            new RequestLogExtractor(RequestMappingHandlerMapping::new), "10.0.1.0/24");
     private final Logger logger = (Logger) LoggerFactory.getLogger("ACCESS");
     private final ListAppender<ILoggingEvent> events = new ListAppender<>() {
         @Override
@@ -37,6 +37,23 @@ class RequestLoggingFilterTest {
             super.append(event);
         }
     };
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "10.0.1.5, '192.0.2.1, 203.0.113.9:1234', 203.0.113.9",
+            "10.0.1.5, [2001:db8::1]:443, 2001:db8::1",
+            "10.0.1.5, invalid, 10.0.1.5",
+            "192.0.2.2, 203.0.113.9, 192.0.2.2"
+    })
+    void logsOnlyValidatedClientIp(String peer, String header, String expected) throws Exception {
+        var request = new MockHttpServletRequest("GET", "/api/personas");
+        request.setRemoteAddr(peer);
+        request.addHeader("X-Forwarded-For", "192.0.2.55");
+        request.addHeader("X-Forwarded-For", header);
+        filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {});
+        assertThat(events.list.getFirst().getMDCPropertyMap()).containsEntry("clientIp", expected);
+        assertThat(MDC.get("clientIp")).isNull();
+    }
 
     @BeforeEach
     void capture() {
