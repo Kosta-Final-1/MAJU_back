@@ -114,6 +114,12 @@ public class Subscription {
         this.status = SubscriptionStatus.FAILED;
     }
 
+    //해지 예약. 이용 기간까지는 혜택을 유지하고 다음 결제만 멈춤
+    public void scheduleCancel() {
+        this.status = SubscriptionStatus.CANCEL_SCHEDULED;
+        this.nextBillingAt = null;
+    }
+
     //만료. 다시 구독하려면 카드를 새로 등록해야 하므로 빌링키를 지움
     public void expire() {
         this.status = SubscriptionStatus.EXPIRED;
