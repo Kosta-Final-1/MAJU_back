@@ -81,5 +81,5 @@ spring.mail.properties.mail.smtp.writetimeout=5000
 # 회원가입 인증 전용 키 (32바이트 난수를 Base64로 인코딩, 모든 서버에서 동일한 값 사용)
 app.email.verification.hmac-key=${APP_EMAIL_VERIFICATION_HMAC_KEY:}
 
-# 토스 응답을 기다리는 동안 다른 예약 작업이 밀리지 않게 함
+# 예약 작업끼리 서로 밀리지 않게 함
 spring.task.scheduling.pool.size=3

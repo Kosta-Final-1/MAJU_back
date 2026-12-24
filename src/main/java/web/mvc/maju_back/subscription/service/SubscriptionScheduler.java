@@ -3,6 +3,7 @@ package web.mvc.maju_back.subscription.service;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -19,14 +20,15 @@ import web.mvc.maju_back.subscription.repository.SubscriptionRepository;
 public class SubscriptionScheduler {
 
     private final SubscriptionRepository subscriptionRepository;
-    private final SubscriptionLifecycleService lifecycleService;
+    private final SubscriptionCancelService cancelService;
     private final SubscriptionRenewalService renewalService;
 
+    @Async("subscriptionExecutor")
     @Scheduled(cron = "${app.subscription.cron:0 0 9-20 * * *}", zone = "Asia/Seoul")
     public void run() {
         Instant now = Instant.now();
         subscriptionRepository.findMemberIdsToExpire(now.minus(1, ChronoUnit.DAYS))
-                .forEach(memberId -> safely(memberId, () -> lifecycleService.expireCanceled(memberId, now)));
+                .forEach(memberId -> safely(memberId, () -> cancelService.expireCanceled(memberId, now)));
         subscriptionRepository.findMemberIdsToBill(now)
                 .forEach(memberId -> safely(memberId, () -> renewalService.renew(memberId, now)));
     }

@@ -14,11 +14,11 @@ import web.mvc.maju_back.subscription.toss.exception.TossResultUnknownException;
 @RequiredArgsConstructor
 public class PaymentRefundService {
 
-    private final SubscriptionLifecycleService lifecycleService;
+    private final RefundStateService refundStateService;
     private final TossPaymentClient tossPaymentClient;
 
     public void refund(Long memberId, Long paymentId, String reason) {
-        RefundTarget target = lifecycleService.checkRefundable(memberId, paymentId);
+        RefundTarget target = refundStateService.checkRefundable(memberId, paymentId);
         try {
             tossPaymentClient.cancel(target.paymentKey(), reason, "refund-" + paymentId);
         } catch (TossDeclinedException e) {
@@ -32,6 +32,6 @@ public class PaymentRefundService {
                 throw e;
             }
         }
-        lifecycleService.recordRefund(memberId, paymentId, reason);
+        refundStateService.recordRefund(memberId, paymentId, reason);
     }
 }

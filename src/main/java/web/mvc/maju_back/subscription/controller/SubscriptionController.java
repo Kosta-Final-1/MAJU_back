@@ -18,7 +18,7 @@ import web.mvc.maju_back.subscription.dto.SubscriptionCreateResponse;
 import web.mvc.maju_back.subscription.dto.SubscriptionCreateRequest;
 import web.mvc.maju_back.subscription.service.SubscriptionPrepareService;
 import web.mvc.maju_back.subscription.service.SubscriptionCreateOutcome;
-import web.mvc.maju_back.subscription.service.SubscriptionLifecycleService;
+import web.mvc.maju_back.subscription.service.SubscriptionCancelService;
 import web.mvc.maju_back.subscription.service.SubscriptionQueryService;
 
 @RestController
@@ -28,7 +28,7 @@ public class SubscriptionController {
 
     private final SubscriptionPrepareService subscriptionPrepareService;
     private final SubscriptionQueryService subscriptionQueryService;
-    private final SubscriptionLifecycleService subscriptionLifecycleService;
+    private final SubscriptionCancelService subscriptionCancelService;
 
     //카드 등록 준비하기 -> 회원마다 구독 줄이 하나이므로 회원 ID는 토큰에서 꺼낸다
     @PostMapping("/prepare")
@@ -53,7 +53,7 @@ public class SubscriptionController {
     //구독 해지 -> 이용 기간까지는 혜택 유지
     @PostMapping("/me/cancel")
     public ResponseEntity<Void> cancel(@AuthenticationPrincipal Jwt jwt) {
-        subscriptionLifecycleService.cancel(Long.valueOf(jwt.getSubject()));
+        subscriptionCancelService.cancel(Long.valueOf(jwt.getSubject()));
         return ResponseEntity.ok().build();
     }
 
