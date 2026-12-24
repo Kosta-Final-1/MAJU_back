@@ -1,6 +1,7 @@
 package web.mvc.maju_back.subscription.service;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,17 +21,20 @@ public class PersonaActivationService {
 
     //최근 수정한 limit개만 남기고 끔
     public void deactivateOverLimit(Long memberId, int limit) {
-        find(memberId, PersonaStatus.ACTIVE).stream()
-                .skip(limit)
-                .forEach(Persona::deactivate);
+        change(find(memberId, PersonaStatus.ACTIVE).stream().skip(limit), PersonaStatus.INACTIVE);
     }
 
     //남는 자리만큼 다시 켬
     public void restore(Long memberId, int limit) {
         int room = Math.max(0, limit - find(memberId, PersonaStatus.ACTIVE).size());
-        find(memberId, PersonaStatus.INACTIVE).stream()
-                .limit(room)
-                .forEach(Persona::activate);
+        change(find(memberId, PersonaStatus.INACTIVE).stream().limit(room), PersonaStatus.ACTIVE);
+    }
+
+    private void change(Stream<Persona> personas, PersonaStatus status) {
+        List<Long> ids = personas.map(Persona::getId).toList();
+        if (!ids.isEmpty()) {
+            personaRepository.changeStatus(ids, status);
+        }
     }
 
     private List<Persona> find(Long memberId, PersonaStatus status) {

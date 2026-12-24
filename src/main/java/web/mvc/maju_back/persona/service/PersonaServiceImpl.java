@@ -197,15 +197,18 @@ public class PersonaServiceImpl implements PersonaService {
             throw new PersonaNotFoundException();
         }
 
-        for (Persona persona : personas) {
-            if (selected.contains(persona.getId())) {
-                persona.activate();
-            } else {
-                persona.deactivate();
-            }
+        List<Long> unselected = ownedIds.stream().filter(id -> !selected.contains(id)).toList();
+        if (!selected.isEmpty()) {
+            personaRepository.changeStatus(List.copyOf(selected), PersonaStatus.ACTIVE);
         }
-        personaRepository.flush();
-        return personas.stream().map(PersonaSummaryResponse::from).toList();
+        if (!unselected.isEmpty()) {
+            personaRepository.changeStatus(unselected, PersonaStatus.INACTIVE);
+        }
+        //읽어 둔 엔티티는 바뀌기 전 상태라서 바꾼 상태를 넣어 응답함
+        return personas.stream()
+                .map(persona -> PersonaSummaryResponse.from(persona,
+                        selected.contains(persona.getId()) ? PersonaStatus.ACTIVE : PersonaStatus.INACTIVE))
+                .toList();
     }
 
     /** 저장된 초안을 같은 ID로 활성화하고 변경이 반영된 상태와 시각을 응답에 담습니다. */

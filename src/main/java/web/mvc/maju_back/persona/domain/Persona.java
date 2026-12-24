@@ -87,11 +87,6 @@ public class Persona extends BaseTimeEntity {
         status = PersonaStatus.ACTIVE;
     }
 
-    /** 구독이 끝나 한도를 넘거나 사용자가 고르지 않은 페르소나를 잠시 끈다. */
-    public void deactivate() {
-        status = PersonaStatus.INACTIVE;
-    }
-
     /** 이름·말투 같은 값은 다른 테이블에 있어서 고쳐도 수정 시각이 안 바뀐다. 그래서 직접 바꿔야 목록에서 방금 고친 페르소나가 맨 앞에 온다. */
     public void updateInfo(
             String name,
