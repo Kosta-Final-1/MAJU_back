@@ -55,6 +55,9 @@ public class RenewalStateService {
         SubscriptionProduct product = subscriptionProductRepository.getReferenceById(target.productId());
         savePayment(target.memberId(),
                 Payment.createPaid(product, target.orderId(), paymentKey, approvedAt), PaymentStatus.PAID);
+        if (subscription.getStartedAt() == null) { //재구독을 새로 시작한 상태. 청구 기록만 남김
+            return;
+        }
         subscription.renew();
     }
 
