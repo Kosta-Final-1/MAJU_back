@@ -17,6 +17,7 @@ import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaPreviewResponse;
 import web.mvc.maju_back.persona.dto.PersonaPreviewResult;
 import web.mvc.maju_back.persona.exception.AnalysisNotCompletedException;
+import web.mvc.maju_back.persona.exception.PersonaSettingsTooLongException;
 import web.mvc.maju_back.persona.exception.PreviewGenerationFailedException;
 
 /**
@@ -89,7 +90,23 @@ public class PersonaPreviewService {
                 replaceKeywordsKeepingMemo(result.speechStyleKeywords(), draft.speechStyle()),
                 //배경추가
                 addLine(draft.backgroundRules(), result.backgroundToAdd()));
+        checkLength(request);
         return personaService.updateDraft(memberId, draft.personaId(), request);
+    }
+
+    //updateDraft는 길이를 다시 검사하지 않는다. 합친 결과가 한도를 넘으면 메모를 자르지 않고 초안을 그대로 둔다
+    private void checkLength(PersonaCreateRequest request) {
+        if (tooLong(request.personalityDescription())
+                || tooLong(request.speechStyle())
+                || tooLong(request.backgroundRules())) {
+            throw new PersonaSettingsTooLongException();
+        }
+    }
+
+    //요청 검증(@CodePointLength)과 같은 기준으로 글자 수를 센다
+    private boolean tooLong(String text) {
+        return text != null
+                && text.codePointCount(0, text.length()) > PersonaCreateRequest.DESCRIPTION_MAX_LENGTH;
     }
 
     //["다정한", "부드러운"] -> "다정한,부드러운". AI가 키워드를 안 줬으면 원래 값을 그대로 둔다

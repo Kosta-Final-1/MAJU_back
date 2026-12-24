@@ -16,6 +16,7 @@ import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaErrorCode;
 import web.mvc.maju_back.persona.exception.PersonaLimitExceededException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
+import web.mvc.maju_back.persona.exception.PersonaSettingsTooLongException;
 import web.mvc.maju_back.persona.exception.PreviewGenerationFailedException;
 
 // 다른 도메인 컨트롤러의 오류 응답에 영향을 주지 않도록 페르소나 컨트롤러로 범위를 제한
@@ -77,6 +78,12 @@ public class PersonaExceptionHandler implements Ordered {
     @ExceptionHandler(AnalysisNotCompletedException.class)
     public ResponseEntity<ApiError> handleAnalysisNotCompleted() {
         return toErrorResponse(PersonaErrorCode.ANALYSIS_NOT_COMPLETED);
+    }
+
+    /** 의견 반영 결과가 저장 가능한 길이를 넘으면 초안을 바꾸지 않고 400으로 알린다. */
+    @ExceptionHandler(PersonaSettingsTooLongException.class)
+    public ResponseEntity<ApiError> handlePersonaSettingsTooLong() {
+        return toErrorResponse(PersonaErrorCode.PERSONA_SETTINGS_TOO_LONG);
     }
 
     @ExceptionHandler(PreviewGenerationFailedException.class)

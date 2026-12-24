@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 public enum PersonaErrorCode {
 
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 내용을 확인해 주세요."),
+    // 예시 대화 의견을 반영해 합친 성격·말투·배경이 1000자를 넘어 저장하지 않은 경우
+    PERSONA_SETTINGS_TOO_LONG(HttpStatus.BAD_REQUEST, "설정이 너무 길어 의견을 반영하지 못했습니다. 말투 메모나 배경을 줄여 주세요."),
     PERSONA_NOT_FOUND(HttpStatus.NOT_FOUND, "페르소나를 찾을 수 없습니다."),
     // 다른 회원 소유, 만료, 상태 변경 등으로 이어 쓸 수 없는 경우에 공통으로 사용합니다.
     PERSONA_DRAFT_NOT_FOUND(HttpStatus.NOT_FOUND, "이어 쓸 수 있는 초안을 찾을 수 없습니다."),

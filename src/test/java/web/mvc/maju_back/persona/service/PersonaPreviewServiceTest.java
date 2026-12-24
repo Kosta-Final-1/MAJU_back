@@ -25,6 +25,7 @@ import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaPreviewResponse;
 import web.mvc.maju_back.persona.dto.PersonaPreviewResult;
 import web.mvc.maju_back.persona.exception.AnalysisNotCompletedException;
+import web.mvc.maju_back.persona.exception.PersonaSettingsTooLongException;
 import web.mvc.maju_back.persona.exception.PreviewGenerationFailedException;
 import web.mvc.maju_back.persona.ai.PersonaPreviewClient;
 
@@ -152,6 +153,48 @@ class PersonaPreviewServiceTest {
         PersonaPreviewResponse response = service.preview(1L, 2L, null, "존댓말 써");
 
         assertEquals(List.of("존댓말", "다정하게"), response.speechStyleKeywords());
+    }
+
+    /** 메모가 길어 키워드를 바꾸면 1000자를 넘는 경우, 메모를 자르지 않고 저장하지 않는다. */
+    @Test
+    void rejectsSpeechStyleOverLimitAfterKeywordChange() {
+        String memo = "가".repeat(997);
+        givenDraft("다정한", "반말\n" + memo); //원래는 정확히 1000자
+        when(client.generate(any(), any(), any())).thenReturn(new PersonaPreviewResult(
+                List.of(), List.of("존댓말"), "", "", List.of("안녕하세요")));
+
+        assertThrows(PersonaSettingsTooLongException.class, () -> service.preview(1L, 2L, null, "존댓말 써"));
+        verify(personaService, never()).updateDraft(any(), any(), any());
+    }
+
+    /** 배경에 한 줄을 덧붙여 1000자를 넘어도 저장하지 않는다. */
+    @Test
+    void rejectsBackgroundOverLimitAfterAddingLine() {
+        givenDraft("다정한", "반말", "나".repeat(995));
+        when(client.generate(any(), any(), any())).thenReturn(new PersonaPreviewResult(
+                List.of(), List.of(), "", "아침 인사를 자주 한다", List.of("안녕")));
+
+        assertThrows(PersonaSettingsTooLongException.class,
+                () -> service.preview(1L, 2L, null, "아침 인사 자주 해줘"));
+        verify(personaService, never()).updateDraft(any(), any(), any());
+    }
+
+    /** 이모지처럼 두 칸(char)을 쓰는 글자도 한 글자로 세서, 1000자이면 저장한다. */
+    @Test
+    void countsEmojiAsOneCharacter() {
+        String memo = "😀".repeat(994);
+        givenDraft("다정한", "반말\n" + memo);
+        when(client.generate(any(), any(), any())).thenReturn(new PersonaPreviewResult(
+                List.of(), List.of("존댓말"), "", "", List.of("안녕하세요")));
+        String expectedStyle = "존댓말\n" + memo; //3 + 1 + 994 = 998자
+        PersonaCreateRequest expected =
+                new PersonaCreateRequest("코코", "지우", "친구", "다정한", expectedStyle, null);
+        when(personaService.updateDraft(1L, 2L, expected)).thenReturn(new PersonaDraftResponse(2L,
+                PersonaStatus.DRAFT, "코코", "지우", "친구", "다정한", expectedStyle, null, Instant.now(), null));
+
+        service.preview(1L, 2L, null, "존댓말 써");
+
+        verify(personaService).updateDraft(1L, 2L, expected);
     }
 
     @Test
