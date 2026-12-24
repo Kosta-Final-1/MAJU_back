@@ -176,3 +176,10 @@ sequenceDiagram
 2. 같은 `traceId`로 `application.log`와 `error.log`를 검색한다. HTTP 성공 응답이라도 서비스 내부에서 처리한 실패가 WARN으로 남을 수 있다.
 3. 응답이 늦었다면 `SLOW_EXECUTION`과 `selfDuration`을 확인한다. 정상 범위의 개별 호출은 기본 INFO 설정에서 생략된다.
 4. 비동기 분석은 `jobId`, Python 임베딩 호출은 `requestId`로 이어서 확인한다.
+
+## 접속 IP 확인
+
+파일 access.log의 clientIp는 ALB에 연결한 클라이언트 주소다. 콘솔에는 출력하지 않는다.
+배포 시 ALB의 X-Forwarded-For 처리 모드는 append로 유지하고 BE 8080 인바운드는 ALB 보안 그룹에서만 허용한다.
+CD의 MAJU_LOG_PROXY_CIDRS는 사설 IPv4 대역으로 설정되어 있으므로 실제 ALB 서브넷 CIDR 목록으로 좁히는 것을 권장한다.
+목록 밖의 연결이나 헤더 누락·형식 오류 시 직접 연결 주소를 기록한다. 로컬 기본값은 빈 목록이다.

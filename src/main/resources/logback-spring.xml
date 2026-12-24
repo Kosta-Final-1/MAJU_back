@@ -9,12 +9,13 @@
     <property name="HEADER" value="[%level] [%X{type:-APPLICATION}] traceId=%X{traceId:--}%replace(%X{memberId}){'^(.+)$',' | memberId=$1'}${IDS}"/>
     <property name="TIME" value="%replace(%X{duration}){'^([0-9]+)$','duration=$1ms | '}%d{yyyy-MM-dd HH:mm:ss.SSS,Asia/Seoul}"/>
     <property name="APP_PATTERN" value="${HEADER}%replace(%X{jobId}){'^(.+)$',' | jobId=$1'}%n    %logger{40} | %msg%n    ${TIME}%n%safeStack%nopex"/>
-    <property name="ACCESS_PATTERN" value="[%level] [ACCESS] traceId=%X{traceId:--} | memberId=%X{memberId:-anonymous}${IDS}%n    %msg%n    ${TIME}%replace(%X{errorCode}){'^(.+)$','&#10;    errorCode=$1'}%n%nopex"/>
+    <property name="ACCESS_HEADER" value="[%level] [ACCESS] traceId=%X{traceId:--} | memberId=%X{memberId:-anonymous}${IDS}"/>
+    <property name="ACCESS_PATTERN" value="%n    %msg%n    ${TIgit ME}%replace(%X{errorCode}){'^(.+)$','&#10;    errorCode=$1'}%n%nopex"/>
 
     <appender name="ACCESS_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
             <charset>UTF-8</charset>
-            <pattern>${ACCESS_PATTERN}</pattern>
+            <pattern>${ACCESS_HEADER}${ACCESS_PATTERN}</pattern>
         </encoder>
     </appender>
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
@@ -48,7 +49,7 @@
         </rollingPolicy>
         <encoder>
             <charset>UTF-8</charset>
-            <pattern>${ACCESS_PATTERN}</pattern>
+            <pattern>${ACCESS_HEADER} | clientIp=%X{clientIp:-unknown}${ACCESS_PATTERN}</pattern>
         </encoder>
     </appender>
 
