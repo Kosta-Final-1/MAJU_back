@@ -1,5 +1,11 @@
 package web.mvc.maju_back.subscription.service;
 
+import web.mvc.maju_back.subscription.repository.SubscriptionProductRepository;
+import web.mvc.maju_back.subscription.repository.PaymentRepository;
+import web.mvc.maju_back.subscription.dto.RenewalTarget;
+import web.mvc.maju_back.subscription.domain.SubscriptionProduct;
+import web.mvc.maju_back.subscription.domain.Payment;
+import java.util.Optional;
 import web.mvc.maju_back.subscription.repository.MemberPaymentRepository;
 import web.mvc.maju_back.subscription.exception.RefundNotAllowedException;
 import web.mvc.maju_back.subscription.exception.PaymentNotFoundException;
@@ -30,6 +36,8 @@ public class SubscriptionLifecycleService {
     private final MemberRepository memberRepository;
     private final PersonaActivationService personaActivationService;
     private final MemberPaymentRepository memberPaymentRepository;
+    private final PaymentRepository paymentRepository;
+    private final SubscriptionProductRepository subscriptionProductRepository;
 
     @Transactional
     public void cancel(Long memberId) {
@@ -74,6 +82,68 @@ public class SubscriptionLifecycleService {
         if (subscription.hasPaidBenefit()) {
             expire(subscription, memberId);
         }
+    }
+
+    //갱신 결제 대상이면 필요한 값을 돌려줌. 탈퇴한 회원은 결제하지 않고 만료
+    @Transactional
+    public Optional<RenewalTarget> prepareRenewal(Long memberId, Instant now) {
+        boolean activeMember = lockMember(memberId);
+        Subscription subscription = lockSubscription(memberId);
+        if (!subscription.isBillable(now)) {
+            return Optional.empty();
+        }
+        if (!activeMember) {
+            subscription.expire();
+            return Optional.empty();
+        }
+        SubscriptionProduct product = subscription.getSubscriptionProduct();
+        return Optional.of(new RenewalTarget(memberId, subscription.getCustomerKey(),
+                subscription.getBillingKeyEncrypted(), product.getId(), product.getName(),
+                product.getPrice(), subscription.renewalOrderId()));
+    }
+
+    @Transactional
+    public void recordRenewalPaid(RenewalTarget target, String paymentKey, Instant approvedAt) {
+        lockMember(target.memberId());
+        Subscription subscription = lockSubscription(target.memberId());
+        if (paymentRepository.existsByOrderId(target.orderId())) {
+            return;
+        }
+        SubscriptionProduct product = subscriptionProductRepository.getReferenceById(target.productId());
+        savePayment(target.memberId(),
+                Payment.createPaid(product, target.orderId(), paymentKey, approvedAt), PaymentStatus.PAID);
+        subscription.renew();
+    }
+
+    @Transactional
+    public void recordRenewalFailed(RenewalTarget target, String failureCode, Instant now) {
+        lockMember(target.memberId());
+        Subscription subscription = lockSubscription(target.memberId());
+        if (paymentRepository.existsByOrderId(target.orderId())) {
+            return;
+        }
+        SubscriptionProduct product = subscriptionProductRepository.getReferenceById(target.productId());
+        savePayment(target.memberId(),
+                Payment.createFailed(product, target.orderId(), failureCode), PaymentStatus.FAILED);
+        if (subscription.isBillable(now) && subscription.recordRenewalFailure(now)) {
+            expire(subscription, target.memberId());
+        }
+    }
+
+    //해지 예약한 구독을 이용 기간이 끝난 뒤 만료
+    @Transactional
+    public void expireCanceled(Long memberId, Instant now) {
+        lockMember(memberId);
+        Subscription subscription = lockSubscription(memberId);
+        if (subscription.isCancelDue(now)) {
+            expire(subscription, memberId);
+        }
+    }
+
+    private void savePayment(Long memberId, Payment payment, PaymentStatus status) {
+        paymentRepository.save(payment);
+        memberPaymentRepository.save(
+                MemberPayment.create(memberRepository.getReferenceById(memberId), payment, status));
     }
 
     private MemberPayment findPayment(Long memberId, Long paymentId) {

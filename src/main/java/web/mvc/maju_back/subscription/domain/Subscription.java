@@ -1,5 +1,7 @@
 package web.mvc.maju_back.subscription.domain;
 
+import java.time.YearMonth;
+import java.time.LocalDate;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -125,6 +127,49 @@ public class Subscription {
         this.status = SubscriptionStatus.EXPIRED;
         this.billingKeyEncrypted = null;
         this.nextBillingAt = null;
+    }
+
+    //갱신 결제 성공. 첫 결제일 기준으로 다음 회차를 계산함 (1/31 → 2/28 → 3/31)
+    public void renew() {
+        long months = ChronoUnit.MONTHS.between(
+                YearMonth.from(startedAt.atZone(KST)), YearMonth.from(currentPeriodEnd.atZone(KST)));
+        int cycle = (int) (months / subscriptionProduct.getPeriodMonths()) + 1;
+
+        this.currentPeriodEnd = computePeriodEnd(cycle);
+        this.renewalFailureCount = 0;
+        //결제하는 사이에 해지했다면 낸 기간만 쓰고 끝나게 함
+        if (status == SubscriptionStatus.ACTIVE || status == SubscriptionStatus.PAST_DUE) {
+            this.status = SubscriptionStatus.ACTIVE;
+            this.nextBillingAt = computeNextBillingAt(cycle);
+        } else {
+            this.status = SubscriptionStatus.CANCEL_SCHEDULED;
+            this.nextBillingAt = null;
+        }
+    }
+
+    //갱신 결제 거절. 하루 뒤에 다시 시도하고, 세 번째 실패면 true
+    public boolean recordRenewalFailure(Instant now) {
+        this.status = SubscriptionStatus.PAST_DUE;
+        this.renewalFailureCount++;
+        this.nextBillingAt = now.atZone(KST).toLocalDate().plusDays(1).atStartOfDay(KST).toInstant();
+        return renewalFailureCount >= 3;
+    }
+
+    //갱신 결제를 해야 하는지
+    public boolean isBillable(Instant now) {
+        return (status == SubscriptionStatus.ACTIVE || status == SubscriptionStatus.PAST_DUE)
+                && nextBillingAt != null && !nextBillingAt.isAfter(now);
+    }
+
+    //해지 예약한 구독의 마지막 이용일이 지났는지
+    public boolean isCancelDue(Instant now) {
+        return status == SubscriptionStatus.CANCEL_SCHEDULED
+                && !currentPeriodEnd.plus(1, ChronoUnit.DAYS).isAfter(now);
+    }
+
+    //같은 회차의 같은 시도는 항상 같은 주문번호
+    public String renewalOrderId() {
+        return "sub-" + id + "-" + LocalDate.ofInstant(currentPeriodEnd, KST) + "-" + (renewalFailureCount + 1);
     }
 
     //===============================헬퍼 메서드=============================//
