@@ -19,7 +19,6 @@ import web.mvc.maju_back.member.domain.MemberInputRules;
 import static web.mvc.maju_back.email.policy.EmailVerificationPolicy.*;
 
 @Repository
-
 public class EmailVerificationRepository {
 
     public enum Confirmation { VERIFIED, INVALID, EXPIRED }
@@ -48,9 +47,22 @@ public class EmailVerificationRepository {
         return new EmailVerificationRepository(redis, "email:password-reset:");
     }
 
+    public void discardResetCode(String email, UUID issueId) {
+        // 검증값만 지워 미가입 주소와 같은 실패 횟수, 만료, 재발급 제한을 적용한다.
+        redis.opsForHash().delete(codeKey(emailId(email), issueId), "hmac");
+    }
+
+    public Confirmation checkResetCode(String email, UUID issueId, String candidateHmac) {
+        return verifyResetCode(email, issueId, candidateHmac, "check");
+    }
+
     public Confirmation consumeResetCode(String email, UUID issueId, String candidateHmac) {
+        return verifyResetCode(email, issueId, candidateHmac, "consume");
+    }
+
+    private Confirmation verifyResetCode(String email, UUID issueId, String candidateHmac, String mode) {
         long result = redis.execute(CONFIRM, List.of(codeKey(emailId(email), issueId)),
-                issueId.toString(), candidateHmac, Integer.toString(MAX_FAILURES));
+                issueId.toString(), candidateHmac, Integer.toString(MAX_FAILURES), mode);
         return switch (Math.toIntExact(result)) {
             case 1 -> Confirmation.VERIFIED;
             case 0 -> Confirmation.INVALID;

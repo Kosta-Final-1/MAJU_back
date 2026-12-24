@@ -14,8 +14,13 @@ import web.mvc.maju_back.member.domain.MemberStatus;
 
 public interface MemberRepository extends JpaRepository<Member, Long> {
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Member> findForUpdateByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
+    // 잠금 전 조회한 엔티티가 영속성 컨텍스트에 남지 않도록 필요한 열만 읽는다.
+    interface ResetCredentials {
+        Long getId();
+        String getPasswordHash();
+    }
+
+    Optional<ResetCredentials> findCredentialsByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
 
     boolean existsByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
 
