@@ -12,7 +12,7 @@ if redis.call('HGET', codeKey, 'hmac') ~= candidateHmac then
     return invalid
 end
 
-if not redis.call('SET', tokenKey, emailHash, 'EX', tokenTtl, 'NX') then
+if tokenKey and not redis.call('SET', tokenKey, emailHash, 'EX', tokenTtl, 'NX') then
     return collision
 end
 redis.call('DEL', codeKey)

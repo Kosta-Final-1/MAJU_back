@@ -45,6 +45,15 @@ class EmailVerificationRepositoryTest {
         store = new EmailVerificationRepository(redis);
     }
 
+    @Test
+    void resetCodeIsSingleUseAndSeparateFromSignup() {
+        var reset = EmailVerificationRepository.passwordReset(redis);
+        assertThat(reset.tryIssue(email, "127.0.0.1", issue, "digest")).isZero();
+        assertThat(store.confirm(email, issue, "digest", token)).isEqualTo(EXPIRED);
+        assertThat(reset.consumeResetCode(email, issue, "digest")).isEqualTo(VERIFIED);
+        assertThat(reset.consumeResetCode(email, issue, "digest")).isEqualTo(EXPIRED);
+    }
+
     @AfterAll
     static void close() {
         factory.destroy();

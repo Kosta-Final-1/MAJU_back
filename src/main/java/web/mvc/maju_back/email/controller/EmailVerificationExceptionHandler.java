@@ -7,10 +7,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import web.mvc.maju_back.auth.controller.AuthController;
+import web.mvc.maju_back.auth.controller.PasswordResetController;
 import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.email.exception.EmailVerificationException;
 
-@RestControllerAdvice(assignableTypes = {AuthController.class, EmailVerificationController.class})
+@RestControllerAdvice(assignableTypes = {PasswordResetController.class, AuthController.class, EmailVerificationController.class})
 public class EmailVerificationExceptionHandler {
 
     @ExceptionHandler(EmailVerificationException.class)

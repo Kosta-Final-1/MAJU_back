@@ -14,6 +14,9 @@ import web.mvc.maju_back.member.domain.MemberStatus;
 
 public interface MemberRepository extends JpaRepository<Member, Long> {
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Member> findForUpdateByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
+
     boolean existsByEmailAndStatusAndDeletedAtIsNull(String email, MemberStatus status);
 
     default boolean isEmailAvailable(String email) {
