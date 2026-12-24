@@ -54,6 +54,16 @@ class AccessLoggingIntegrationTest {
     private LoginSessionService sessions;
 
     @Test
+    void onlyHealthGetIsPublic(@Autowired WebApplicationContext context,
+            @Autowired FilterChainProxy security, @Autowired RequestLoggingFilter logging) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(logging, security).build();
+        var result = mvc.perform(get("/api/health")).andExpect(status().isOk()).andReturn();
+        assertThat(result.getResponse().getContentAsByteArray()).isEmpty();
+        mvc.perform(post("/api/health")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/personas")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void duplicateSignupRollsBackOuterTransaction(@Autowired AuthService auth,
             @Autowired TransactionTemplate transaction) {
