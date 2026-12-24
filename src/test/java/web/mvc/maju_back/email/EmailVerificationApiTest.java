@@ -26,6 +26,9 @@ import org.springframework.web.context.WebApplicationContext;
 
 import tools.jackson.databind.json.JsonMapper;
 import web.mvc.maju_back.common.mail.MailDeliveryException;
+import web.mvc.maju_back.common.mail.MailService;
+import web.mvc.maju_back.member.domain.Member;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import web.mvc.maju_back.email.repository.EmailVerificationRepository;
 import web.mvc.maju_back.email.service.SignupVerificationMail;
 import web.mvc.maju_back.member.repository.MemberRepository;
@@ -52,6 +55,9 @@ class EmailVerificationApiTest {
     @Autowired MemberRepository members;
     @Autowired EmailVerificationRepository store;
     @MockitoBean SignupVerificationMail mail;
+    @MockitoBean MailService resetMail;
+    @Autowired PasswordEncoder encoder;
+    private static final String RESET = "/api/auth/password-resets";
     private MockMvc mvc;
     private final String email = UUID.randomUUID() + "@example.com";
     private UUID verificationId;
@@ -69,6 +75,38 @@ class EmailVerificationApiTest {
     private ResultActions send(String path, String json) throws Exception {
         return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(json)
                 .with(req -> { req.setRemoteAddr("test-" + email); return req; }));
+    }
+
+    @Test
+    void resetDeliveryFailureAndUnknownEmailHaveSameStatusAndCooldown() throws Exception {
+        members.saveAndFlush(new Member(email, "old", "Test"));
+        doThrow(new MailDeliveryException()).when(resetMail).sendNotice(eq(email), any(), any(), any(), any());
+        for (String address : new String[]{email, "unknown-" + email}) {
+            String body = "{\"email\":\"" + address + "\"}";
+            send(RESET, body).andExpect(status().isOk()).andExpect(jsonPath("$.verificationId").isString());
+            send(RESET, body).andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.code").value("VERIFICATION_RATE_LIMITED"));
+        }
+        verify(resetMail).sendNotice(eq(email), any(), any(), any(), any());
+        verifyNoMoreInteractions(resetMail);
+    }
+
+    @Test
+    void passwordResetConfirmsOnceThroughPublicApi() throws Exception {
+        var member = members.saveAndFlush(new Member(email, "old", "Test"));
+        doAnswer(call -> {
+            code.set(call.getArgument(3));
+            return null;
+        }).when(resetMail).sendNotice(eq(email), any(), any(), any(), any());
+        String response = send(RESET, "{\"email\":\"" + email + "\"}").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonMapper.builder().build().readTree(response).path("verificationId").asText();
+        String body = """
+                {"email":"%s","verificationId":"%s","verificationCode":"%s","newPassword":"new123"}
+                """.formatted(email, id, code.get());
+        send(RESET + "/confirm", body).andExpect(status().isNoContent());
+        assertThat(encoder.matches("new123", member.getPasswordHash())).isTrue();
+        send(RESET + "/confirm", body).andExpect(status().isGone());
     }
 
     private ResultActions issue() throws Exception {

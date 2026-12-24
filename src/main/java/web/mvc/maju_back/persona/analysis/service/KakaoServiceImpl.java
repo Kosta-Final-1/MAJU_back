@@ -12,12 +12,14 @@ import web.mvc.maju_back.persona.analysis.exception.EmptyKakaoFileException;
 import web.mvc.maju_back.persona.analysis.exception.NoMessagesException;
 import web.mvc.maju_back.persona.analysis.parser.KakaoFileParser;
 import web.mvc.maju_back.persona.analysis.parser.KakaoMessage;
-import web.mvc.maju_back.persona.analysis.parser.KakaoTextDecoder;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -33,34 +35,25 @@ public class KakaoServiceImpl implements KakaoSpeakerService {
         memberRepository.findByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE)
                 .orElseThrow(() -> new InactiveMemberException());
 
-        List<KakaoMessage> messages = KakaoFileParser.parse(KakaoTextDecoder.decode(read(file)));
+        //파일이 커도 메모리를 적게 쓰도록, 메시지는 버리고 화자 이름만 중복 없이(나온 순서대로) 모은다
+        Set<String> names = new LinkedHashSet<>();
+
+        if (file.isEmpty()) {
+            throw new EmptyKakaoFileException(); //빈 파일이면 에러
+        }
+        try (InputStream input = file.getInputStream()) {
+            KakaoFileParser.parse(input, message -> names.add(message.speaker()));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
 
         //파일에 내용이 없으면 에러 발생
-        if (messages.isEmpty()) {
+        if (names.isEmpty()) {
             throw new NoMessagesException();
         }
 
-        //화자의 이름을 중복없이 뽑아내고, 페르소나의 이름과 같으면 true
-        List<SpeakerResponse> speakers = messages.stream()
-                .map(KakaoMessage::speaker)
-                .distinct() //분리
+        return new SpeakerListResponse(names.stream()
                 .map(name -> new SpeakerResponse(name))
-                .toList();
-
-        return new SpeakerListResponse(speakers);
-    }
-
-    //빈 파일이면 에러를 발생시킥고, 아니면 파일 내용을 바이트로 읽어 반환함
-    private byte[] read(MultipartFile file){
-        if (file.isEmpty()){
-            throw new EmptyKakaoFileException();
-        }
-
-        //예외처리
-        try{
-            return file.getBytes();
-        }catch (IOException e){
-            throw new UncheckedIOException(e);
-        }
+                .toList());
     }
 }

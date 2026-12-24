@@ -12,7 +12,9 @@ if redis.call('HGET', codeKey, 'hmac') ~= candidateHmac then
     return invalid
 end
 
-if not redis.call('SET', tokenKey, emailHash, 'EX', tokenTtl, 'NX') then
+-- Reset precheck counts failures but leaves a matching code for atomic consumption under the member lock.
+if not tokenKey and ARGV[4] == 'check' then return verified end
+if tokenKey and not redis.call('SET', tokenKey, emailHash, 'EX', tokenTtl, 'NX') then
     return collision
 end
 redis.call('DEL', codeKey)

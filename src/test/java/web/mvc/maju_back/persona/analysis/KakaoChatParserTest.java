@@ -3,9 +3,10 @@ package web.mvc.maju_back.persona.analysis;
 import org.junit.jupiter.api.Test;
 import web.mvc.maju_back.persona.analysis.parser.KakaoFileParser;
 import web.mvc.maju_back.persona.analysis.parser.KakaoMessage;
-import web.mvc.maju_back.persona.analysis.parser.KakaoTextDecoder;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,7 +34,10 @@ class KakaoChatParserTest {
         byte[] bytes = ("\uFEFFDate,User,Message\n2026-11-16 17:50:58,\"민수\",\"안녕\"\n")
                 .getBytes(StandardCharsets.UTF_8);
 
-        assertEquals(EXPECTED, KakaoFileParser.parse(KakaoTextDecoder.decode(bytes)));
+        List<KakaoMessage> messages = new ArrayList<>();
+        KakaoFileParser.parse(new ByteArrayInputStream(bytes), messages::add);
+
+        assertEquals(EXPECTED, messages);
     }
 
     @Test
