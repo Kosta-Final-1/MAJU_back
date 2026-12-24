@@ -59,7 +59,7 @@ public class PersonaPreviewService {
         return new PersonaPreviewResponse(
                 messages,
                 splitByComma(draft.personalityDescription()),
-                splitByComma(draft.speechStyle()));
+                splitByComma(firstLine(draft.speechStyle())));
     }
 
     //내 분석 작업이면서 완료된 것만 쓸 수 있다
@@ -86,7 +86,7 @@ public class PersonaPreviewService {
                 //성격
                 joinOrKeep(result.personalityKeywords(), draft.personalityDescription()),
                 //말투
-                joinOrKeep(result.speechStyleKeywords(), draft.speechStyle()),
+                replaceKeywordsKeepingMemo(result.speechStyleKeywords(), draft.speechStyle()),
                 //배경추가
                 addLine(draft.backgroundRules(), result.backgroundToAdd()));
         return personaService.updateDraft(memberId, draft.personaId(), request);
@@ -102,6 +102,17 @@ public class PersonaPreviewService {
             return original;
         }
         return joined;
+    }
+
+    //말투 칸은 첫 줄이 키워드, 다음 줄부터 사용자가 직접 쓴 메모다. 키워드만 바꾸고 메모는 그대로 둔다
+    private String replaceKeywordsKeepingMemo(List<String> keywords, String original) {
+        String joined = joinOrKeep(keywords, firstLine(original));
+        int memoStart = original == null ? -1 : original.indexOf('\n');
+        return memoStart < 0 ? joined : joined + original.substring(memoStart);
+    }
+
+    private String firstLine(String text) {
+        return text == null ? null : text.split("\n", 2)[0];
     }
 
     //AI가 없는 호칭을 지어내지 않도록, 피드백에 직접 적힌 호칭일 때만 바꾼다

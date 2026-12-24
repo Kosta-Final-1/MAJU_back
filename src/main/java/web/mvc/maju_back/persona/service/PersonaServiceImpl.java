@@ -18,6 +18,10 @@ import web.mvc.maju_back.memory.domain.MemoryInfo;
 import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
 import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
 import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
+import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisJob;
+import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisStatus;
+import web.mvc.maju_back.persona.analysis.exception.AnalysisJobNotFoundException;
+import web.mvc.maju_back.persona.analysis.repository.KakaoAnalysisJobRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaCategory;
 import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
@@ -31,6 +35,7 @@ import web.mvc.maju_back.persona.dto.PersonaDraftResponse;
 import web.mvc.maju_back.persona.dto.PersonaDraftSummary;
 import web.mvc.maju_back.persona.dto.PersonaSummaryResponse;
 import web.mvc.maju_back.persona.dto.PersonaUpdateRequest;
+import web.mvc.maju_back.persona.exception.AnalysisNotCompletedException;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
@@ -51,6 +56,7 @@ public class PersonaServiceImpl implements PersonaService {
     private final ExactMemoryRepository exactMemoryRepository;
     private final ApproxMemoryRepository approxMemoryRepository;
     private final PersonaLimitService personaLimitService;
+    private final KakaoAnalysisJobRepository kakaoAnalysisJobRepository;
 
     /** 조회와 정리에서 같은 보관 기간을 쓰도록 설정을 공유합니다. */
     @Value("${app.persona.draft.retention:7d}")
@@ -114,6 +120,7 @@ public class PersonaServiceImpl implements PersonaService {
                 request.name(), request.userCallName(), request.relationshipDescription(),
                 request.personalityDescription(), request.speechStyle(), request.backgroundRules(),
                 Instant.now());
+        connectAnalysis(persona, memberId, request.analysisJobId());
         personaRepository.flush();
         return PersonaDetailResponse.from(persona);
     }
@@ -133,8 +140,9 @@ public class PersonaServiceImpl implements PersonaService {
         // 탈퇴·프로필 수정과 같은 회원 행 잠금을 잡아, 탈퇴가 먼저 커밋되면 생성이 저장되지 않게 한다
         Member member = lockActiveMember(memberId);
         personaLimitService.checkCanAdd(memberId); //다 작성한 뒤에야 막히지 않도록 생성 때도 검사
-        Persona persona = personaRepository.save(Persona.create(member, toPersonaInfo(request)));
-        return PersonaCreateResponse.from(persona);
+        Persona persona = Persona.create(member, toPersonaInfo(request));
+        connectAnalysis(persona, memberId, request.analysisJobId());
+        return PersonaCreateResponse.from(personaRepository.save(persona));
     }
 
     /** 실제로 다시 열 수 있는 초안만 목록에 표시하도록 회원, 상태, 만료 여부를 함께 조회합니다. */
@@ -162,6 +170,7 @@ public class PersonaServiceImpl implements PersonaService {
     public PersonaDraftResponse updateDraft(Long memberId, Long personaId, PersonaCreateRequest request) {
         Persona persona = lockDraft(memberId, personaId);
         persona.updateDraft(toPersonaInfo(request), Instant.now());
+        connectAnalysis(persona, memberId, request.analysisJobId());
         personaRepository.flush();
         return PersonaDraftResponse.from(persona);
     }
@@ -261,6 +270,19 @@ public class PersonaServiceImpl implements PersonaService {
                 request.speechStyle(),
                 request.backgroundRules()
         );
+    }
+
+    /** 분석 번호를 보냈을 때만 연결합니다. 남의 분석이면 없는 것과 똑같이 404로, 끝나지 않은 분석이면 409로 답합니다. */
+    private void connectAnalysis(Persona persona, Long memberId, Long analysisJobId) {
+        if (analysisJobId == null) {
+            return;
+        }
+        KakaoAnalysisJob job = kakaoAnalysisJobRepository.findByIdAndMemberId(analysisJobId, memberId)
+                .orElseThrow(AnalysisJobNotFoundException::new);
+        if (job.getStatus() != KakaoAnalysisStatus.COMPLETED) {
+            throw new AnalysisNotCompletedException();
+        }
+        persona.getPersonaInfo().connectAnalysis(job);
     }
 
     //기억의 날짜 행이 페르소나를 참조하므로, draft인 persona를 지우기 전에 그 페르소나에 대한 기억을 먼저 지웁니다

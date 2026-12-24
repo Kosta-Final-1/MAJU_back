@@ -11,6 +11,7 @@ import web.mvc.maju_back.chat.domain.ChatRoom;
 import web.mvc.maju_back.chat.dto.ChatLastMessageResponse;
 import web.mvc.maju_back.chat.dto.ChatReplyJob;
 import web.mvc.maju_back.chat.dto.ChatReplyPersona;
+import web.mvc.maju_back.chat.dto.ChatSpeechHabit;
 import web.mvc.maju_back.chat.repository.ChatMessageRepository;
 
 import java.util.Optional;
@@ -33,7 +34,7 @@ class ChatReplyServiceTest {
             chatReplyGenerator, chatMessageRepository, entityManager, transactionTemplate);
 
     private final ChatReplyJob job = new ChatReplyJob(7L, 1L, 10L, 11L, "안녕",
-            new ChatReplyPersona("엄마", "딸", "엄마", null, null, null));
+            new ChatReplyPersona("엄마", "딸", "엄마", null, null, null, ChatSpeechHabit.NONE));
 
     {
         // 트랜잭션 템플릿은 받은 작업을 그대로 실행하게 합니다.
