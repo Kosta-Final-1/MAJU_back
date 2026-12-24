@@ -75,7 +75,7 @@ public class KakaoAnalysisExceptionHandler{
         return toErrorResponse(KakaoAnalysisErrorCode.ANALYSIS_BUSY);
     }
 
-    //파일 크기를 5MB 초과했을때
+    //파일 크기를 100MB 초과했을때
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiError> handleFileTooLarge() {
         return toErrorResponse(KakaoAnalysisErrorCode.FILE_TOO_LARGE);
