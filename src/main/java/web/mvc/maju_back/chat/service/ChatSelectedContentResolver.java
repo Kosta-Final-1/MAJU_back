@@ -71,6 +71,7 @@ public class ChatSelectedContentResolver {
         if (row == null) {
             return ChatContextMessage.from(message);
         }
-        return new ChatContextMessage(String.valueOf(message.getId()), message.getSenderType(), row.getContent());
+        return new ChatContextMessage(
+                String.valueOf(message.getId()), message.getSenderType(), row.getContent(), message.getCreatedAt());
     }
 }

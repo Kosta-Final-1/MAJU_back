@@ -3,12 +3,16 @@ package web.mvc.maju_back.persona.domain;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import org.hibernate.annotations.BatchSize;
+import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisJob;
 
 @Entity
 @Table(
@@ -49,6 +53,11 @@ public class PersonaInfo {
     @Column(name = "background_rules", columnDefinition = "TEXT")
     private String backgroundRules;
 
+    /** 말투와 성격을 가져온 카톡 분석입니다. 카톡 없이 만들었으면 null입니다. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "kakao_analysis_job_id")
+    private KakaoAnalysisJob kakaoAnalysisJob;
+
     protected PersonaInfo() {
     }
 
@@ -67,6 +76,11 @@ public class PersonaInfo {
         this.personalityDescription = personalityDescription;
         this.speechStyle = speechStyle;
         this.backgroundRules = backgroundRules;
+    }
+
+    /** 채팅에서 말투 요약과 자주 쓰는 표현을 읽을 수 있게 카톡 분석을 연결합니다. 다시 분석하면 새 분석으로 바뀝니다. */
+    public void connectAnalysis(KakaoAnalysisJob kakaoAnalysisJob) {
+        this.kakaoAnalysisJob = kakaoAnalysisJob;
     }
 
     /** 작성 폼 전체를 기존 상세정보 행에 반영해 페르소나와 상세정보의 연결을 유지합니다. */

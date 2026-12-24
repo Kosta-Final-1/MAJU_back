@@ -27,7 +27,10 @@ public record PersonaUpdateRequest(
         String speechStyle,
 
         @CodePointLength(max = PersonaCreateRequest.DESCRIPTION_MAX_LENGTH)
-        String backgroundRules
+        String backgroundRules,
+
+        // 카톡 분석 결과를 반영할 때만 보낸다. 안 보내면(null) 이미 연결된 분석을 그대로 둔다
+        Long analysisJobId
 ) {
 
     /**

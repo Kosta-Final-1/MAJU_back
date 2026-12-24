@@ -17,7 +17,8 @@ public record ChatCandidateTarget(
         String relationship,
         String personality,
         String speechStyle,
-        String backgroundRules
+        String backgroundRules,
+        ChatSpeechHabit speechHabit
 ) {
     public static ChatCandidateTarget of(ChatMessage question, String currentReply, PersonaInfo persona) {
         return new ChatCandidateTarget(
@@ -29,6 +30,7 @@ public record ChatCandidateTarget(
                 persona.getRelationshipDescription(),
                 persona.getPersonalityDescription(),
                 persona.getSpeechStyle(),
-                persona.getBackgroundRules());
+                persona.getBackgroundRules(),
+                ChatSpeechHabit.from(persona));
     }
 }

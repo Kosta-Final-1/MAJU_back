@@ -21,6 +21,7 @@ import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.memory.repository.ApproxMemoryRepository;
 import web.mvc.maju_back.memory.repository.ExactMemoryRepository;
 import web.mvc.maju_back.memory.repository.MemoryInfoRepository;
+import web.mvc.maju_back.persona.analysis.repository.KakaoAnalysisJobRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaCategory;
 import web.mvc.maju_back.persona.domain.PersonaCategoryStatus;
@@ -36,12 +37,13 @@ class PersonaServiceTest {
 
     private final MemberRepository memberRepository = mock(MemberRepository.class);
     private final PersonaRepository personaRepository = mock(PersonaRepository.class);
+    private final KakaoAnalysisJobRepository analysisJobRepository = mock(KakaoAnalysisJobRepository.class);
     private final PersonaCategoryRepository personaCategoryRepository = mock(PersonaCategoryRepository.class);
 
     private final PersonaService personaService =
             new PersonaServiceImpl(memberRepository, personaRepository, personaCategoryRepository,
                     mock(MemoryInfoRepository.class), mock(ExactMemoryRepository.class),
-                    mock(ApproxMemoryRepository.class), mock(PersonaLimitService.class));
+                    mock(ApproxMemoryRepository.class), mock(PersonaLimitService.class), analysisJobRepository);
 
     @Test
     void createsDraftPersonaWithSubmittedDescriptionStrings() {

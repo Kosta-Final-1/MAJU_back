@@ -137,6 +137,23 @@ class PersonaPreviewServiceTest {
         assertEquals(List.of("반말"), response.speechStyleKeywords());
     }
 
+    /** 의견으로 말투 키워드가 바뀌어도 사용자가 직접 쓴 메모(둘째 줄부터)는 남아야 한다. */
+    @Test
+    void keepsSpeechMemoWhenKeywordsChange() {
+        givenDraft("다정한", "반말\n밥은 먹었어?를 자주 말해요");
+        when(client.generate(any(), any(), any())).thenReturn(new PersonaPreviewResult(
+                List.of(), List.of("존댓말", "다정하게"), "", "", List.of("안녕하세요")));
+        String expectedStyle = "존댓말,다정하게\n밥은 먹었어?를 자주 말해요";
+        PersonaCreateRequest expected =
+                new PersonaCreateRequest("코코", "지우", "친구", "다정한", expectedStyle, null);
+        when(personaService.updateDraft(1L, 2L, expected)).thenReturn(new PersonaDraftResponse(2L,
+                PersonaStatus.DRAFT, "코코", "지우", "친구", "다정한", expectedStyle, null, Instant.now(), null));
+
+        PersonaPreviewResponse response = service.preview(1L, 2L, null, "존댓말 써");
+
+        assertEquals(List.of("존댓말", "다정하게"), response.speechStyleKeywords());
+    }
+
     @Test
     void savesCallNameAndAddsBackgroundLine() {
         PersonaDraftResponse draft = givenDraft("다정한", "반말", "산책을 좋아한다");

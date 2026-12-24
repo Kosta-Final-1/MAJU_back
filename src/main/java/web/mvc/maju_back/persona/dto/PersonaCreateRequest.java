@@ -29,8 +29,22 @@ public record PersonaCreateRequest(
 
         // 배경 설정
         @CodePointLength(max = DESCRIPTION_MAX_LENGTH)
-        String backgroundRules
+        String backgroundRules,
+
+        // 말투를 가져온 카톡 분석 번호. 안 보내면(null) 이미 연결된 분석을 그대로 둔다
+        Long analysisJobId
 ) {
+    /** 카톡 분석을 새로 연결하지 않을 때 씁니다. */
+    public PersonaCreateRequest(
+            String name,
+            String userCallName,
+            String relationshipDescription,
+            String personalityDescription,
+            String speechStyle,
+            String backgroundRules
+    ) {
+        this(name, userCallName, relationshipDescription, personalityDescription, speechStyle, backgroundRules, null);
+    }
 
     static final int NAME_MAX_LENGTH = 30;
     static final int USER_CALL_NAME_MAX_LENGTH = 30;
