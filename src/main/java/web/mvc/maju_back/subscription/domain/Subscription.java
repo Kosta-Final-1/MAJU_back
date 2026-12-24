@@ -114,6 +114,13 @@ public class Subscription {
         this.status = SubscriptionStatus.FAILED;
     }
 
+    //만료. 다시 구독하려면 카드를 새로 등록해야 하므로 빌링키를 지움
+    public void expire() {
+        this.status = SubscriptionStatus.EXPIRED;
+        this.billingKeyEncrypted = null;
+        this.nextBillingAt = null;
+    }
+
     //===============================헬퍼 메서드=============================//
 
     //최초 결제일(startedAt)에서 결제 주기가 지난 날짜를 계산함 -> ex) 월간 구독이면 시작일 + 1개월

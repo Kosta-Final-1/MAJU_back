@@ -27,6 +27,10 @@ public interface PersonaRepository extends JpaRepository<Persona, Long> {
     List<Persona> findByMemberIdAndStatusNotAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
             Long memberId, PersonaStatus excludedStatus);
 
+    //최근 수정한 것부터. 남길 것과 되살릴 것을 고를 때 사용
+    List<Persona> findByMemberIdAndStatusAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+            Long memberId, PersonaStatus status);
+
     /** 상세 조회에서 만드는 중인 초안을 빼고 본인의 완성된 페르소나 한 개만 가져온다. */
     Optional<Persona> findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(
             Long id, Long memberId, PersonaStatus excludedStatus);
