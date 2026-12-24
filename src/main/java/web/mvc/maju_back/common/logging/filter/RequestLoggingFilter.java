@@ -39,9 +39,22 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
                 .filter(s -> !s.isEmpty()).map(IpAddressMatcher::new).toList();
     }
 
+    private boolean trustedProxy(HttpServletRequest request) {
+        return proxies.stream().anyMatch(proxy -> proxy.matches(request.getRemoteAddr()));
+    }
+
+    private boolean isAlbHealthCheck(HttpServletRequest request) {
+        return "GET".equals(request.getMethod())
+                && request.getRequestURI().equals(request.getContextPath() + "/api/health")
+                && request.getQueryString() == null
+                && "ELB-HealthChecker/2.0".equals(request.getHeader("User-Agent"))
+                && request.getHeader("X-Forwarded-For") == null
+                && trustedProxy(request);
+    }
+
     private String clientIp(HttpServletRequest request) {
         String peer = request.getRemoteAddr();
-        if (proxies.stream().noneMatch(proxy -> proxy.matches(peer))) {
+        if (!trustedProxy(request)) {
             return peer;
         }
         // ALB append 모드에서는 마지막 헤더의 마지막 값만 ALB가 추가한 주소다.
@@ -89,6 +102,9 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
 
     private void writeAccessLog(HttpServletRequest request, int status, long start, Throwable thrown) {
         try {
+            if (thrown == null && status == 200 && isAlbHealthCheck(request)) {
+                return;
+            }
             MDC.put("duration", Long.toString(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)));
             Level level = status >= 500 ? Level.ERROR : (status == 401 || status == 403 ? Level.WARN : Level.INFO);
             MDC.put("clientIp", clientIp(request));

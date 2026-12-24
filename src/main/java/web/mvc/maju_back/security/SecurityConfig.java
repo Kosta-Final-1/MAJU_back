@@ -44,6 +44,7 @@ public class SecurityConfig {
                 .addFilterAfter(new MemberLoggingFilter(), BearerTokenAuthenticationFilter.class)
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/password-resets", "/api/auth/password-resets/confirm",
                                 "/api/auth/signup", "/api/auth/login", "/api/auth/email-availability",

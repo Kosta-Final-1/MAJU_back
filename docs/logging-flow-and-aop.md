@@ -183,3 +183,15 @@ sequenceDiagram
 배포 시 ALB의 X-Forwarded-For 처리 모드는 append로 유지하고 BE 8080 인바운드는 ALB 보안 그룹에서만 허용한다.
 CD의 MAJU_LOG_PROXY_CIDRS는 사설 IPv4 대역으로 설정되어 있으므로 실제 ALB 서브넷 CIDR 목록으로 좁히는 것을 권장한다.
 목록 밖의 연결이나 헤더 누락·형식 오류 시 직접 연결 주소를 기록한다. 로컬 기본값은 빈 목록이다.
+
+## ALB 상태 검사
+
+GET /api/health는 인증 없이 빈 200 응답을 반환한다. 애플리케이션의 HTTP 응답 여부만 확인하고 DB나 Redis 연결은 검사하지 않는다.
+쿼리 없는 이 요청이 MAJU_LOG_PROXY_CIDRS에 포함된 주소에서 오고 User-Agent가 ELB-HealthChecker/2.0이며 X-Forwarded-For가 없을 때만 예외 없는 200 응답을 ACCESS 로그에서 생략한다. 일반 요청과 실패 응답은 계속 기록한다.
+
+1. BE 배포 후 서버에서 curl -i http://localhost:8080/api/health 로 200을 확인한다.
+2. BE 대상 그룹의 기존 상태 검사 설정을 기록하고 경로를 /api/health, 성공 코드를 200으로 변경한다.
+3. 대상이 Healthy인지 확인하고 access.log에서 주기적인 요청이 사라지는지 확인한다.
+4. 전용 경로가 없는 버전으로 롤백할 때는 대상 그룹의 기존 설정을 먼저 복원한다.
+
+CD에서 배포 및 롤백 시 수행하는 /api/personas 인증 검사는 별도로 유지한다.
