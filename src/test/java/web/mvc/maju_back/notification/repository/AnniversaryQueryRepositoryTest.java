@@ -30,6 +30,9 @@ import web.mvc.maju_back.notification.domain.PushDevice;
 import web.mvc.maju_back.notification.service.AnniversaryTarget;
 import web.mvc.maju_back.notification.service.UndatedDays;
 import web.mvc.maju_back.notification.service.UndatedTarget;
+import web.mvc.maju_back.persona.analysis.domain.KakaoAnalysisJob;
+import web.mvc.maju_back.persona.analysis.dto.KakaoAnalysisResult;
+import web.mvc.maju_back.persona.analysis.repository.KakaoAnalysisJobRepository;
 import web.mvc.maju_back.persona.domain.Persona;
 import web.mvc.maju_back.persona.domain.PersonaInfo;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
@@ -58,6 +61,8 @@ class AnniversaryQueryRepositoryTest {
     private PushDeviceRepository pushDeviceRepository;
     @Autowired
     private ApproxMemoryRepository approxMemoryRepository;
+    @Autowired
+    private KakaoAnalysisJobRepository kakaoAnalysisJobRepository;
     @Autowired
     private EntityManager entityManager;
 
@@ -237,6 +242,43 @@ class AnniversaryQueryRepositoryTest {
 
         assertThat(targets).extracting(UndatedTarget::memoryInfoId).containsExactly(myDay.getId());
         assertThat(targets.getFirst().personaId()).isNull();
+    }
+
+    @Test
+    @DisplayName("알림 문구용 페르소나 정보는 호칭·성격·말투와 카톡 분석을 함께 가져오고, 분석이 없어도 빠지지 않는다")
+    void findsPersonaTones() {
+        PersonaInfo momInfo = new PersonaInfo("엄마", "딸", "가족", "다정한", "반말\n밥은 먹었어?를 자주 말해요", "배경");
+        KakaoAnalysisJob job = KakaoAnalysisJob.create(member, "엄마");
+        job.complete(new KakaoAnalysisResult(List.of("다정한"), List.of("반말"), "짧고 다정하게", List.of("아이고")));
+        momInfo.connectAnalysis(kakaoAnalysisJobRepository.save(job));
+        Persona mom = Persona.create(member, momInfo);
+        mom.activate();
+        personaRepository.save(mom);
+        personaRepository.flush();
+        entityManager.clear();
+
+        List<Object[]> rows = anniversaryQueryRepository.findPersonaTones(List.of(mom.getId(), zennam.getId()));
+
+        assertThat(rows).hasSize(2);
+        Object[] momRow = rows.stream().filter(row -> row[0].equals(mom.getId())).findFirst().orElseThrow();
+        assertThat(momRow).containsExactly(mom.getId(), "엄마", "딸", "가족", "다정한",
+                "반말\n밥은 먹었어?를 자주 말해요",
+                new KakaoAnalysisResult(List.of("다정한"), List.of("반말"), "짧고 다정하게", List.of("아이고")));
+        Object[] zennamRow = rows.stream().filter(row -> row[0].equals(zennam.getId())).findFirst().orElseThrow();
+        assertThat(zennamRow).containsExactly(zennam.getId(), "젠남", "강아지", "가족", null, "반말", null);
+    }
+
+    @Test
+    @DisplayName("알림 문구용 페르소나 정보에서 삭제된 페르소나와 부탁하지 않은 페르소나는 빠진다")
+    void personaTonesExcludeDeletedAndNotAsked() {
+        Persona removed = saveActivePersona(member, "지운 페르소나");
+        removed.softDelete(Instant.now());
+        saveActivePersona(member, "조회 안 함");
+        personaRepository.flush();
+
+        List<Object[]> rows = anniversaryQueryRepository.findPersonaTones(List.of(zennam.getId(), removed.getId()));
+
+        assertThat(rows).extracting(row -> row[0]).containsExactly(zennam.getId());
     }
 
     private List<UndatedTarget> findUndatedToday() {
