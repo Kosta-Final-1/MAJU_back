@@ -10,7 +10,7 @@ import web.mvc.maju_back.auth.exception.SessionStoreUnavailableException;
 import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.member.controller.MemberController;
 
-@RestControllerAdvice(assignableTypes = {AuthController.class, MemberController.class})
+@RestControllerAdvice(assignableTypes = {PasswordResetController.class, AuthController.class, MemberController.class})
 public class SessionStoreExceptionHandler {
 
     @ExceptionHandler(PessimisticLockingFailureException.class)

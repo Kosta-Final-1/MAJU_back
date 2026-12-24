@@ -45,6 +45,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST,
+                                "/api/auth/password-resets", "/api/auth/password-resets/confirm",
                                 "/api/auth/signup", "/api/auth/login", "/api/auth/email-availability",
                                 "/api/auth/email-verifications", "/api/auth/email-verifications/confirm")
                         .permitAll()

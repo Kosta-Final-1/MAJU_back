@@ -45,6 +45,37 @@ class EmailVerificationRepositoryTest {
         store = new EmailVerificationRepository(redis);
     }
 
+    @Test
+    void resetCodeIsSingleUseAndSeparateFromSignup() {
+        var reset = EmailVerificationRepository.passwordReset(redis);
+        assertThat(reset.tryIssue(email, "127.0.0.1", issue, "digest")).isZero();
+        assertThat(store.confirm(email, issue, "digest", token)).isEqualTo(EXPIRED);
+        assertThat(reset.checkResetCode(email, issue, "digest")).isEqualTo(VERIFIED);
+        assertThat(reset.checkResetCode(email, issue, "digest")).isEqualTo(VERIFIED);
+        assertThat(reset.consumeResetCode(email, issue, "digest")).isEqualTo(VERIFIED);
+        assertThat(reset.consumeResetCode(email, issue, "digest")).isEqualTo(EXPIRED);
+    }
+
+    @Test
+    void failedDeliveryKeepsCooldown() {
+        var reset = EmailVerificationRepository.passwordReset(redis);
+        assertThat(reset.tryIssue(email, "127.0.0.1", issue, "digest")).isZero();
+        reset.discardResetCode(email, issue);
+        assertThat(reset.checkResetCode(email, issue, "digest")).isEqualTo(INVALID);
+        assertThat(reset.tryIssue(email, "127.0.0.1", UUID.randomUUID(), "new")).isPositive();
+    }
+
+    @Test
+    void precheckCountsEachFailureOnce() {
+        var reset = EmailVerificationRepository.passwordReset(redis);
+        assertThat(reset.tryIssue(email, "127.0.0.1", issue, "digest")).isZero();
+        for (int attempt = 1; attempt < 5; attempt++) {
+            assertThat(reset.checkResetCode(email, issue, "wrong")).isEqualTo(INVALID);
+        }
+        assertThat(reset.checkResetCode(email, issue, "wrong")).isEqualTo(EXPIRED);
+        assertThat(reset.consumeResetCode(email, issue, "digest")).isEqualTo(EXPIRED);
+    }
+
     @AfterAll
     static void close() {
         factory.destroy();

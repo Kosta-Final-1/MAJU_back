@@ -8,7 +8,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -19,7 +19,6 @@ import web.mvc.maju_back.member.domain.MemberInputRules;
 import static web.mvc.maju_back.email.policy.EmailVerificationPolicy.*;
 
 @Repository
-@RequiredArgsConstructor
 public class EmailVerificationRepository {
 
     public enum Confirmation { VERIFIED, INVALID, EXPIRED }
@@ -32,6 +31,45 @@ public class EmailVerificationRepository {
     private static final RedisScript<Long> CONSUME = script("consume");
 
     private final StringRedisTemplate redis;
+    private final String prefix;
+
+    @Autowired
+    public EmailVerificationRepository(StringRedisTemplate redis) {
+        this(redis, "email:signup:");
+    }
+
+    private EmailVerificationRepository(StringRedisTemplate redis, String prefix) {
+        this.redis = redis;
+        this.prefix = prefix;
+    }
+
+    public static EmailVerificationRepository passwordReset(StringRedisTemplate redis) {
+        return new EmailVerificationRepository(redis, "email:password-reset:");
+    }
+
+    public void discardResetCode(String email, UUID issueId) {
+        // 검증값만 지워 미가입 주소와 같은 실패 횟수, 만료, 재발급 제한을 적용한다.
+        redis.opsForHash().delete(codeKey(emailId(email), issueId), "hmac");
+    }
+
+    public Confirmation checkResetCode(String email, UUID issueId, String candidateHmac) {
+        return verifyResetCode(email, issueId, candidateHmac, "check");
+    }
+
+    public Confirmation consumeResetCode(String email, UUID issueId, String candidateHmac) {
+        return verifyResetCode(email, issueId, candidateHmac, "consume");
+    }
+
+    private Confirmation verifyResetCode(String email, UUID issueId, String candidateHmac, String mode) {
+        long result = redis.execute(CONFIRM, List.of(codeKey(emailId(email), issueId)),
+                issueId.toString(), candidateHmac, Integer.toString(MAX_FAILURES), mode);
+        return switch (Math.toIntExact(result)) {
+            case 1 -> Confirmation.VERIFIED;
+            case 0 -> Confirmation.INVALID;
+            case -1 -> Confirmation.EXPIRED;
+            default -> throw new IllegalStateException("Unexpected verification result");
+        };
+    }
 
     private static RedisScript<Long> script(String name) {
         return RedisScript.of(new ClassPathResource("redis/signup/" + name + ".lua"), Long.class);
@@ -51,16 +89,16 @@ public class EmailVerificationRepository {
         return digest(MemberInputRules.normalizeEmail(email));
     }
 
-    private static String codeKey(String id, UUID issueId) {
-        return "email:signup:code:" + id + ":" + issueId;
+    private String codeKey(String id, UUID issueId) {
+        return prefix + "code:" + id + ":" + issueId;
     }
 
-    private static String cooldownKey(String id) {
-        return "email:signup:cooldown:" + id;
+    private String cooldownKey(String id) {
+        return prefix + "cooldown:" + id;
     }
 
-    private static String tokenKey(String token) {
-        return "email:signup:verified:" + digest(token);
+    private String tokenKey(String token) {
+        return prefix + "verified:" + digest(token);
     }
 
     /** 발급마다 새 UUID를 생성하고 이메일과 UUID를 포함해 계산한 HMAC만 전달한다. 발급 성공 시 0, 제한 시 대기 시간을 반환한다. */
@@ -68,8 +106,8 @@ public class EmailVerificationRepository {
         String id = emailId(email);
         Assert.hasText(codeHmac, "Missing code HMAC");
         long millis = redis.execute(ISSUE, List.of(codeKey(id, issueId), cooldownKey(id),
-                        "email:signup:issues:address:" + id,
-                        "email:signup:issues:pair:" + digest(ip) + ":" + id),
+                        prefix + "issues:address:" + id,
+                        prefix + "issues:pair:" + digest(ip) + ":" + id),
                 issueId.toString(), codeHmac, Long.toString(CODE_TTL.toSeconds()),
                 Long.toString(COOLDOWN.toSeconds()), Integer.toString(ISSUES_PER_EMAIL),
                 Long.toString(REQUEST_WINDOW.toSeconds()), Integer.toString(ISSUES_PER_IP_EMAIL));
@@ -77,7 +115,7 @@ public class EmailVerificationRepository {
     }
 
     public Duration countIpRequest(String ip) {
-        long millis = redis.execute(REQUEST_LIMIT, List.of("email:signup:requests:ip:" + digest(ip)),
+        long millis = redis.execute(REQUEST_LIMIT, List.of(prefix + "requests:ip:" + digest(ip)),
                 Integer.toString(REQUESTS_PER_IP), Long.toString(REQUEST_WINDOW.toSeconds()));
         return Duration.ofSeconds(ceilSeconds(millis));
     }
