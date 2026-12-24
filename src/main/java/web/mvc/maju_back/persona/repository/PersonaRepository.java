@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -26,6 +27,18 @@ public interface PersonaRepository extends JpaRepository<Persona, Long> {
     @EntityGraph(attributePaths = "personaInfo")
     List<Persona> findByMemberIdAndStatusNotAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
             Long memberId, PersonaStatus excludedStatus);
+
+    //최근 수정한 것부터. 남길 것과 되살릴 것을 고를 때 사용
+    List<Persona> findByMemberIdAndStatusAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+            Long memberId, PersonaStatus status);
+
+    /**
+     * 구독 만료나 선택으로 켜고 끄는 것은 내용을 고친 것이 아니다.
+     * 엔티티를 바꾸면 수정 시각이 갱신돼 목록 맨 앞으로 오므로 상태만 직접 바꾼다. 읽어 둔 엔티티에는 반영되지 않는다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update Persona p set p.status = :status where p.id in :ids")
+    void changeStatus(@Param("ids") List<Long> ids, @Param("status") PersonaStatus status);
 
     /** 상세 조회에서 만드는 중인 초안을 빼고 본인의 완성된 페르소나 한 개만 가져온다. */
     Optional<Persona> findByIdAndMemberIdAndStatusNotAndDeletedAtIsNull(

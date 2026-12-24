@@ -11,12 +11,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import web.mvc.maju_back.persona.dto.PersonaActiveRequest;
 import web.mvc.maju_back.persona.dto.PersonaCountResponse;
 import web.mvc.maju_back.persona.dto.PersonaCreateRequest;
 import web.mvc.maju_back.persona.dto.PersonaCreateResponse;
@@ -86,6 +88,15 @@ public class PersonaController {
     ) {
         personaService.deletePersona(Long.valueOf(jwt.getSubject()), personaId);
         return ResponseEntity.noContent().build();
+    }
+
+    /** 계속 이용할 페르소나를 고른다. 고르지 않은 것은 비활성화되고, 바뀐 목록을 돌려준다. */
+    @PutMapping("/active")
+    public List<PersonaSummaryResponse> selectActivePersonas(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody PersonaActiveRequest request
+    ) {
+        return personaService.selectActivePersonas(Long.valueOf(jwt.getSubject()), request.personaIds());
     }
 
     /** 로그인한 회원의 초안 목록을 조회해 이어쓰기 화면에 선택지를 제공합니다. */

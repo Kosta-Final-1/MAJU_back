@@ -32,7 +32,8 @@ class SubscriptionStateServiceTest {
     private final PaymentRepository payments = mock(PaymentRepository.class);
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final SubscriptionStateService service = new SubscriptionStateService(
-            subscriptions, products, members, payments, mock(MemberPaymentRepository.class), publisher);
+            subscriptions, products, members, payments, mock(MemberPaymentRepository.class), publisher,
+            mock(PersonaActivationService.class));
 
     @BeforeEach
     void setUp() {

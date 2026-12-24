@@ -40,4 +40,8 @@ public class MemberPayment {
     public static MemberPayment create(Member member, Payment payment, PaymentStatus status) {
         return new MemberPayment(member, payment, status);
     }
+
+    public void cancel() {
+        this.status = PaymentStatus.CANCELED;
+    }
 }
