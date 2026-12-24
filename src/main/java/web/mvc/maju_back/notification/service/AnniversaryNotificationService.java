@@ -34,6 +34,7 @@ public class AnniversaryNotificationService {
     private final NotificationDeliveryStore deliveryStore;
     private final ChatRoomService chatRoomService;
     private final PushSender pushSender;
+    private final PushTextComposer composer;
     private final Clock clock;
     private final int afternoonStartHour;
     private final int eveningStartHour;
@@ -47,6 +48,7 @@ public class AnniversaryNotificationService {
             NotificationDeliveryStore deliveryStore,
             ChatRoomService chatRoomService,
             PushSender pushSender,
+            PushTextComposer composer,
             Clock clock,
             @Value("${app.notification.anniversary.afternoon-start-hour:14}") int afternoonStartHour,
             @Value("${app.notification.anniversary.evening-start-hour:20}") int eveningStartHour,
@@ -57,6 +59,7 @@ public class AnniversaryNotificationService {
         this.deliveryStore = deliveryStore;
         this.chatRoomService = chatRoomService;
         this.pushSender = pushSender;
+        this.composer = composer;
         this.clock = clock;
         this.afternoonStartHour = afternoonStartHour;
         this.eveningStartHour = eveningStartHour;
@@ -103,7 +106,8 @@ public class AnniversaryNotificationService {
                 .filter(plan -> !planned.contains(plan.memberId()))
                 .toList();
         if (!newPlans.isEmpty()) {
-            deliveryStore.savePlans(newPlans);
+            // AI 문구는 저장 전에 한 번만 만든다. 여기는 DB 트랜잭션 밖이라 AI 호출이 트랜잭션을 붙잡지 않는다.
+            deliveryStore.savePlans(composer.compose(newPlans, slot, current.holiday()));
         }
         return newPlans.size();
     }
