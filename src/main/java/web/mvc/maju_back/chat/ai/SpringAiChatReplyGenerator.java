@@ -53,9 +53,8 @@ public class SpringAiChatReplyGenerator implements ChatReplyGenerator {
         ChatReplyPersona persona = job.persona();
 
         String reply = chatClient.prompt()
-                .system(ChatPromptFiles.join(systemPrompt, commonRules))
+                .system(ChatPromptFiles.system(systemPrompt, commonRules, Instant.now()))
                 .user(user -> user.text(userPrompt)
-                        .param("current_time", ChatPromptTime.format(Instant.now()))
                         .param("persona_name", persona.name())
                         .param("user_call_name", persona.userCallName())
                         .param("relationship", persona.relationship())

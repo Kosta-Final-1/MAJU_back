@@ -35,6 +35,8 @@ import web.mvc.maju_back.chat.service.ChatMemoryReader;
 class SpringAiChatReplyGeneratorTest {
 
     private final AtomicReference<String> sentPrompt = new AtomicReference<>();
+    private final AtomicReference<String> sentSystem = new AtomicReference<>();
+    private final AtomicReference<String> sentUser = new AtomicReference<>();
     private final ChatContextService chatContextService = mock(ChatContextService.class);
     private final ChatMemoryReader chatMemoryReader = mock(ChatMemoryReader.class);
 
@@ -52,6 +54,19 @@ class SpringAiChatReplyGeneratorTest {
         assertTrue(prompt.contains("상담전화 109"));
         assertFalse(prompt.contains("{current_time}"));
         assertFalse(prompt.contains("{memory_days}"));
+    }
+
+    /** 현재 시각은 system에만 넣어, 사용자 메시지에 적힌 가짜 시각과 같은 칸에 두지 않는다. */
+    @Test
+    void putsCurrentTimeOnlyInSystemPrompt() {
+        when(chatMemoryReader.read(12L)).thenReturn("");
+
+        generate();
+
+        assertTrue(sentSystem.get().contains("# 현재 시각"));
+        assertTrue(sentSystem.get().contains("(한국 시간)"));
+        assertFalse(sentUser.get().contains("현재 시각\n"));
+        assertFalse(sentUser.get().contains("{current_time}"));
     }
 
     @Test
@@ -76,6 +91,8 @@ class SpringAiChatReplyGeneratorTest {
                 .build());
         ChatModel model = (Prompt prompt) -> {
             sentPrompt.set(prompt.getContents());
+            sentSystem.set(prompt.getSystemMessage().getText());
+            sentUser.set(prompt.getUserMessage().getText());
             return new ChatResponse(List.of(new Generation(new AssistantMessage("응"))));
         };
         SpringAiChatReplyGenerator generator = new SpringAiChatReplyGenerator(
