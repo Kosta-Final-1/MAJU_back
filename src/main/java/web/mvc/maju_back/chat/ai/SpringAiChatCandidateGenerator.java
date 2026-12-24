@@ -9,7 +9,6 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
-import web.mvc.maju_back.chat.domain.ChatPromptTime;
 import web.mvc.maju_back.chat.dto.ChatCandidateResult;
 import web.mvc.maju_back.chat.dto.ChatCandidateTarget;
 import web.mvc.maju_back.chat.dto.ChatContextMessage;
@@ -51,10 +50,9 @@ public class SpringAiChatCandidateGenerator implements ChatCandidateGenerator {
         String memoryDays = chatMemoryReader.read(Long.valueOf(context.personaId()));
 
         return chatClient.prompt()
-                .system(ChatPromptFiles.join(systemPrompt, commonRules))
+                .system(ChatPromptFiles.system(systemPrompt, commonRules, Instant.now()))
                 .messages(recentMessages)
                 .user(user -> user.text(userPrompt)
-                        .param("current_time", ChatPromptTime.format(Instant.now()))
                         .param("persona_name", target.personaName())
                         .param("user_call_name", target.userCallName())
                         .param("relationship", target.relationship())
