@@ -16,16 +16,17 @@ import web.mvc.maju_back.persona.analysis.dto.AnalysisJobResultResponse;
 import web.mvc.maju_back.persona.analysis.exception.*;
 import web.mvc.maju_back.persona.analysis.parser.KakaoFileParser;
 import web.mvc.maju_back.persona.analysis.parser.KakaoMessage;
-import web.mvc.maju_back.persona.analysis.parser.KakaoTextDecoder;
 import web.mvc.maju_back.persona.analysis.parser.SensitiveInfoMasker;
 import web.mvc.maju_back.persona.analysis.repository.KakaoAnalysisJobRepository;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 
 @RequiredArgsConstructor
@@ -114,38 +115,38 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
             throw new EmptyKakaoFileException(); //파일이 비어 있으면 에러
         }
 
-        String text;
+        //파일이 커도 메모리를 적게 쓰도록, 고른 화자의 최근 메시지만 남기면서 읽는다
+        Deque<KakaoMessage> recent = new ArrayDeque<>();
+        boolean[] hasAnyMessage = {false};
 
-        try{
-            text = KakaoTextDecoder.decode(file.getBytes()); // 파일을 글자로 변환하기
-        }catch (IOException e){ //파일을 못읽으면 에러 발생
+        try (InputStream input = file.getInputStream()) {
+            KakaoFileParser.parse(input, message -> {
+                hasAnyMessage[0] = true;
+                if (message.speaker().equals(speakerName)) { //사용자가 고른 화자의 것이면
+                    recent.addLast(message);
+                    if (recent.size() > MAX_MESSAGES) {
+                        recent.removeFirst(); //오래된 것부터 버림
+                    }
+                }
+            });
+        } catch (IOException e) { //파일을 못읽으면 에러 발생
             throw new UncheckedIOException(e);
         }
 
-        List<KakaoMessage> all = KakaoFileParser.parse(text); //메시지 목록 반환하기
-
-        if (all.isEmpty()){ //메시지가 하나도 없으면 에러 발생하기
+        if (!hasAnyMessage[0]) { //메시지가 하나도 없으면 에러 발생하기
             throw new NoMessagesException();
         }
-
-        List<KakaoMessage> result = new ArrayList<>(); //담을 빈 목록
-        for(KakaoMessage message : all){ //메시지를 하나씩 꺼내서
-            if(message.speaker().equals(speakerName)){ //사용자가 고른 화자의 것이면
-                String masked = SensitiveInfoMasker.mask(message.content()); //개인정보를 가림
-
-                result.add(new KakaoMessage(speakerName, masked)); //담음
-            }
-        }
-
-        if (result.isEmpty()){
+        if (recent.isEmpty()) {
             throw new SpeakerNotFoundException(); //화자와 관련된 메시지가 없으면 에러
         }
-        if (result.size() < MIN_MESSAGES){
+        if (recent.size() < MIN_MESSAGES) {
             throw new NotEnoughMessageException(); //메시지가 10개 이하이면 애러
         }
 
-        int start = Math.max(0, result.size() - MAX_MESSAGES); //뒤에서 500개의 시작 위치 확인
-        return result.subList(start, result.size()); //최근 것만 반환하기
+        //개인정보를 가려서 반환하기
+        return recent.stream()
+                .map(message -> new KakaoMessage(speakerName, SensitiveInfoMasker.mask(message.content())))
+                .toList();
     }
 
     //카톡 분석
