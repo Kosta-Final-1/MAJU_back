@@ -10,7 +10,7 @@
     <property name="TIME" value="%replace(%X{duration}){'^([0-9]+)$','duration=$1ms | '}%d{yyyy-MM-dd HH:mm:ss.SSS,Asia/Seoul}"/>
     <property name="APP_PATTERN" value="${HEADER}%replace(%X{jobId}){'^(.+)$',' | jobId=$1'}%n    %logger{40} | %msg%n    ${TIME}%n%safeStack%nopex"/>
     <property name="ACCESS_HEADER" value="[%level] [ACCESS] traceId=%X{traceId:--} | memberId=%X{memberId:-anonymous}${IDS}"/>
-    <property name="ACCESS_PATTERN" value="%n    %msg%n    ${TIgit ME}%replace(%X{errorCode}){'^(.+)$','&#10;    errorCode=$1'}%n%nopex"/>
+    <property name="ACCESS_PATTERN" value="%n    %msg%n    ${TIME}%replace(%X{errorCode}){'^(.+)$','&#10;    errorCode=$1'}%n%nopex"/>
 
     <appender name="ACCESS_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
