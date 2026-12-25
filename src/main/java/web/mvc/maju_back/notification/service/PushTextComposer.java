@@ -1,5 +1,8 @@
 package web.mvc.maju_back.notification.service;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -10,6 +13,7 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import lombok.extern.slf4j.Slf4j;
 import web.mvc.maju_back.notification.ai.PushTextRequest;
 import web.mvc.maju_back.notification.ai.PushTextWriter;
 import web.mvc.maju_back.notification.domain.OccasionType;
@@ -19,26 +23,34 @@ import web.mvc.maju_back.notification.domain.OccasionType;
  * 저장하기 전에 한 번만 부른다. 재시도 때는 저장된 문구를 그대로 보내므로 AI를 다시 부르지 않는다.
  * AI가 실패하거나 쓸 수 없는 결과면 고정 문구를 그대로 둔다.
  */
+@Slf4j
 @Component
 public class PushTextComposer {
 
     // OpenAI가 멈추면 한 건에 몇 분씩 걸릴 수 있다. 연속으로 이만큼 실패하면 이번 실행의 나머지는 고정 문구로 보낸다.
     static final int MAX_CONSECUTIVE_FAILURES = 2;
 
+    // AI가 느리게라도 계속 성공하면 실패 횟수로는 멈추지 않는다. 이 시간이 지나면 남은 계획은 고정 문구로 보낸다.
+    // 이 단계가 끝나야 저장과 기존 미발송 알림 발송이 시작되므로, 알림이 늦어지는 시간을 여기서 묶어 둔다.
+    static final Duration AI_TIME_BUDGET = Duration.ofSeconds(60);
+
     // 발송 기록 키(예: HOLIDAY:CHRISTMAS:MORNING)의 조각을 나누는 글자다.
     private static final String KEY_SEPARATOR = ":";
 
     private final PersonaToneReader toneReader;
     private final PushTextWriter writer;
+    private final Clock clock;
     private final boolean enabled;
 
     // 기본값은 꺼짐이다. 공용 application.properties를 고치지 않고, 켤 때만 환경변수로 넣는다.
     public PushTextComposer(
             PersonaToneReader toneReader,
             PushTextWriter writer,
+            Clock clock,
             @Value("${app.notification.anniversary.ai-text.enabled:false}") boolean enabled) {
         this.toneReader = toneReader;
         this.writer = writer;
+        this.clock = clock;
         this.enabled = enabled;
     }
 
@@ -48,12 +60,15 @@ public class PushTextComposer {
         if (!enabled || plans.isEmpty()) {
             return plans;
         }
-        Map<Long, PersonaTone> tones = toneReader.read(personaIds(plans));
+        Map<Long, PersonaTone> tones = readTones(plans);
+        Instant deadline = clock.instant().plus(AI_TIME_BUDGET);
         List<PlannedNotification> composed = new ArrayList<>();
         int failures = 0;
         for (PlannedNotification plan : plans) {
             PersonaTone tone = tones.get(plan.personaId());
-            if (tone == null || failures >= MAX_CONSECUTIVE_FAILURES) {
+            // 이미 시작한 호출은 끊지 않는다. 그래서 예산을 넘는 시간은 많아야 호출 한 건만큼이다.
+            boolean outOfBudget = !clock.instant().isBefore(deadline);
+            if (tone == null || failures >= MAX_CONSECUTIVE_FAILURES || outOfBudget) {
                 composed.add(plan);
                 continue;
             }
@@ -62,6 +77,16 @@ public class PushTextComposer {
             composed.add(text.map(content -> withContent(plan, content)).orElse(plan));
         }
         return composed;
+    }
+
+    // 말투 조회는 문구를 꾸미는 데만 쓴다. 실패해도 알림 발송까지 멈추지 않도록, 빈 결과로 바꿔 고정 문구로 보낸다.
+    private Map<Long, PersonaTone> readTones(List<PlannedNotification> plans) {
+        try {
+            return toneReader.read(personaIds(plans));
+        } catch (RuntimeException e) {
+            log.warn("알림 문구용 말투 조회 실패, 고정 문구로 보냄 error={}", e.getClass().getSimpleName());
+            return Map.of();
+        }
     }
 
     // 같은 페르소나가 여러 계획에 나와도 한 번만 읽는다.

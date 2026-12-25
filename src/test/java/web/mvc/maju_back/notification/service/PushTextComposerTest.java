@@ -9,7 +9,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,15 +32,17 @@ class PushTextComposerTest {
     private static final Long MEMBER_ID = 1L;
     private static final Long MOM = 11L;
     private static final Long FRIEND = 12L;
+    private static final Instant START = Instant.parse("2026-12-25T00:00:00Z");
 
     private final PersonaToneReader toneReader = mock(PersonaToneReader.class);
     private final PushTextWriter writer = mock(PushTextWriter.class);
-    private final PushTextComposer composer = new PushTextComposer(toneReader, writer, true);
+    private final Clock clock = Clock.fixed(START, ZoneOffset.UTC);
+    private final PushTextComposer composer = new PushTextComposer(toneReader, writer, clock, true);
 
     @Test
     @DisplayName("스위치가 꺼져 있으면 계획을 그대로 두고 DB와 AI를 부르지 않는다")
     void disabledKeepsPlans() {
-        PushTextComposer disabled = new PushTextComposer(toneReader, writer, false);
+        PushTextComposer disabled = new PushTextComposer(toneReader, writer, clock, false);
         List<PlannedNotification> plans = List.of(holidayPlan(MOM));
 
         assertThat(disabled.compose(plans, NotificationSlot.MORNING, Optional.of(Holiday.CHRISTMAS)))
@@ -98,6 +103,40 @@ class PushTextComposerTest {
         assertThat(composer.compose(plans, NotificationSlot.MORNING, Optional.of(Holiday.CHRISTMAS)))
                 .isEqualTo(plans);
         verify(writer, times(PushTextComposer.MAX_CONSECUTIVE_FAILURES)).write(any());
+    }
+
+    @Test
+    @DisplayName("말투 조회가 실패해도 예외를 던지지 않고 고정 문구를 그대로 쓴다")
+    void keepsFixedTextWhenToneReadFails() {
+        when(toneReader.read(anyCollection())).thenThrow(new IllegalStateException("조회 시간 초과"));
+        List<PlannedNotification> plans = List.of(holidayPlan(MOM), holidayPlan(FRIEND));
+
+        assertThat(composer.compose(plans, NotificationSlot.MORNING, Optional.of(Holiday.CHRISTMAS)))
+                .isEqualTo(plans);
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    @DisplayName("시간 예산 직전까지는 AI를 부르고, 예산이 다 되면 남은 계획은 고정 문구로 둔다")
+    void stopsWhenTimeBudgetIsUsed() {
+        givenTones(MOM, FRIEND, 13L);
+        when(writer.write(any())).thenReturn(Optional.of("AI 문구"));
+        Clock movingClock = mock(Clock.class);
+        // 시작 시각을 잰 뒤, 계획마다 호출 전에 시계를 한 번씩 본다.
+        when(movingClock.instant()).thenReturn(
+                START,
+                START,
+                START.plus(PushTextComposer.AI_TIME_BUDGET).minusMillis(1),
+                START.plus(PushTextComposer.AI_TIME_BUDGET));
+        PushTextComposer budgeted = new PushTextComposer(toneReader, writer, movingClock, true);
+        List<PlannedNotification> plans = List.of(holidayPlan(MOM), holidayPlan(FRIEND), holidayPlan(13L));
+
+        List<PlannedNotification> composed =
+                budgeted.compose(plans, NotificationSlot.MORNING, Optional.of(Holiday.CHRISTMAS));
+
+        assertThat(composed).extracting(PlannedNotification::content)
+                .containsExactly("AI 문구", "AI 문구", "메리 크리스마스!");
+        verify(writer, times(2)).write(any());
     }
 
     @Test

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -65,7 +66,7 @@ class PushTextManualTest {
         PersonaToneReader toneReader = mock(PersonaToneReader.class);
         when(toneReader.read(anyCollection())).thenReturn(tonesOf(samples));
         // 운영과 같은 composer와 writer로, AI 연결만 테스트 안에서 직접 만든다.
-        PushTextComposer composer = new PushTextComposer(toneReader, realWriter(), true);
+        PushTextComposer composer = new PushTextComposer(toneReader, realWriter(), Clock.systemUTC(), true);
 
         List<PlannedNotification> composed = new ArrayList<>();
         for (Sample sample : samples) {

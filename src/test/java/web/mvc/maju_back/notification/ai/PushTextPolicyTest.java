@@ -35,6 +35,14 @@ class PushTextPolicyTest {
     }
 
     @Test
+    @DisplayName("가운데 유니코드 줄바꿈(U+0085, U+2028, U+2029)이 있는 문구도 버린다")
+    void rejectUnicodeLineBreak() {
+        assertThat(PushTextPolicy.accept("안녕\u0085오늘도 잘 지내")).isEmpty();
+        assertThat(PushTextPolicy.accept("안녕\u2028오늘도 잘 지내")).isEmpty();
+        assertThat(PushTextPolicy.accept("안녕\u2029오늘도 잘 지내")).isEmpty();
+    }
+
+    @Test
     @DisplayName("최대 글자 수와 같으면 쓴다")
     void acceptMaxLength() {
         String text = "가".repeat(PushTextPolicy.MAX_LENGTH);

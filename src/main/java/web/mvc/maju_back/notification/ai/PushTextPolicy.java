@@ -1,6 +1,7 @@
 package web.mvc.maju_back.notification.ai;
 
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * AI가 쓴 알림 문구를 그대로 보내도 되는지 검사한다.
@@ -10,6 +11,9 @@ public final class PushTextPolicy {
 
     // 프롬프트는 40자 안팎을 부탁한다. 조금 넘는 건 봐주고, 잠금 화면에서 많이 잘릴 만큼 긴 것만 버린다.
     static final int MAX_LENGTH = 60;
+
+    // 정규식 \R은 \n, \r 말고도 U+0085, U+2028, U+2029 같은 유니코드 줄바꿈까지 잡는다.
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
     private PushTextPolicy() {
     }
@@ -28,7 +32,7 @@ public final class PushTextPolicy {
 
     // 줄이 바뀌면 "한 문장" 규칙을 어긴 것이다. 설명이나 여러 메시지가 섞였을 수 있다.
     private static boolean hasLineBreak(String text) {
-        return text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0;
+        return LINE_BREAK.matcher(text).find();
     }
 
     // 이모지를 한 글자로 세려고 code point로 센다.

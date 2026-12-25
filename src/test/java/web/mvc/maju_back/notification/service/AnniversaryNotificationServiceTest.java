@@ -75,7 +75,7 @@ class AnniversaryNotificationServiceTest {
     private NotificationDeliveryStore deliveryStore;
     // 기본은 AI 문구를 끈 진짜 composer라서, 기존 테스트는 고정 문구 그대로 확인한다.
     private PushTextComposer composer =
-            new PushTextComposer(mock(PersonaToneReader.class), mock(PushTextWriter.class), false);
+            new PushTextComposer(mock(PersonaToneReader.class), mock(PushTextWriter.class), Clock.systemUTC(), false);
 
     @BeforeEach
     void setUp() {
@@ -116,7 +116,7 @@ class AnniversaryNotificationServiceTest {
                 MOM, new PersonaTone(MOM, "엄마", "딸", "가족", null, "반말", null, null)));
         when(writer.write(any())).thenAnswer(call ->
                 Optional.of("AI 문구 " + call.<PushTextRequest>getArgument(0).personaId()));
-        composer = new PushTextComposer(toneReader, writer, true);
+        composer = new PushTextComposer(toneReader, writer, Clock.systemUTC(), true);
         // 첫 실행은 기기 발송이 모두 실패해 못 보낸 채로 남는다.
         when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
         service(MORNING_KST).sendCurrentSlot();
