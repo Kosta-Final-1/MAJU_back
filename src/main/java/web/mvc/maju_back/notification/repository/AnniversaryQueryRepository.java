@@ -119,4 +119,21 @@ public interface AnniversaryQueryRepository extends Repository<ExactMemory, Long
             @Param("days") Collection<Integer> days,
             @Param("createdBefore") Instant createdBefore,
             @Param("excludedCategories") Collection<String> excludedCategories);
+
+    /**
+     * 알림 문구를 AI로 다시 쓸 때 필요한 페르소나 정보를 한 번에 가져온다.
+     * [페르소나 id, 이름, 호칭, 관계, 성격, 말투, 카톡 분석 결과] 순서다.
+     * 카톡 분석 없이 만든 페르소나도 빠지지 않게 분석은 left join 한다. 분석이 없으면 마지막 칸이 null이다.
+     * 그새 삭제된 페르소나는 가져오지 않는다. 그때는 고정 문구로 보낸다.
+     */
+    @Query("""
+            select p.id, info.name, info.userCallName, info.relationshipDescription,
+                   info.personalityDescription, info.speechStyle, job.resultJson
+            from Persona p
+                join p.personaInfo info
+                left join info.kakaoAnalysisJob job
+            where p.id in :personaIds
+              and p.deletedAt is null
+            """)
+    List<Object[]> findPersonaTones(@Param("personaIds") Collection<Long> personaIds);
 }
