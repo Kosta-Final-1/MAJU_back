@@ -70,8 +70,9 @@ public class PushTextComposer {
         if (!enabled || plans.isEmpty()) {
             return plans;
         }
-        Map<Long, PersonaTone> tones = readTones(plans);
+        // 말투 조회 시간도 예산에 넣으려고, 조회보다 먼저 마감 시각을 정한다.
         Instant deadline = clock.instant().plus(AI_TIME_BUDGET);
+        Map<Long, PersonaTone> tones = readTones(plans);
         List<PlannedNotification> composed = new ArrayList<>();
         int failures = 0;
         for (PlannedNotification plan : plans) {
