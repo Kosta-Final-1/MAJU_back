@@ -9,10 +9,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import web.mvc.maju_back.notification.ai.PushTextRequest;
 import web.mvc.maju_back.notification.ai.PushTextWriter;
@@ -36,6 +43,9 @@ public class PushTextComposer {
 
     // 발송 기록 키(예: HOLIDAY:CHRISTMAS:MORNING)의 조각을 나누는 글자다.
     private static final String KEY_SEPARATOR = ":";
+
+    // AI 호출을 남은 시간만큼만 기다리려고 다른 스레드에서 부른다. 요청마다 만들면 닫을 때 호출이 끝나길 기다리므로 하나를 계속 쓴다.
+    private final ExecutorService aiExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     private final PersonaToneReader toneReader;
     private final PushTextWriter writer;
@@ -66,17 +76,63 @@ public class PushTextComposer {
         int failures = 0;
         for (PlannedNotification plan : plans) {
             PersonaTone tone = tones.get(plan.personaId());
-            // 이미 시작한 호출은 끊지 않는다. 그래서 예산을 넘는 시간은 많아야 호출 한 건만큼이다.
-            boolean outOfBudget = !clock.instant().isBefore(deadline);
-            if (tone == null || failures >= MAX_CONSECUTIVE_FAILURES || outOfBudget) {
+            Duration remaining = Duration.between(clock.instant(), deadline);
+            // 서버가 꺼지는 중이면(인터럽트) 남은 계획도 AI를 부르지 않는다.
+            boolean stopped = Thread.currentThread().isInterrupted();
+            if (tone == null || failures >= MAX_CONSECUTIVE_FAILURES || !remaining.isPositive() || stopped) {
                 composed.add(plan);
                 continue;
             }
-            Optional<String> text = writer.write(request(plan, tone, slot, holiday));
+            Optional<String> text = rewrite(plan, tone, slot, holiday, remaining);
             failures = text.isPresent() ? 0 : failures + 1;
             composed.add(text.map(content -> withContent(plan, content)).orElse(plan));
         }
         return composed;
+    }
+
+    /** 서버가 꺼질 때 남아 있는 AI 호출을 멈춘다. */
+    @PreDestroy
+    void shutdown() {
+        aiExecutor.shutdownNow();
+    }
+
+    // 요청을 만드는 중 예상 못 한 값(모르는 키 등)이 나와도 이 계획만 고정 문구로 두고 나머지는 계속한다.
+    private Optional<String> rewrite(PlannedNotification plan, PersonaTone tone, NotificationSlot slot,
+            Optional<Holiday> holiday, Duration remaining) {
+        PushTextRequest request;
+        try {
+            request = request(plan, tone, slot, holiday);
+        } catch (RuntimeException e) {
+            log.warn("알림 문구 AI 요청 만들기 실패, 고정 문구로 보냄 personaId={} error={}",
+                    plan.personaId(), e.getClass().getSimpleName());
+            return Optional.empty();
+        }
+        return writeWithin(request, remaining);
+    }
+
+    /**
+     * 남은 시간까지만 AI 결과를 기다린다. 시간이 지나면 기다림을 멈추고 실패로 본다.
+     * 시간을 넘긴 요청은 뒤에서 클라이언트 타임아웃으로 끝나며, 그 결과는 쓰지 않는다.
+     */
+    private Optional<String> writeWithin(PushTextRequest request, Duration remaining) {
+        Future<Optional<String>> future = aiExecutor.submit(() -> writer.write(request));
+        try {
+            return future.get(remaining.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            log.warn("알림 문구 AI 생성 시간 초과, 고정 문구로 보냄 personaId={}", request.personaId());
+            return Optional.empty();
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            // 인터럽트 표시를 되살려, 반복문이 남은 계획에서 AI를 부르지 않게 한다.
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        } catch (ExecutionException e) {
+            // writer는 실패를 빈 값으로 돌려주지만, 예외가 새어 나와도 고정 문구로 보낸다.
+            log.warn("알림 문구 AI 생성 실패 personaId={} error={}",
+                    request.personaId(), e.getCause().getClass().getSimpleName());
+            return Optional.empty();
+        }
     }
 
     // 말투 조회는 문구를 꾸미는 데만 쓴다. 실패해도 알림 발송까지 멈추지 않도록, 빈 결과로 바꿔 고정 문구로 보낸다.

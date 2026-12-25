@@ -1,6 +1,7 @@
 package web.mvc.maju_back.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -117,7 +120,7 @@ class PushTextComposerTest {
     }
 
     @Test
-    @DisplayName("시간 예산 직전까지는 AI를 부르고, 예산이 다 되면 남은 계획은 고정 문구로 둔다")
+    @DisplayName("시간 예산이 남아 있으면 AI를 부르고, 예산이 다 되면 남은 계획은 고정 문구로 둔다")
     void stopsWhenTimeBudgetIsUsed() {
         givenTones(MOM, FRIEND, 13L);
         when(writer.write(any())).thenReturn(Optional.of("AI 문구"));
@@ -126,7 +129,7 @@ class PushTextComposerTest {
         when(movingClock.instant()).thenReturn(
                 START,
                 START,
-                START.plus(PushTextComposer.AI_TIME_BUDGET).minusMillis(1),
+                START.plus(PushTextComposer.AI_TIME_BUDGET).minusSeconds(1),
                 START.plus(PushTextComposer.AI_TIME_BUDGET));
         PushTextComposer budgeted = new PushTextComposer(toneReader, writer, movingClock, true);
         List<PlannedNotification> plans = List.of(holidayPlan(MOM), holidayPlan(FRIEND), holidayPlan(13L));
@@ -137,6 +140,66 @@ class PushTextComposerTest {
         assertThat(composed).extracting(PlannedNotification::content)
                 .containsExactly("AI 문구", "AI 문구", "메리 크리스마스!");
         verify(writer, times(2)).write(any());
+    }
+
+    @Test
+    @DisplayName("예산 직전에 시작한 호출이 응답하지 않으면 남은 시간만 기다리고 고정 문구로 바꾼다")
+    void stopsWaitingForSlowCallAtBudget() throws InterruptedException {
+        givenTones(MOM, FRIEND);
+        CountDownLatch neverAnswered = new CountDownLatch(1);
+        when(writer.write(any())).thenAnswer(call -> {
+            neverAnswered.await();
+            return Optional.of("늦게 온 AI 문구");
+        });
+        Clock movingClock = mock(Clock.class);
+        // 첫 호출 때 남은 시간은 50ms다. 그 뒤에는 예산이 다 된 시각을 돌려준다.
+        when(movingClock.instant()).thenReturn(
+                START,
+                START.plus(PushTextComposer.AI_TIME_BUDGET).minusMillis(50),
+                START.plus(PushTextComposer.AI_TIME_BUDGET));
+        PushTextComposer budgeted = new PushTextComposer(toneReader, writer, movingClock, true);
+        List<PlannedNotification> plans = List.of(holidayPlan(MOM), holidayPlan(FRIEND));
+
+        try {
+            List<PlannedNotification> composed = assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
+                    budgeted.compose(plans, NotificationSlot.MORNING, Optional.of(Holiday.CHRISTMAS)));
+
+            assertThat(composed).isEqualTo(plans);
+            verify(writer, times(1)).write(any());
+        } finally {
+            neverAnswered.countDown();
+        }
+    }
+
+    @Test
+    @DisplayName("writer가 예외를 던져도 그 계획만 고정 문구로 두고 다음 계획은 계속 AI를 부른다")
+    void keepsGoingWhenWriterThrows() {
+        givenTones(MOM, FRIEND);
+        when(writer.write(any()))
+                .thenThrow(new IllegalStateException("응답 형식 오류"))
+                .thenReturn(Optional.of("AI 문구"));
+        List<PlannedNotification> plans = List.of(holidayPlan(MOM), holidayPlan(FRIEND));
+
+        List<PlannedNotification> composed =
+                composer.compose(plans, NotificationSlot.MORNING, Optional.of(Holiday.CHRISTMAS));
+
+        assertThat(composed).extracting(PlannedNotification::content)
+                .containsExactly("메리 크리스마스!", "AI 문구");
+    }
+
+    @Test
+    @DisplayName("모르는 발송 키가 섞여 있어도 예외 없이 그 계획만 고정 문구로 두고 나머지는 계속한다")
+    void keepsGoingWithUnknownKey() {
+        givenTones(MOM, FRIEND);
+        when(writer.write(any())).thenReturn(Optional.of("AI 문구"));
+        PlannedNotification unknown = new PlannedNotification(
+                MEMBER_ID, null, MOM, "UNKNOWN", TODAY, "엄마", "고정 문구");
+        List<PlannedNotification> plans = List.of(unknown, holidayPlan(FRIEND));
+
+        List<PlannedNotification> composed =
+                composer.compose(plans, NotificationSlot.MORNING, Optional.of(Holiday.CHRISTMAS));
+
+        assertThat(composed).extracting(PlannedNotification::content).containsExactly("고정 문구", "AI 문구");
     }
 
     @Test
