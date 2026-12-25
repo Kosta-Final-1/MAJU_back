@@ -2,7 +2,10 @@ package web.mvc.maju_back.persona.service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -38,6 +41,7 @@ import web.mvc.maju_back.persona.dto.PersonaUpdateRequest;
 import web.mvc.maju_back.persona.exception.AnalysisNotCompletedException;
 import web.mvc.maju_back.persona.exception.InactiveMemberException;
 import web.mvc.maju_back.persona.exception.PersonaDraftNotFoundException;
+import web.mvc.maju_back.persona.exception.PersonaLimitExceededException;
 import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaCategoryRepository;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
@@ -173,6 +177,38 @@ public class PersonaServiceImpl implements PersonaService {
         connectAnalysis(persona, memberId, request.analysisJobId());
         personaRepository.flush();
         return PersonaDraftResponse.from(persona);
+    }
+
+    /** 회원 행을 잠가, 동시에 생성·활성화해도 한도를 넘지 않게 합니다. */
+    @Override
+    @Transactional
+    public List<PersonaSummaryResponse> selectActivePersonas(Long memberId, List<Long> personaIds) {
+        lockActiveMember(memberId);
+
+        Set<Long> selected = new HashSet<>(personaIds);
+        if (selected.size() > personaLimitService.getLimit(memberId)) {
+            throw new PersonaLimitExceededException();
+        }
+
+        List<Persona> personas = personaRepository.findByMemberIdAndStatusNotAndDeletedAtIsNullOrderByUpdatedAtDescIdDesc(
+                memberId, PersonaStatus.DRAFT);
+        Set<Long> ownedIds = personas.stream().map(Persona::getId).collect(Collectors.toSet());
+        if (!ownedIds.containsAll(selected)) { //남의 것, 삭제한 것, 초안은 404
+            throw new PersonaNotFoundException();
+        }
+
+        List<Long> unselected = ownedIds.stream().filter(id -> !selected.contains(id)).toList();
+        if (!selected.isEmpty()) {
+            personaRepository.changeStatus(List.copyOf(selected), PersonaStatus.ACTIVE);
+        }
+        if (!unselected.isEmpty()) {
+            personaRepository.changeStatus(unselected, PersonaStatus.INACTIVE);
+        }
+        //읽어 둔 엔티티는 바뀌기 전 상태라서 바꾼 상태를 넣어 응답함
+        return personas.stream()
+                .map(persona -> PersonaSummaryResponse.from(persona,
+                        selected.contains(persona.getId()) ? PersonaStatus.ACTIVE : PersonaStatus.INACTIVE))
+                .toList();
     }
 
     /** 저장된 초안을 같은 ID로 활성화하고 변경이 반영된 상태와 시각을 응답에 담습니다. */

@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import web.mvc.maju_back.member.domain.Member;
+import web.mvc.maju_back.member.domain.MemberStatus;
 import web.mvc.maju_back.member.repository.MemberRepository;
 import web.mvc.maju_back.subscription.domain.MemberPayment;
 import web.mvc.maju_back.subscription.domain.Payment;
@@ -38,6 +39,7 @@ public class SubscriptionStateService {
     private final PaymentRepository paymentRepository;
     private final MemberPaymentRepository memberPaymentRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final PersonaActivationService personaActivationService;
 
     //구독을 생성하는 메서드 -> 실제 결제되어서 구독이 활성화되기 전 상태를 만든다
     //디비에 구독 내용이 없으면 PENDING으로 만들고, FAILED/EXPIRED면 PENDING으로 되돌림. 이용 중이면 거부한다
@@ -123,6 +125,9 @@ public class SubscriptionStateService {
     public void markFirstPaymentPaid(Long memberId, Long productId, String orderId,
                                       String paymentKey, Instant approvedAt) {
 
+        //페르소나 생성·수정과 같은 순서(회원 → 구독)로 잠금
+        memberRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(memberId, MemberStatus.ACTIVE);
+
         //프록시 member 객체를 가져옴 -> 회원을 저장할때 '연결'만 필요하기 때문에
         var member = memberRepository.getReferenceById(memberId);
 
@@ -140,6 +145,7 @@ public class SubscriptionStateService {
         var subscription = subscriptionRepository.findForUpdateByMemberId(memberId)
                 .orElseThrow(() -> new SubscriptionNotFoundException());
         subscription.activateFirstPayment(approvedAt);
+        personaActivationService.restore(memberId, subscriptionProduct.getPersonaLimit());
 
         //커밋이 끝난 뒤 결제 완료 메일이 나감
         eventPublisher.publishEvent(new PaymentCompletedEvent(

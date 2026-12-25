@@ -1,6 +1,7 @@
 package web.mvc.maju_back.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -15,11 +16,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +37,8 @@ import org.springframework.context.annotation.Import;
 import web.mvc.maju_back.chat.dto.ChatRoomCreateResponse;
 import web.mvc.maju_back.chat.service.ChatRoomService;
 import web.mvc.maju_back.common.config.JpaAuditingConfig;
+import web.mvc.maju_back.notification.ai.PushTextRequest;
+import web.mvc.maju_back.notification.ai.PushTextWriter;
 import web.mvc.maju_back.notification.domain.NotificationDelivery;
 import web.mvc.maju_back.notification.repository.AnniversaryQueryRepository;
 import web.mvc.maju_back.notification.repository.NotificationDeliveryRepository;
@@ -69,6 +76,9 @@ class AnniversaryNotificationServiceTest {
     private final ChatRoomService chatRoomService = mock(ChatRoomService.class);
     private final PushSender pushSender = mock(PushSender.class);
     private NotificationDeliveryStore deliveryStore;
+    // 기본은 AI 문구를 끈 진짜 composer라서, 기존 테스트는 고정 문구 그대로 확인한다.
+    private PushTextComposer composer =
+            new PushTextComposer(mock(PersonaToneReader.class), mock(PushTextWriter.class), Clock.systemUTC(), false);
 
     @BeforeEach
     void setUp() {
@@ -96,6 +106,69 @@ class AnniversaryNotificationServiceTest {
         assertThat(messages.getAllValues()).extracting(PushMessage::body).doesNotContain("제목");
         assertThat(deliveryRepository.findAll()).allSatisfy(delivery ->
                 assertThat(delivery.getSentAt()).isEqualTo(MORNING_KST));
+    }
+
+    @Test
+    @DisplayName("AI 문구를 켜면 페르소나 말투 문구로 저장해 보내고, 다음 정각 재시도 때는 AI를 다시 부르지 않는다")
+    void sendsAiTextAndRetriesWithoutAi() {
+        givenTodayMemories(myDay(100L));
+        PersonaToneReader toneReader = mock(PersonaToneReader.class);
+        PushTextWriter writer = mock(PushTextWriter.class);
+        when(toneReader.read(anyCollection())).thenReturn(Map.of(
+                ZENNAM, new PersonaTone(ZENNAM, "젠남", "누나", "가족", null, "반말", null, null),
+                MOM, new PersonaTone(MOM, "엄마", "딸", "가족", null, "반말", null, null)));
+        when(writer.write(any())).thenAnswer(call ->
+                Optional.of("AI 문구 " + call.<PushTextRequest>getArgument(0).personaId()));
+        composer = new PushTextComposer(toneReader, writer, Clock.systemUTC(), true);
+        // 첫 실행은 기기 발송이 모두 실패해 못 보낸 채로 남는다.
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(0);
+        service(MORNING_KST).sendCurrentSlot();
+
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+        assertThat(service(NEXT_MORNING_HOUR_KST).sendCurrentSlot()).isEqualTo(2);
+
+        ArgumentCaptor<PushMessage> messages = ArgumentCaptor.forClass(PushMessage.class);
+        verify(pushSender, times(4)).sendToMember(eq(MEMBER_ID), messages.capture());
+        assertThat(messages.getAllValues()).extracting(PushMessage::body)
+                .containsExactly("AI 문구 10", "AI 문구 11", "AI 문구 10", "AI 문구 11");
+        verify(writer, times(2)).write(any());
+    }
+
+    @Test
+    @DisplayName("AI가 응답하지 않아도 시간 예산이 지나면 고정 문구로 저장하고 바로 보낸다")
+    void sendsFixedTextWhenAiHangs() throws Throwable {
+        givenTodayMemories(myDay(100L));
+        PersonaToneReader toneReader = mock(PersonaToneReader.class);
+        PushTextWriter writer = mock(PushTextWriter.class);
+        when(toneReader.read(anyCollection())).thenReturn(Map.of(
+                ZENNAM, new PersonaTone(ZENNAM, "젠남", "누나", "가족", null, "반말", null, null),
+                MOM, new PersonaTone(MOM, "엄마", "딸", "가족", null, "반말", null, null)));
+        CountDownLatch neverAnswered = new CountDownLatch(1);
+        when(writer.write(any())).thenAnswer(call -> {
+            neverAnswered.await();
+            return Optional.of("늦게 온 AI 문구");
+        });
+        // 첫 호출 때 남은 예산은 50ms다. 그 뒤로는 예산이 다 된 시각이다.
+        Clock composerClock = mock(Clock.class);
+        when(composerClock.instant()).thenReturn(
+                MORNING_KST,
+                MORNING_KST.plus(PushTextComposer.AI_TIME_BUDGET).minusMillis(50),
+                MORNING_KST.plus(PushTextComposer.AI_TIME_BUDGET));
+        composer = new PushTextComposer(toneReader, writer, composerClock, true);
+        when(pushSender.sendToMember(eq(MEMBER_ID), any())).thenReturn(1);
+
+        try {
+            int sent = assertTimeout(Duration.ofSeconds(5), () -> service(MORNING_KST).sendCurrentSlot());
+
+            assertThat(sent).isEqualTo(2);
+            ArgumentCaptor<PushMessage> messages = ArgumentCaptor.forClass(PushMessage.class);
+            verify(pushSender, times(2)).sendToMember(eq(MEMBER_ID), messages.capture());
+            assertThat(messages.getAllValues()).extracting(PushMessage::body)
+                    .doesNotContain("늦게 온 AI 문구");
+            verify(writer, times(1)).write(any());
+        } finally {
+            neverAnswered.countDown();
+        }
     }
 
     @Test
@@ -442,6 +515,7 @@ class AnniversaryNotificationServiceTest {
                 deliveryStore,
                 chatRoomService,
                 pushSender,
+                composer,
                 Clock.fixed(now, ZoneOffset.UTC),
                 14,
                 20,

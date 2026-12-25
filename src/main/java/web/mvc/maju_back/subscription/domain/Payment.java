@@ -64,4 +64,9 @@ public class Payment {
         return new Payment(subscriptionProduct, orderId, null, null, failureCode);
     }
 
+    //환불 기록. 결제 상태는 MemberPayment에서 바꿈
+    public void cancel(Instant canceledAt, String reason) {
+        this.canceledAt = canceledAt;
+        this.cancelReason = reason;
+    }
 }

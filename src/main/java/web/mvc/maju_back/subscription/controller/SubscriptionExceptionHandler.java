@@ -1,5 +1,7 @@
 package web.mvc.maju_back.subscription.controller;
 
+import web.mvc.maju_back.subscription.exception.RefundNotAllowedException;
+import web.mvc.maju_back.subscription.exception.PaymentNotFoundException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -10,6 +12,7 @@ import web.mvc.maju_back.common.api.ApiError;
 import web.mvc.maju_back.subscription.exception.PaymentDeclinedException;
 import web.mvc.maju_back.subscription.exception.SubscriptionAlreadyExistsException;
 import web.mvc.maju_back.subscription.exception.SubscriptionErrorCode;
+import web.mvc.maju_back.subscription.exception.SubscriptionNotCancelableException;
 import web.mvc.maju_back.subscription.exception.SubscriptionNotFoundException;
 import web.mvc.maju_back.subscription.exception.SubscriptionProductNotFoundException;
 import web.mvc.maju_back.subscription.toss.exception.TossDeclinedException;
@@ -41,6 +44,24 @@ public class SubscriptionExceptionHandler {
     @ExceptionHandler(SubscriptionAlreadyExistsException.class)
     public ResponseEntity<ApiError> handleAlreadyExists() {
         return toErrorResponse(SubscriptionErrorCode.SUBSCRIPTION_ALREADY_EXISTS);
+    }
+
+    //이미 해지했거나 이용 중이 아닌 구독을 해지하려 할 때 409
+    @ExceptionHandler(SubscriptionNotCancelableException.class)
+    public ResponseEntity<ApiError> handleNotCancelable() {
+        return toErrorResponse(SubscriptionErrorCode.SUBSCRIPTION_NOT_CANCELABLE);
+    }
+
+    //없는 결제이거나 다른 회원의 결제일 때 404
+    @ExceptionHandler(PaymentNotFoundException.class)
+    public ResponseEntity<ApiError> handlePaymentNotFound() {
+        return toErrorResponse(SubscriptionErrorCode.PAYMENT_NOT_FOUND);
+    }
+
+    //7일이 지났거나, 최근 결제가 아니거나, 이미 환불한 결제일 때 409
+    @ExceptionHandler(RefundNotAllowedException.class)
+    public ResponseEntity<ApiError> handleRefundNotAllowed() {
+        return toErrorResponse(SubscriptionErrorCode.REFUND_NOT_ALLOWED);
     }
 
     //토스 자동결제 승인이 거절됐거나, 재조회해도 결제를 확인 못했을 때 402
