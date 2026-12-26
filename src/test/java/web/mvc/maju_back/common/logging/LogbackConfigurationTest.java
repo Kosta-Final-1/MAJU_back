@@ -31,6 +31,10 @@ class LogbackConfigurationTest {
             var mdc = context.getMDCAdapter();
             mdc.put("traceId", "test-trace");
             mdc.put("memberId", "15");
+            mdc.put("visitorId", "test-visitor");
+            mdc.put("device", "Mobile");
+            mdc.put("os", "Android");
+            mdc.put("browser", "Chrome");
             mdc.put("duration", "1250");
             context.getLogger("ACCESS").atInfo().addKeyValue("roomId", 32)
                     .log("POST /api/chat-rooms/32/messages | 201 CREATED");
@@ -43,6 +47,7 @@ class LogbackConfigurationTest {
                 .contains("IllegalArgumentException").doesNotContain("info-event", "warn-event", "test-trace", "private-body");
         assertThat(read("access")).containsOnlyOnce("test-trace")
                 .contains("memberId=15 | roomId=32", "201 CREATED")
+                .contains("visitorId=test-visitor | device=Mobile | os=Android | browser=Chrome")
                 .containsPattern("duration=1250ms [|] [0-9]{4}-[0-9]{2}-[0-9]{2}")
                 .doesNotContain("info-event", "error-event");
     }

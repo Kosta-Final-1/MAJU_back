@@ -77,6 +77,60 @@ class RequestLoggingFilterTest {
         assertThat(events.list).hasSize(count);
     }
 
+    @Test
+    void replacesInvalidCookieAndReusesVisitorAcrossLogin() throws Exception {
+        var request = new MockHttpServletRequest("GET", "/api/personas");
+        request.setCookies(new jakarta.servlet.http.Cookie("maju_visitor", "forged"));
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> response.setStatus(401));
+        var cookie = response.getCookie("maju_visitor");
+        assertThat(cookie).isNotNull();
+        assertThat(java.util.UUID.fromString(cookie.getValue()).version()).isEqualTo(4);
+        assertThat(cookie.getSecure()).isTrue();
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getAttribute("SameSite")).isEqualTo("Lax");
+        assertThat(cookie.getPath()).isEqualTo("/api");
+        assertThat(cookie.getMaxAge()).isEqualTo(2592000);
+        assertThat(events.list.getFirst().getMDCPropertyMap()).containsEntry("visitorId", cookie.getValue())
+                .containsEntry("memberId", "anonymous").containsEntry("device", "Unknown");
+        var next = new MockHttpServletRequest("GET", "/api/personas");
+        next.setCookies(cookie);
+        var nextResponse = new MockHttpServletResponse();
+        filter.doFilter(next, nextResponse, (req, res) -> LoggingContext.identify("15"));
+        assertThat(nextResponse.getCookies()).isEmpty();
+        assertThat(events.list.getLast().getMDCPropertyMap()).containsEntry("visitorId", cookie.getValue())
+                .containsEntry("memberId", "15");
+        assertThat(MDC.get("visitorId")).isNull();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "Windows NT 10.0 Chrome/130 Safari/537 Edg/130, Desktop, Windows, Edge",
+            "Linux Android 14 Chrome/130 Mobile SamsungBrowser/26, Mobile, Android, SamsungInternet",
+            "iPhone OS 18 Version/18 Mobile Safari/604, Mobile, iOS, Safari",
+            "iPad CriOS/130 Mobile Safari/604, Tablet, iOS, Chrome",
+            "Linux Android 13 Chrome/130 Safari/537, Tablet, Android, Chrome",
+            "Macintosh Mac OS X Firefox/130, Desktop, macOS, Firefox",
+            "untrusted, Unknown, Unknown, Unknown"
+    })
+    void logsClientCategories(String ua, String device, String os, String browser) throws Exception {
+        var request = new MockHttpServletRequest("GET", "/api/personas");
+        request.addHeader("User-Agent", ua);
+        filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {});
+        assertThat(events.list.getFirst().getMDCPropertyMap()).containsEntry("device", device)
+                .containsEntry("os", os).containsEntry("browser", browser);
+    }
+
+    @Test
+    void noCookieOnHealthOrPreflight() throws Exception {
+        for (var request : java.util.List.of(new MockHttpServletRequest("GET", "/api/health"),
+                new MockHttpServletRequest("OPTIONS", "/api/personas"))) {
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request, response, (req, res) -> {});
+            assertThat(response.getCookies()).isEmpty();
+        }
+    }
+
     @BeforeEach
     void capture() {
         events.start();
