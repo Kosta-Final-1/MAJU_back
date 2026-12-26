@@ -83,6 +83,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         long start = System.nanoTime();
         try (var context = new LoggingContext()) {
+            String visitorId = VisitorCookie.resolve(request, response);
             Throwable failure = null;
             try {
                 chain.doFilter(request, response);
@@ -95,12 +96,13 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
                 if (failure != null && !response.isCommitted() && status < 400) {
                     status = 500;
                 }
-                writeAccessLog(request, status, start, failure);
+                writeAccessLog(request, status, start, failure, visitorId);
             }
         }
     }
 
-    private void writeAccessLog(HttpServletRequest request, int status, long start, Throwable thrown) {
+    private void writeAccessLog(HttpServletRequest request, int status, long start, Throwable thrown,
+            String visitorId) {
         try {
             if (thrown == null && status == 200 && isAlbHealthCheck(request)) {
                 return;
@@ -108,6 +110,11 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
             MDC.put("duration", Long.toString(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)));
             Level level = status >= 500 ? Level.ERROR : (status == 401 || status == 403 ? Level.WARN : Level.INFO);
             MDC.put("clientIp", clientIp(request));
+            ClientAgent agent = ClientAgent.parse(request.getHeader("User-Agent"));
+            MDC.put("visitorId", visitorId);
+            MDC.put("device", agent.device());
+            MDC.put("os", agent.os());
+            MDC.put("browser", agent.browser());
             var event = ACCESS.atLevel(level);
             String path = extractor.path(request, event, status);
             if (request.getAttribute(ResponseLoggingAdvice.JOB_ID) instanceof Long jobId) {
