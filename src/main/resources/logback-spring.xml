@@ -49,7 +49,7 @@
         </rollingPolicy>
         <encoder>
             <charset>UTF-8</charset>
-            <pattern>${ACCESS_HEADER} | clientIp=%X{clientIp:-unknown}${ACCESS_PATTERN}</pattern>
+            <pattern>${ACCESS_HEADER} | clientIp=%X{clientIp:-unknown} | visitorId=%X{visitorId:--} | device=%X{device:-Unknown} | os=%X{os:-Unknown} | browser=%X{browser:-Unknown}${ACCESS_PATTERN}</pattern>
         </encoder>
     </appender>
 

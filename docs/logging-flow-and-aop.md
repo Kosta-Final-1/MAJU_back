@@ -195,3 +195,14 @@ GET /api/health는 인증 없이 빈 200 응답을 반환한다. 애플리케이
 4. 전용 경로가 없는 버전으로 롤백할 때는 대상 그룹의 기존 설정을 먼저 복원한다.
 
 CD에서 배포 및 롤백 시 수행하는 /api/personas 인증 검사는 별도로 유지한다.
+
+## 브라우저별 접근 기록
+
+access.log에서 memberId는 인증된 회원, visitorId는 같은 브라우저 쿠키를 보낸 요청을 구분한다.
+device, os, browser는 User-Agent에서 추정한 분류이며 식별할 수 없는 값은 Unknown이다. 원본 User-Agent는 저장하지 않는다.
+
+- 일반 API 첫 요청에서 무작위 UUID v4를 maju_visitor 쿠키로 발급한다. 발급 시점부터 30일간 유지하며 만료를 연장하지 않는다.
+- 쿠키는 해당 호스트의 /api 경로에서 Secure, HttpOnly, SameSite=Lax로 동작한다. HTTPS 환경에서 확인한다.
+- /api/health 및 OPTIONS 요청은 쿠키를 발급하거나 읽지 않으며, 기록되는 경우 visitorId는 -이다.
+- 쿠키 삭제, 차단, 시크릿 창, 다른 브라우저에서는 ID가 달라질 수 있다. 공유 브라우저에서는 다른 회원도 같은 ID를 쓸 수 있다.
+- 쿠키와 User-Agent는 클라이언트가 바꿀 수 있다. 인증, 권한 판단, 개인 신원 확인에는 사용하지 않는다.
