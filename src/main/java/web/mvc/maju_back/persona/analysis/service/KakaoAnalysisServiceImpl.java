@@ -25,8 +25,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.Deque;
+import java.util.ArrayList;
 import java.util.List;
 
 @RequiredArgsConstructor
@@ -38,9 +37,8 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
     //TODO: redis를 이용해서 작업 중인 내용 저장해서 이어서 처리하기
 
     private static final int MIN_MESSAGES = 10; //메시지가 10개보다 적으면 분석을 거절함
-    private static final int MAX_MESSAGES = 500; //최근 500개까지만 분석
     //이 시간 안에 만든 미완료 작업이 있으면 새 요청을 막는다. 지나면 멈춘 작업으로 보고 허용한다
-    private static final Duration BLOCK_DURATION = Duration.ofMinutes(1);
+    private static final Duration BLOCK_DURATION = Duration.ofMinutes(30);
 
     private final MemberRepository memberRepository;
     private final KakaoAnalysisJobRepository kakaoAnalysisJobRepository;
@@ -115,18 +113,15 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
             throw new EmptyKakaoFileException(); //파일이 비어 있으면 에러
         }
 
-        //파일이 커도 메모리를 적게 쓰도록, 고른 화자의 최근 메시지만 남기면서 읽는다
-        Deque<KakaoMessage> recent = new ArrayDeque<>();
+        //고른 화자의 메시지를 전부 모은다
+        List<KakaoMessage> selected = new ArrayList<>();
         boolean[] hasAnyMessage = {false};
 
         try (InputStream input = file.getInputStream()) {
             KakaoFileParser.parse(input, message -> {
                 hasAnyMessage[0] = true;
                 if (message.speaker().equals(speakerName)) { //사용자가 고른 화자의 것이면
-                    recent.addLast(message);
-                    if (recent.size() > MAX_MESSAGES) {
-                        recent.removeFirst(); //오래된 것부터 버림
-                    }
+                    selected.add(message);
                 }
             });
         } catch (IOException e) { //파일을 못읽으면 에러 발생
@@ -136,15 +131,15 @@ public class KakaoAnalysisServiceImpl implements KakaoAnalysisService{
         if (!hasAnyMessage[0]) { //메시지가 하나도 없으면 에러 발생하기
             throw new NoMessagesException();
         }
-        if (recent.isEmpty()) {
+        if (selected.isEmpty()) {
             throw new SpeakerNotFoundException(); //화자와 관련된 메시지가 없으면 에러
         }
-        if (recent.size() < MIN_MESSAGES) {
-            throw new NotEnoughMessageException(); //메시지가 10개 이하이면 애러
+        if (selected.size() < MIN_MESSAGES) {
+            throw new NotEnoughMessageException(); //메시지가 10개 미만이면 에러
         }
 
         //개인정보를 가려서 반환하기
-        return recent.stream()
+        return selected.stream()
                 .map(message -> new KakaoMessage(speakerName, SensitiveInfoMasker.mask(message.content())))
                 .toList();
     }

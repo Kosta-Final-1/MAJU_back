@@ -102,6 +102,27 @@ class KakaoCsvUploadApiTest {
     }
 
     @Test
+    void 메시지가_500개를_넘어도_모두_AI에게_전달한다() throws Exception {
+        when(aiClient.analyze(anyString(), any())).thenReturn(RESULT);
+        String token = loginToken();
+
+        String response = mvc.perform(multipart("/api/analysis-jobs")
+                        .file(chatCsv(600))
+                        .param("speakerName", "민수")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        long jobId = JsonMapper.builder().build().readTree(response).path("jobId").asLong();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<KakaoMessage>> messages = ArgumentCaptor.forClass(List.class);
+        verify(aiClient, timeout(5000)).analyze(eq("민수"), messages.capture());
+        assertEquals(600, messages.getValue().size());
+
+        waitForCompleted(token, jobId);
+    }
+
+    @Test
     void 따옴표가_깨진_csv_파일은_422로_답한다() throws Exception {
         String broken = "Date,User,Message\n2026-11-16 17:50:58,\"민수\",\"닫히지 않은 따옴표\n";
 
