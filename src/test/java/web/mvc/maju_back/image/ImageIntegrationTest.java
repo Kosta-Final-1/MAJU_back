@@ -7,7 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -191,6 +195,21 @@ class ImageIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, otherAuthorization))
                 .andExpect(status().isNotFound());
 
+        String thumbnailPath = path + "/thumbnail";
+        Path firstThumbnail = imageDirectory.resolve(ImageStorage.thumbnailKey(firstKey));
+        mvc.perform(get(thumbnailPath)).andExpect(status().isUnauthorized());
+        mvc.perform(get(thumbnailPath).header(HttpHeaders.AUTHORIZATION, otherAuthorization))
+                .andExpect(status().isNotFound());
+        assertFalse(Files.exists(firstThumbnail));
+        mvc.perform(get(thumbnailPath).header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG));
+        // 두 번째부터는 저장해 둔 작은 이미지를 그대로 준다.
+        mvc.perform(get(thumbnailPath).header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(Files.readAllBytes(firstThumbnail)));
+        verify(imageStorage, times(1)).storeThumbnail(eq(firstKey), any());
+
         output.reset();
         pixels.setRGB(0, 0, 0xFF0000);
         assertTrue(ImageIO.write(pixels, "jpeg", output));
@@ -224,6 +243,7 @@ class ImageIntegrationTest {
         String secondKey = imageRepository.findById(imageId).orElseThrow().getStoragePath();
         assertNotEquals(firstKey, secondKey);
         assertFalse(Files.exists(firstImage));
+        assertFalse(Files.exists(firstThumbnail));
         byte[] secondImageBytes = Files.readAllBytes(imageDirectory.resolve(secondKey));
         mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, authorization))
                 .andExpect(status().isOk())
