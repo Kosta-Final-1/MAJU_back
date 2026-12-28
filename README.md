@@ -1,112 +1,231 @@
-# MAJU 백엔드
+<div align="center">
 
-JDK 21, Gradle Wrapper, PostgreSQL 17, Redis 8.2.13을 사용합니다.
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:000d24,50:1b2a5a,100:6b5bd6&height=200&section=header&text=MAJU%20Backend&fontSize=60&fontColor=ffffff&fontAlignY=38&desc=그%20사람처럼%20대화하는%20AI%20페르소나%20서비스의%20API%20서버&descSize=17&descAlignY=60&animation=fadeIn" width="100%" />
 
-환경변수 값은 application.properties.example문서를 확인해주신 다음에 apiod(오태호)에게 문의를 해주세요.
+[![Java](https://img.shields.io/badge/Java_21-007396?style=flat-square&logo=openjdk&logoColor=white)](#-기술-스택)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot_4.2-6DB33F?style=flat-square&logo=springboot&logoColor=white)](#-기술-스택)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL_17_+_pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white)](#-기술-스택)
+[![Redis](https://img.shields.io/badge/Redis_8.2-DC382D?style=flat-square&logo=redis&logoColor=white)](#-기술-스택)
+[![Backend CI](https://github.com/Kosta-Final-1/MAJU_back/actions/workflows/ci.yml/badge.svg)](https://github.com/Kosta-Final-1/MAJU_back/actions/workflows/ci.yml)
 
-## 로컬 로그인 세션
+[🌐 서비스](https://majuhada.xyz) · [🏠 조직 소개](https://github.com/Kosta-Final-1) · [🎨 MAJU_front](https://github.com/Kosta-Final-1/MAJU_front)
 
-- 세션 전용 Redis 8.2.13을 `127.0.0.1:6379`에서 실행합니다. 앱은 DB 0, 테스트는 DB 1을 사용합니다. 별도 Redis 데이터와 공유하지 않습니다.
-- 새 컨테이너는 기존 RDB나 AOF가 없는 볼륨에서 시작하고 ACL 파일만 준비합니다. 아래 예시의 볼륨에는 Redis 사용자가 읽을 수 있는 `maju-users.acl`이 있어야 합니다. 비밀번호는 환경변수로만 전달합니다.
-- 세션을 디스크에 저장하지 않으므로 Redis를 재시작하면 모든 기기에서 재로그인해야 합니다. `CONFIG GET save appendonly`에서 save는 빈 문자열, appendonly는 no인지 확인합니다.
+</div>
 
-```sh
-docker run -d --name maju-redis -p 127.0.0.1:6379:6379 -v maju-session-82-local:/data redis:8.2.13 redis-server --aclfile /data/maju-users.acl --save "" --appendonly no --maxmemory-policy noeviction
+<br/>
+
+## 📌 소개
+
+**MAJU_back**은 MAJU 서비스의 Spring Boot API 서버입니다.
+사용자가 만든 페르소나의 성격·말투·관계·추억을 바탕으로 LLM 답장을 만들고, 회원·결제·푸시 같은 서비스 기능을 제공합니다.
+
+- 💬 **대화** — 최근 대화와 질문에 관련된 과거 대화만 골라 LLM 문맥을 만듭니다 (pgvector 검색).
+- 🗣 **말투 분석** — 카카오톡 대화 CSV를 읽어 그 사람의 말투를 페르소나에 입힙니다.
+- 📅 **선톡** — 기억일에 페르소나가 먼저 말을 거는 푸시를 보냅니다.
+- 💳 **구독** — 토스페이먼츠 카드 등록과 정기 결제, 환불을 처리합니다.
+
+<br/>
+
+## 🛠 기술 스택
+
+| 구분 | 기술 |
+|:---:|---|
+| **Language / Framework** | Java 21, Spring Boot 4.2, Spring Security (OAuth2 Resource Server · JWT) |
+| **Data** | Spring Data JPA, QueryDSL 5, PostgreSQL 17 + pgvector (`hibernate-vector`), Redis 8.2 (로그인 세션) |
+| **AI** | Spring AI (OpenAI 호환 API) · 프롬프트는 `src/main/resources/prompts/*.md`로 관리 |
+| **Embedding** | Python FastAPI 임베딩 서버 + Ollama `bge-m3` (1024차원) |
+| **External** | Firebase Admin (FCM 푸시), Toss Payments, Spring Mail |
+| **Ops** | Actuator · Micrometer, Prometheus · Grafana, Docker, GitHub Actions → GHCR → EC2 |
+| **Test** | JUnit 5, Spring Boot Test, Bruno (API 컬렉션) |
+
+<br/>
+
+## 🏗 구조
+
+```mermaid
+flowchart LR
+    FE["MAJU_front"] -->|REST /api| API["Spring Boot<br/>MAJU_back"]
+    API --> PG[("PostgreSQL<br/>+ pgvector")]
+    API --> RD[("Redis<br/>로그인 세션")]
+    API -->|RestClient| EMB["embedding-server<br/>FastAPI"]
+    EMB --> OL["Ollama<br/>bge-m3"]
+    API -->|Spring AI| LLM["대화 LLM"]
+    API --> FCM["Firebase FCM"]
+    API --> TOSS["Toss Payments"]
+    PROM["Prometheus"] -.->|/actuator/prometheus| API
 ```
 
-연결 제한은 `REDIS_CONNECT_TIMEOUT`(기본 2초), 명령 제한은 `REDIS_TIMEOUT`(기본 1초)으로 설정합니다. Redis 장애로 세션을 확인하거나 변경할 수 없으면 HTTP 503과 `AUTH_SESSION_STORE_UNAVAILABLE`을 반환합니다. 이때 클라이언트는 토큰을 유지합니다. 만료되거나 폐기된 세션은 HTTP 401을 반환합니다.
+### 대화 답장이 만들어지는 흐름
 
-### 로그인 재실행과 회원 잠금
-
-- Redis의 `auth:member:v2:<memberId>:issued`에는 처리한 세션 UUID만 원래 JWT 만료 시각까지 남습니다. 중복 저장을 거부하기 위한 기록으로, 인증은 `:sessions`에서만 확인합니다. 로그아웃이나 탈퇴 후에도 재실행 방지 기록은 만료될 때까지 유지합니다. 로그인 빈도에 따라 메모리 사용량이 늘어납니다.
-- Lettuce는 연결을 복구하되 연결이 끊긴 동안 새 명령을 대기열에 넣지 않습니다. 현재 공용 클라이언트의 EVAL, EVALSHA, HDEL, DEL은 재연결 후 자동 재전송하지 않습니다. 이후 다른 기능에 같은 클라이언트를 사용한다면 이 정책을 확인합니다.
-- 회원 행 잠금은 인증 및 회원 변경 트랜잭션에서 한 번 획득합니다. PostgreSQL에서는 `app.security.auth-lock-timeout`(기본 3초)으로 각 잠금 획득의 대기 시간을 제한합니다. 트랜잭션 종료 시 이전 설정으로 복구됩니다. 잠금 대기 실패 시 HTTP 503을 반환하며, 변경 전 세션은 유지됩니다.
-
-## 회원 재가입 및 비밀번호 변경 배포
-
-1. 기존 PostgreSQL DB에 [재가입 마이그레이션](docs/sql/migration/allow_signup_after_member_withdrawal.sql)을 적용합니다.
-2. 구버전 인스턴스로 새 로그인 요청이 들어가지 않도록 라우팅을 전환하고, 이미 처리 중인 구버전 로그인 요청이 모두 끝났는지 확인합니다.
-3. 이후 신버전에서 비밀번호 변경 요청을 받습니다. 구버전 로그인 인스턴스로 트래픽을 되돌릴 때도 먼저 비밀번호 변경 요청 유입을 중단하고 진행 중인 변경 요청을 종료합니다.
-
-### 롤백
-
-- 애플리케이션만 롤백할 때는 활성 회원 대상 부분 인덱스를 유지합니다. 기존 회원 행과 탈퇴 이력을 보존하며, 구버전의 이메일 검사 때문에 탈퇴 후 재가입은 다시 제한됩니다.
-- 이전 DB 스키마까지 복원하려면 먼저 같은 이메일을 공유하는 행을 확인합니다. 아래 조회에 결과가 있으면 전체 이메일 고유 제약을 복원하기 전에 데이터 복구 계획을 확정해야 합니다. 활성 계정과 탈퇴 이력, 각 행을 참조하는 데이터를 함께 보존할 방법이나 복원 시점 이후의 변경을 조정할 방법이 필요합니다.
-
-```sql
-SELECT email, count(*) AS member_count
-FROM public.members
-GROUP BY email
-HAVING count(*) > 1;
+```mermaid
+sequenceDiagram
+    participant U as 사용자
+    participant C as Chat API
+    participant E as 임베딩 서버
+    participant D as PostgreSQL(pgvector)
+    participant L as LLM
+    U->>C: 메시지 전송
+    C->>E: 질문 임베딩 요청
+    E-->>C: 1024차원 벡터
+    C->>D: 최근 대화 + 관련 대화 묶음 검색
+    D-->>C: 문맥
+    C->>L: 페르소나 설정 + 문맥 + 질문
+    L-->>C: 답장
+    C-->>U: 답장 저장 후 응답
 ```
 
-## MAJU-156 로그인 세션 Redis 전환 배포
+> 대화 묶음 벡터는 `@Scheduled` 작업이 주기적으로 갱신합니다.
 
-기존 SQL 세션과 Redis 세션은 서로 다른 저장소에서 검증하고 폐기합니다. 따라서 전환 및 롤백 시 모든 구버전·신버전 인스턴스의 인증 요청을 중단하고 진행 중인 요청까지 종료한 후 세션을 폐기해야 합니다. 전환 후 기존 사용자는 다시 로그인합니다.
+<br/>
 
-### Redis 세션 저장 방식과 배포 전 확인
+## 📂 패키지 구조
 
-- 회원별 Hash `auth:member:v2:<memberId>:sessions`에 세션 UUID를 필드로, 발급 시각을 값으로 저장합니다. 회원당 활성 세션은 하나입니다. 마지막으로 저장된 세션만 JWT 만료 시각까지 유효하고 이전 토큰은 다음 요청에서 401을 받습니다. 저장 후 응답 유실이나 DB 롤백이 발생하면 이전 세션은 복원하지 않으므로 다시 로그인해야 합니다. Hash 전체에 TTL을 설정하지 않습니다.
-- 개발·CI·배포의 기준 이미지는 `redis:8.2.13`입니다. 배포 전 실제 대상에서 인증된 redis-cli로 `INFO server`와 `COMMAND INFO HSETEX`를 확인합니다. 로그인 시 사용하는 HSETEX는 Redis 8.0 이상이 필요합니다. [Redis 장기 지원 정책](https://redis.io/docs/latest/operate/oss_and_stack/install/version-mgmt/)에 따라 8.2 계열의 패치 업데이트는 CI와 배포 설정에 함께 반영합니다. 앱 계정은 Lua 실행, TIME, HSETEX, HEXISTS, HKEYS, HDEL, DEL 권한이 필요합니다. 테스트는 HPEXPIRETIME도 사용합니다.
-- 스테이징에서 같은 회원으로 두 번 로그인한 뒤 `HPEXPIRETIME auth:member:v2:<memberId>:sessions FIELDS 2 <sid1> <sid2>` 결과가 첫 필드는 -2(삭제), 두 번째 필드는 새 JWT 만료 시각(ms)인지 확인합니다. 비밀번호 변경 후 현재 세션의 만료 시각은 유지되고 다른 필드는 사라져야 합니다.
-- 기존 Redis Hash + Set 버전과 전환할 때도 모든 인스턴스의 요청 처리를 종료하고 아래 세션 폐기 스크립트를 실행합니다. 기존 키와 v2 키 모두 대상입니다. 구버전과 동시 운영하거나 과거 세션 백업을 그대로 복구하면 폐기된 토큰이 다시 인증될 수 있습니다.
-- 회원 Hash가 유실되면 해당 회원은 모든 기기에서 재로그인해야 합니다. 세션 전용 Redis에는 noeviction을 권장하며 메모리 부족 시 신규 로그인이 실패할 수 있으므로 메모리와 명령 오류를 모니터링합니다.
+```
+src/main/java/web/mvc/maju_back
+├── auth            # 로그인 · 로그아웃 · 회원가입 · 이메일 인증 · 비밀번호 재설정
+├── member          # 내 정보 조회 · 수정 · 비밀번호 변경 · 탈퇴
+├── persona         # 페르소나 초안 · 활성화 · 미리보기 · 카카오톡 말투 분석 · 앨범
+├── chat            # 채팅방 · 메시지 · 답장 후보 · 문맥 구성 · 대화 묶음 임베딩
+├── memory          # 기억일 (그 사람의 날 · 나의 날)
+├── notification    # FCM 푸시 기기 · 기억일 선톡
+├── subscription    # 구독 상품 · 카드 등록 · 결제 · 환불
+├── image           # 이미지 업로드 · 썸네일
+├── email           # 메일 발송
+├── security        # JWT · Redis 세션 검증
+└── common          # 공통 응답 · 예외 · 로깅
+```
 
-### 기존 DB에서 Redis 기반 백엔드로 전환하는 순서
+| 폴더 | 내용 |
+|---|---|
+| `src/main/resources/prompts` | LLM 프롬프트 (채팅 답장, 답장 후보, 말투 분석, 미리보기, 기억일 푸시) |
+| `embedding-server` | 임베딩 서버 (FastAPI, Docker Compose) |
+| `monitoring` | Prometheus · Grafana 설정 |
+| `docs/sql` | 테이블 생성 · 마이그레이션 · 롤백 SQL |
+| `docs/bruno` | Bruno API 컬렉션 |
 
-1. Redis 서버를 실행하고 `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`를 설정한 후 인증 연결을 확인합니다.
-2. 모든 기존 백엔드 인스턴스로 향하는 트래픽을 차단하고 진행 중인 요청이 끝나면 구버전 인스턴스를 종료합니다. 새로운 인증 요청을 처리하는 인스턴스가 없어야 합니다.
-3. 기존 PostgreSQL DB에 `public.login_sessions` 테이블이 있는 경우 아래 첫 번째 마이그레이션을 적용합니다. SQL 세션을 전체 폐기하고 기존 행을 보존합니다.
+<br/>
 
-   | 적용 순서 | SQL 파일 | 적용 시점 |
-   | --- | --- | --- |
-   | 1 | [revoke_legacy_login_sessions.sql](docs/sql/migration/revoke_legacy_login_sessions.sql) | 구버전 요청 종료 후, 신버전 트래픽 재개 전 |
-   | 2 | [drop_login_sessions.sql](docs/sql/migration/drop_login_sessions.sql) | Redis 전환 검증 및 롤백 기간 종료 이후 |
+## 🔌 API 개요
 
-   첫 번째 SQL 적용 후 폐기되지 않은 기존 세션이 0건인지 확인합니다.
+모든 API는 `/api`로 시작하며, REST JSON · kebab-case 경로 · camelCase 필드를 따릅니다.
 
-   ```sql
-   SELECT count(*) FROM public.login_sessions WHERE revoked_at IS NULL;
-   ```
+| 도메인 | 기본 경로 | 주요 기능 |
+|---|---|---|
+| 인증 | `/api/auth` | 회원가입, 이메일 중복 확인, 로그인, 로그아웃 |
+| 이메일 인증 | `/api/auth/email-verifications` | 인증 메일 발송, 인증 확인 |
+| 비밀번호 재설정 | `/api/auth/password-resets` | 재설정 메일 발송, 재설정 확인 |
+| 회원 | `/api/members` | 내 정보 조회 · 수정, 비밀번호 변경, 탈퇴 |
+| 페르소나 | `/api/personas` | 초안 생성 · 수정, 미리보기, 활성화, 목록 · 상세, 프로필 사진, 앨범 |
+| 페르소나 분류 | `/api/persona-categories` | 관계 · 성격 칩 목록 |
+| 말투 분석 | `/api/analysis-jobs` | 카카오톡 CSV 화자 목록, 분석 작업 생성 · 조회 |
+| 채팅 | `/api/chat-rooms` | 채팅방, 메시지 전송 · 조회 · 검색 · 삭제 · 재시도, 읽음, 답장 다시 만들기 · 선택 · 피드백, 배경 |
+| 기억일 | `/api/memories` | 그 사람의 날 · 나의 날 등록 · 조회 · 수정 · 삭제 |
+| 푸시 기기 | `/api/push-devices` | FCM 토큰 등록 · 삭제 |
+| 구독 | `/api/subscription-products`, `/api/subscriptions`, `/api/payments` | 상품 조회, 카드 등록 준비 · 구독, 해지, 결제 내역, 환불 |
+| 이미지 | `/api/images` | 업로드, 원본 · 썸네일 조회, 교체, 삭제 |
+| 상태 | `/api/health` | 서버 상태 확인 |
 
-4. 아래 Redis 세션 폐기 명령을 실행합니다. 이전 Redis 배포에서 남은 세션을 포함해 MAJU 로그인 세션을 모두 폐기합니다. 신규 Redis 환경에서는 성공 후 삭제할 Key가 없을 수 있습니다.
-5. Redis 기반 백엔드를 배포하고 로그인, JWT 인증, 로그아웃, 비밀번호 변경, 회원 탈퇴 동작을 확인한 뒤 신버전으로만 트래픽을 재개합니다.
-6. 롤백 기간 동안 기존 SQL 세션 테이블을 보관합니다. 안정화 이후 표의 두 번째 마이그레이션을 별도로 실행합니다. 폐기되지 않은 SQL 세션이 남아 있으면 테이블 삭제가 실패하므로 먼저 1번 마이그레이션을 확인합니다.
+> 요청 · 응답 예시는 [`docs/bruno`](docs/bruno) 컬렉션과 [API 작성 양식](docs/api-spec-format.md)을 참고하세요.
 
-신규 DB를 구성할 때는 Redis 기반 백엔드에 필요한 `docs/sql/create`의 테이블을 생성합니다. 기존 `login_sessions` 테이블이 없으면 전환용 SQL 두 개를 적용할 필요가 없습니다.
+<br/>
 
-### Redis 세션 폐기 명령 (EC2 Docker 환경)
+## 🚀 실행하기
 
-모든 백엔드 인스턴스의 인증 요청을 종료한 상태에서 실행합니다. Docker 컨테이너 이름 `maju-redis`와 Redis DB 번호 `0`을 현재 배포 설정에 맞게 확인합니다. `REDIS_USERNAME`과 `REDIS_PASSWORD`에는 배포 환경의 실제 인증 정보를 사용합니다.
+### 사전 요구사항
+
+- JDK 21
+- PostgreSQL 17 + pgvector 확장
+- Redis 8.2.13
+- (채팅 문맥 검색을 쓸 때) Docker, Ollama `bge-m3`
+
+### 1. 설정 파일 만들기
 
 ```bash
-(
-  set -e
-  : "${REDIS_USERNAME:?REDIS_USERNAME 설정 필요}"
-  : "${REDIS_PASSWORD:?REDIS_PASSWORD 설정 필요}"
-  export REDISCLI_AUTH="$REDIS_PASSWORD"
-  docker exec -i -e REDISCLI_AUTH maju-redis sh -s -- "$REDIS_USERNAME" 0 \
-    < docs/redis/revoke_login_sessions.sh
-)
+cp src/main/resources/application.properties.example src/main/resources/application.properties
 ```
 
-위 [세션 폐기 스크립트](docs/redis/revoke_login_sessions.sh)는 `auth:session:*`와 `auth:member:*:sessions` Key만 삭제하고 각 패턴의 Key가 남아 있지 않은지 검증합니다. 오류 또는 실패 메시지가 나오면 원인을 해결하고 다시 실행한 뒤 트래픽을 재개합니다.
+`application.properties`는 Git에 올리지 않습니다. 실제 값은 팀에 문의해 주세요.
 
-### SQL 기반 백엔드로 롤백하는 순서
+| 환경 변수 | 설명 |
+|---|---|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL 접속 정보 |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD` | 세션용 Redis 접속 정보 |
+| `JWT_SECRET_BASE` | JWT 서명 키 |
+| `EMBEDDING_BASE_URL` | 임베딩 서버 주소 (기본 `http://localhost:8000`) |
+| `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | 메일 발송 계정 |
+| `APP_EMAIL_VERIFICATION_HMAC_KEY` | 이메일 인증 코드 서명 키 |
+| `APP_TOSS_SECRET_KEY`, `APP_BILLING_ENCRYPTION_KEY` | 토스페이먼츠 시크릿 키, 빌링 키 암호화 키 |
+| `MANAGEMENT_SERVER_PORT` | Actuator 포트 (기본 `8081`) |
 
-1. 모든 Redis 기반 백엔드 인스턴스로 향하는 트래픽을 차단하고 진행 중인 요청이 끝나면 신버전 인스턴스를 종료합니다.
-2. SQL 세션 테이블 보관 여부를 확인합니다.
+### 2. DB 테이블 만들기
 
-   ```sql
-   SELECT to_regclass('public.login_sessions');
-   ```
+새 DB라면 [`docs/sql/create`](docs/sql/create)의 SQL로 테이블을 만듭니다.
 
-   테이블이 삭제된 상태라면 [restore_login_sessions.sql](docs/sql/rollback/restore_login_sessions.sql)을 실행해 이전 버전에 필요한 빈 테이블과 인덱스를 생성합니다. 기존 세션 데이터의 백업에서 복원하지 않도록 합니다.
+### 3. Redis 실행
 
-3. [revoke_legacy_login_sessions.sql](docs/sql/migration/revoke_legacy_login_sessions.sql)을 다시 실행하고 `revoked_at IS NULL`인 행이 0건인지 확인합니다. 전환 이전에 발급한 SQL JWT가 롤백 이후 다시 유효해지는 것을 방지합니다.
-4. 위 Redis 세션 폐기 명령을 실행하고 성공을 확인합니다. 이후 Redis 기반 백엔드로 재전환할 때에도 같은 폐기 절차를 반복합니다.
-5. SQL 기반 백엔드를 실행하고 인증을 확인한 뒤 해당 버전으로만 트래픽을 재개합니다. 사용자는 다시 로그인합니다.
+```bash
+docker run -d --name maju-redis -p 127.0.0.1:6379:6379 \
+  -v maju-session-82-local:/data redis:8.2.13 \
+  redis-server --aclfile /data/maju-users.acl --save "" --appendonly no --maxmemory-policy noeviction
+```
 
-### Redis 접속 장애 중 SQL 긴급 롤백
+볼륨에 ACL 파일(`maju-users.acl`)이 있어야 합니다. 세션 저장 방식과 운영 주의사항은 [Redis 세션 운영 · 배포 가이드](docs/redis-session-deploy.md)를 참고하세요.
 
-Redis에 연결할 수 없을 때는 위 1~3단계를 완료하고 Redis 기반 서버의 재시작 및 트래픽 유입을 차단한 상태에서만 4단계를 보류할 수 있습니다. SQL 기반 서버만 열고 재로그인과 이전 JWT 거부를 확인합니다. Redis 복구 후에는 모든 인증 요청을 중단한 상태에서 SQL과 Redis 세션 폐기 및 검증을 모두 마친 뒤에만 Redis 버전을 다시 엽니다.
+### 4. 임베딩 서버 실행 (선택)
+
+```bash
+cd embedding-server
+cp .env.example .env   # OLLAMA_BASE_URL 등 채우기
+docker compose up -d
+```
+
+### 5. 서버 실행
+
+```bash
+./gradlew bootRun     # http://localhost:8080
+./gradlew test        # 테스트
+```
+
+<br/>
+
+## 🔄 CI/CD
+
+| 워크플로 | 시점 | 내용 |
+|---|---|---|
+| [Backend CI](.github/workflows/ci.yml) | `dev` · `main` 대상 PR, `dev` 머지 | Gradle 테스트 · 빌드, 백엔드 · 임베딩 서버 이미지 빌드 확인 |
+| [Backend CD](.github/workflows/cd.yml) | `main` 머지 | jar 빌드 → GHCR 이미지 → EC2 배포 |
+| [Embedding Server CD](.github/workflows/cd-embedding.yml) | `main` 머지 | 임베딩 서버 컨테이너 배포 |
+
+<br/>
+
+## 🤝 협업 규칙
+
+- **브랜치:** `type/MAJU-번호-작업` (예: `feat/MAJU-19-persona-create`) → `dev`로 PR
+- **커밋:** `feat: ...`, `fix: ...`, `refactor: ...` 형식. 아래 훅을 켜면 브랜치의 Jira 키(`MAJU-번호`)가 자동으로 붙습니다.
+  ```bash
+  git config core.hooksPath .githooks
+  ```
+- **리뷰:** CodeRabbit 자동 리뷰 + 팀원 리뷰
+
+<br/>
+
+## 📚 문서
+
+| 문서 | 내용 |
+|---|---|
+| [BE 코드 컨벤션](docs/be-code-convention.md) | 패키지 · 네이밍 · DTO 규칙 |
+| [API 작성 양식](docs/api-spec-format.md) | API 명세 작성 방법 |
+| [Redis 세션 운영 · 배포 가이드](docs/redis-session-deploy.md) | 세션 저장 방식, SQL → Redis 전환 · 롤백 절차 |
+| [로깅 흐름과 AOP](docs/logging-flow-and-aop.md) | 요청 · 응답 로깅 구조 |
+| [이메일 인증](docs/MAJU-179-email-verification.md) | 이메일 인증 설계 |
+| [모니터링](monitoring/README.md) | Prometheus · Grafana 구성 |
+
+<br/>
+
+<div align="center">
+
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:6b5bd6,50:1b2a5a,100:000d24&height=100&section=footer" width="100%" />
+
+**KOSTA Final Project · Team 1**
+
+</div>
