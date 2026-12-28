@@ -46,6 +46,13 @@ public class ImageController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG).body(bytes);
     }
 
+    /** 소유한 이미지를 작게 줄인 JPEG로 조회합니다. 사진을 한꺼번에 많이 보여 주는 화면에서 씁니다. */
+    @GetMapping(path = "/{imageId}/thumbnail", produces = MediaType.IMAGE_JPEG_VALUE)
+    public ResponseEntity<byte[]> readThumbnail(@PathVariable Long imageId, @AuthenticationPrincipal Jwt jwt) {
+        byte[] bytes = imageService.readThumbnail(imageId, Long.valueOf(jwt.getSubject()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_JPEG).body(bytes);
+    }
+
     /** 소유한 이미지의 파일을 교체합니다. */
     @PutMapping(path = "/{imageId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ImageResponse> replace(

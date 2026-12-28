@@ -38,6 +38,12 @@ public class DatabaseImageStorage implements ImageStorage {
         return key;
     }
 
+    /** 작은 이미지를 원본과 같은 테이블에 별도 행으로 저장합니다. */
+    @Override
+    public void storeThumbnail(String key, byte[] jpeg) {
+        imageFileRepository.save(new ImageFile(ImageStorage.thumbnailKey(key), jpeg));
+    }
+
     /** 저장 키의 바이트를 조회하며, 행이 없으면 빈 값을 반환합니다. */
     @Override
     public Optional<byte[]> read(String key) {

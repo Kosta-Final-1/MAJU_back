@@ -13,6 +13,14 @@ public interface ImageStorage {
         return memberId + "-";
     }
 
+    /** 원본 저장 키로 작은 이미지의 저장 키를 만듭니다. */
+    static String thumbnailKey(String key) {
+        return key.replaceFirst("\\.png$", "-thumb.jpg");
+    }
+
+    /** 원본 저장 키에 딸린 작은 이미지(JPEG)를 저장합니다. 읽고 지울 때는 thumbnailKey로 만든 키를 씁니다. */
+    void storeThumbnail(String key, byte[] jpeg);
+
     /** 저장 키에 해당하는 바이트를 조회하며, 파일이 없으면 빈 Optional을 반환합니다. */
     Optional<byte[]> read(String key);
 

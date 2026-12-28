@@ -49,6 +49,16 @@ public class LocalImageStorage implements ImageStorage {
         }
     }
 
+    /** 작은 이미지를 원본과 같은 디렉터리에 저장합니다. */
+    @Override
+    public void storeThumbnail(String key, byte[] jpeg) {
+        try {
+            Files.write(pathFor(ImageStorage.thumbnailKey(key)), jpeg);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Could not store thumbnail", exception);
+        }
+    }
+
     /** 파일 없음은 빈 값으로 반환하고, 그 외 읽기 오류는 예외로 전달합니다. */
     @Override
     public Optional<byte[]> read(String key) {
@@ -71,9 +81,9 @@ public class LocalImageStorage implements ImageStorage {
         }
     }
 
-    /** UUID 기반 PNG 키만 허용하고 저장 디렉터리 아래의 파일 경로를 반환합니다. */
+    /** UUID 기반 원본(PNG)·작은 이미지(JPEG) 키만 허용하고 저장 디렉터리 아래의 파일 경로를 반환합니다. */
     private Path pathFor(String key) {
-        if (!key.matches("[0-9]+-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\.png")) {
+        if (!key.matches("[0-9]+-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:\\.png|-thumb\\.jpg)")) {
             throw new IllegalArgumentException("Invalid profile image key");
         }
         return directory.resolve(key);
