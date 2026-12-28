@@ -50,6 +50,21 @@ public class ImageService {
         return storage.read(image.getStoragePath()).orElseThrow(ImageNotFoundException::new);
     }
 
+    /**
+     * 작은 이미지를 읽습니다. 처음 볼 때 한 번 만들어 저장하고, 다음부터는 원본을 읽지 않고 저장한 것을 씁니다.
+     * 이미지 행을 잠그므로 같은 이미지를 동시에 요청해도 한 번만 만듭니다.
+     */
+    @Transactional
+    public byte[] readThumbnail(Long id, Long memberId) {
+        String key = findOwnedImage(id, memberId).getStoragePath();
+        return storage.read(ImageStorage.thumbnailKey(key)).orElseGet(() -> {
+            byte[] original = storage.read(key).orElseThrow(ImageNotFoundException::new);
+            byte[] thumbnail = ImageContent.toThumbnail(original);
+            storage.storeThumbnail(key, thumbnail);
+            return thumbnail;
+        });
+    }
+
     /** 페르소나 사진·대화방 배경처럼 이미지 ID를 연결하기 전에 내 이미지인지 확인합니다. 없거나 남의 이미지면 404입니다. */
     @Transactional(readOnly = true)
     public void requireOwned(Long id, Long memberId) {
@@ -90,11 +105,12 @@ public class ImageService {
         });
     }
 
-    /** 파일 정리 실패를 기록해 이미 확정된 DB 처리 결과를 보존합니다. */
+    /** 원본과 작은 이미지를 함께 지웁니다. 파일 정리 실패를 기록해 이미 확정된 DB 처리 결과를 보존합니다. */
     private void deleteImage(String key) {
         if (key != null) {
             try {
                 storage.delete(key);
+                storage.delete(ImageStorage.thumbnailKey(key));
             } catch (RuntimeException exception) {
                 log.warn("Could not clean up image {}", key, exception);
             }
