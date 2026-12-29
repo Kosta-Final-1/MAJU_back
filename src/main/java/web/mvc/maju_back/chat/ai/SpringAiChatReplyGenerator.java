@@ -19,7 +19,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * M-01 문맥(최근 대화 + 관련 과거 대화)과 기억일을 모은 뒤 Spring AI로 페르소나 답장을 만듭니다.
+ * M-01 문맥(최근 대화 + 관련 과거 대화)과 오늘의 기억일을 모은 뒤 Spring AI로 페르소나 답장을 만듭니다.
+ * 나머지 기억일은 LLM이 필요할 때 ChatMemoryTools로 조회합니다.
  */
 @Component
 @RequiredArgsConstructor
@@ -29,11 +30,12 @@ public class SpringAiChatReplyGenerator implements ChatReplyGenerator {
     private static final String NO_HISTORY = "(이전 대화 없음)";
     private static final String NO_RELATED = "(관련된 과거 대화 없음)";
     private static final String NO_ANALYSIS = "(분석 결과 없음)";
-    private static final String NO_MEMORY = "(기억일 없음)";
+    private static final String NO_TODAY_MEMORY = "(오늘인 기억일 없음)";
     private static final String USER_LABEL = "사용자";
 
     private final ChatContextService chatContextService;
     private final ChatMemoryReader chatMemoryReader;
+    private final ChatMemoryTools chatMemoryTools;
     private final ChatClient chatClient;
 
     @Value("classpath:prompts/chat-reply/system.md")
@@ -49,11 +51,13 @@ public class SpringAiChatReplyGenerator implements ChatReplyGenerator {
     public String generate(ChatReplyJob job) {
         ChatContextResponse context = chatContextService.buildContext(job.roomId(), new ChatContextRequest(
                 String.valueOf(job.memberId()), String.valueOf(job.questionMessageId()), job.question(), null));
-        String memoryDays = chatMemoryReader.read(Long.valueOf(context.personaId()));
+        Long personaId = Long.valueOf(context.personaId());
+        Instant now = Instant.now();
+        String todayMemoryDays = chatMemoryReader.readToday(personaId, ChatPromptTime.toDate(now));
         ChatReplyPersona persona = job.persona();
 
         String reply = chatClient.prompt()
-                .system(ChatPromptFiles.system(systemPrompt, commonRules, Instant.now()))
+                .system(ChatPromptFiles.system(systemPrompt, commonRules, now))
                 .user(user -> user.text(userPrompt)
                         .param("persona_name", persona.name())
                         .param("user_call_name", persona.userCallName())
@@ -65,10 +69,12 @@ public class SpringAiChatReplyGenerator implements ChatReplyGenerator {
                                 valueOrDefault(persona.speechHabit().summary(), NO_ANALYSIS))
                         .param("analysis_expressions",
                                 valueOrDefault(persona.speechHabit().expressions(), NO_ANALYSIS))
-                        .param("memory_days", valueOrDefault(memoryDays, NO_MEMORY))
+                        .param("today_memory_days", valueOrDefault(todayMemoryDays, NO_TODAY_MEMORY))
                         .param("related_history", valueOrDefault(context.contextText(), NO_RELATED))
                         .param("recent_history", recentHistory(context.recentMessages(), persona.name()))
                         .param("question", job.question()))
+                .tools(chatMemoryTools)
+                .toolContext(ChatMemoryTools.contextOf(personaId))
                 .call()
                 .content();
 

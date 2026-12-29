@@ -1,5 +1,7 @@
 package web.mvc.maju_back.chat.service;
 
+import java.time.LocalDate;
+import java.time.MonthDay;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -17,7 +19,7 @@ import web.mvc.maju_back.persona.exception.PersonaNotFoundException;
 import web.mvc.maju_back.persona.repository.PersonaRepository;
 
 /**
- * 답장 프롬프트에 넣을 기억일(인물의 날, 사용자의 날)을 글로 만듭니다.
+ * 답장 프롬프트와 기억일 조회 도구에 쓸 기억일(인물의 날, 사용자의 날)을 글로 만듭니다.
  * AI 호출 동안 DB 연결을 붙잡지 않도록 짧은 읽기 전용 트랜잭션에서 값만 꺼냅니다.
  */
 @Service
@@ -41,12 +43,27 @@ public class ChatMemoryReader {
      */
     @Transactional(readOnly = true)
     public String read(Long personaId) {
+        return write(personaId, null);
+    }
+
+    /**
+     * 이 페르소나의 기억일 중 오늘과 월·일이 같은 날만 글로 돌려줍니다. 하나도 없으면 빈 문자열입니다.
+     * 날짜가 대략적인 기억은 오늘인지 알 수 없어 넣지 않습니다. 소유 확인은 read와 같이 하지 않습니다.
+     */
+    @Transactional(readOnly = true)
+    public String readToday(Long personaId, LocalDate today) {
+        return write(personaId, MonthDay.from(today));
+    }
+
+    // 기억일을 글로 만든다. onlyDay가 있으면 월·일이 같은 날만, null이면 모든 날을 넣는다.
+    private String write(Long personaId, MonthDay onlyDay) {
         Persona persona = personaRepository.findById(personaId).orElseThrow(PersonaNotFoundException::new);
 
         List<String> personaLines = toLines(
-                memoryInfoRepository.findPersonaMemories(personaId), PERSONA_SUBJECT, personaId);
+                memoryInfoRepository.findPersonaMemories(personaId), PERSONA_SUBJECT, personaId, onlyDay);
         List<String> userLines = toLines(
-                memoryInfoRepository.findUserMemories(persona.getMember().getId()), USER_SUBJECT, personaId);
+                memoryInfoRepository.findUserMemories(persona.getMember().getId()),
+                USER_SUBJECT, personaId, onlyDay);
 
         return Stream.of(section("[인물의 날]", personaLines), section("[사용자의 날]", userLines))
                 .filter(section -> !section.isEmpty())
@@ -59,19 +76,23 @@ public class ChatMemoryReader {
     }
 
     // 이 페르소나가 알아야 하는 기억만 한 줄씩 만든다.
-    private List<String> toLines(List<MemoryInfo> memories, String subject, Long personaId) {
+    private List<String> toLines(List<MemoryInfo> memories, String subject, Long personaId, MonthDay onlyDay) {
         return memories.stream()
-                .map(memory -> dateText(memory, subject, personaId).map(date -> toLine(memory, date)))
+                .map(memory -> dateText(memory, subject, personaId, onlyDay).map(date -> toLine(memory, date)))
                 .flatMap(Optional::stream)
                 .limit(MAX_MEMORY_COUNT)
                 .toList();
     }
 
-    // 날짜를 찾는다. 다른 페르소나에게만 알려 준 기억이면 비어 있다.
-    private Optional<String> dateText(MemoryInfo memory, String subject, Long personaId) {
+    // 날짜를 찾는다. 다른 페르소나에게만 알려 준 기억이거나 onlyDay와 다른 날이면 비어 있다.
+    private Optional<String> dateText(MemoryInfo memory, String subject, Long personaId, MonthDay onlyDay) {
         Stream<String> exactDates = memory.getExactMemories().stream()
                 .filter(row -> isFor(row.getMemorySubject(), row.getPersona(), subject, personaId))
+                .filter(row -> onlyDay == null || onlyDay.equals(MonthDay.from(row.getMemoryDate())))
                 .map(row -> ChatPromptTime.formatDay(row.getMemoryDate()));
+        if (onlyDay != null) {
+            return exactDates.findFirst();
+        }
         Stream<String> approxDates = memory.getApproxMemories().stream()
                 .filter(row -> isFor(row.getMemorySubject(), row.getPersona(), subject, personaId))
                 .map(row -> row.getMemoryDate());

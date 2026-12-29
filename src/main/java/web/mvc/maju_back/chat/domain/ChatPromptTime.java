@@ -30,6 +30,11 @@ public final class ChatPromptTime {
         return DATE_FORMATTER.format(time);
     }
 
+    /** 한국 시간으로 며칠인지 돌려줍니다. */
+    public static LocalDate toDate(Instant time) {
+        return LocalDate.ofInstant(time, KOREA);
+    }
+
     /** 기억일처럼 시각이 없는 날짜. 예: 2026년 3월 1일 */
     public static String formatDay(LocalDate day) {
         return DAY_FORMATTER.format(day);
