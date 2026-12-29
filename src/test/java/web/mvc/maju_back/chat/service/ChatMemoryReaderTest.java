@@ -74,6 +74,26 @@ class ChatMemoryReaderTest {
         assertEquals("", reader.read(PERSONA_ID));
     }
 
+    /** 오늘의 기억일에는 연도와 상관없이 월·일이 같은 날만 넣고, 대략적인 날은 넣지 않는다. */
+    @Test
+    void readsOnlyDaysMatchingToday() {
+        MemoryInfo birthday = memory("생일", Set.of(), null);
+        ExactMemory sameDay = ExactMemory.create(persona, birthday, "PERSONA", LocalDate.of(2020, 3, 1));
+        when(birthday.getExactMemories()).thenReturn(List.of(sameDay));
+        MemoryInfo promise = memory("약속", Set.of(), null);
+        ExactMemory otherDay = ExactMemory.create(persona, promise, "PERSONA", LocalDate.of(2026, 3, 2));
+        when(promise.getExactMemories()).thenReturn(List.of(otherDay));
+        when(memoryInfoRepository.findPersonaMemories(PERSONA_ID)).thenReturn(List.of(promise, birthday));
+
+        MemoryInfo trip = memory("첫 여행", Set.of(), null);
+        ApproxMemory approx = ApproxMemory.create(null, trip, "USER", "오래전 봄 언젠가");
+        when(trip.getApproxMemories()).thenReturn(List.of(approx));
+        when(memoryInfoRepository.findUserMemories(MEMBER_ID)).thenReturn(List.of(trip));
+
+        assertEquals("[인물의 날]\n- 2020년 3월 1일: 생일",
+                reader.readToday(PERSONA_ID, LocalDate.of(2026, 3, 1)));
+    }
+
     /** 긴 이야기는 정해진 글자 수까지만 넣는다. */
     @Test
     void cutsLongContent() {
